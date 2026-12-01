@@ -1,0 +1,79 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// ADR 0043 follow-up: /meetings?meeting=<id> and /issues?issue=<id> load pages until the row is found, scroll to it and ring it.
+
+const state = vi.hoisted(() => ({ params: new URLSearchParams(), pages: [] as unknown[][], calls: [] as (string | null)[] }));
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => state.params }));
+vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
+vi.mock('../src/lib/api', () => ({
+  api: {
+    request: async () => ({ sides: ['SALES'], teams: [], profiles: [] }),
+    requestFull: async (path: string) => {
+      if (path === '/work/me') return { data: { sides: ['SALES'], teams: [], profiles: [] }, meta: null };
+      const cursor = new URL(`http://x${path}`).searchParams.get('cursor');
+      state.calls.push(cursor);
+      const n = cursor ? Number(cursor) : 0;
+      const counts = { upcoming: 3, past: 0, open: 3, resolved: 0 };
+      return { data: { counts, items: state.pages[n] }, meta: { nextCursor: n + 1 < state.pages.length ? String(n + 1) : null } };
+    },
+  },
+}));
+
+import { MeetingsView } from '../src/components/work/meetings-page';
+import { IssuesView } from '../src/components/work/issues-page';
+
+const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+const meeting = (id: string) => ({ id, scheduledAt: '2026-12-01T10:00:00.000Z', note: `note ${id}`, scheduledBy: { id: 'x', fullName: 'Nadia' }, project: null, canChange: false });
+const issue = (id: string) => ({
+  id, reason: 'CUSTOM', reasonLabel: `reason ${id}`, summary: null, status: 'OPEN', version: 1, createdAt: '2026-12-01T10:00:00.000Z', raisedBy: { id: 'x', fullName: 'Nadia' },
+  resolvedBy: null, resolvedAt: null, project: null, canChangeStatus: false, statusChoices: [],
+});
+
+afterEach(() => {
+  cleanup();
+  state.calls = [];
+});
+
+describe('deep link to a row', () => {
+  it('meetings: keeps loading pages until the meeting is found, then rings it', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    state.params = new URLSearchParams('meeting=m3');
+    state.pages = [[meeting('m1')], [meeting('m2')], [meeting('m3')]];
+    wrap(<MeetingsView />);
+    await waitFor(() => expect(document.getElementById('row-m3')?.className).toContain('ring-2'));
+    expect([...new Set(state.calls)]).toEqual([null, '1', '2']);
+    expect(document.getElementById('row-m1')?.className).not.toContain('ring-2');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('issues: rings the issue and stops loading when the list ends without it', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    state.params = new URLSearchParams('issue=i2');
+    state.pages = [[issue('i1')], [issue('i2')]];
+    wrap(<IssuesView />);
+    await waitFor(() => expect(document.getElementById('row-i2')?.className).toContain('ring-2'));
+    cleanup();
+    state.calls = [];
+    state.params = new URLSearchParams('issue=gone');
+    wrap(<IssuesView />);
+    await screen.findByText('reason i2');
+    await waitFor(() => expect([...new Set(state.calls)]).toEqual([null, '1']));
+    expect(state.calls).not.toContain('2');
+    expect(document.querySelector('.ring-2')).toBeNull();
+  });
+
+  it('does nothing without a link', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    state.params = new URLSearchParams();
+    state.pages = [[meeting('m1')], [meeting('m2')]];
+    wrap(<MeetingsView />);
+    await screen.findByText('note m1');
+    expect(document.querySelector('.ring-2')).toBeNull();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,71 @@
+import type { PageMeta } from '@/lib/update-sheet/types';
+
+export type { PageMeta };
+
+export const STATUSES = [
+  ['NRA', 'NRA'],
+  ['WIP', 'WIP'],
+  ['REVISION', 'Revision'],
+  ['ISSUES', 'Issues'],
+  ['DELIVERED', 'Delivered'],
+  ['CANCELLED', 'Cancelled'],
+] as const;
+
+export type ProjectStatus = (typeof STATUSES)[number][0];
+
+/** The tabs on the Projects list: All, NRA, WIP, Revision, Delivered and Cancelled. */
+export const TAB_STATUSES = STATUSES.filter(([k]) => k !== 'ISSUES');
+export const statusLabel = (v: string) => STATUSES.find(([k]) => k === v)?.[1] ?? v;
+
+export type SafePerson = {
+  id: string;
+  name: string;
+  employeeId: string;
+  designation: string | null;
+  teamName: string | null;
+  departmentName: string | null;
+};
+
+export type Project = {
+  id: string;
+  orderNumber: string;
+  orderDate: string;
+  profileName: string;
+  clientUserId: string;
+  orderLink: string | null;
+  instructionUrl: string | null;
+  category: string | null;
+  status: ProjectStatus;
+  /** Cents, as text (the API sends big numbers as strings). */
+  valueCents: string | null;
+  deadlineAt: string | null;
+  lastSyncedAt: string;
+  notInSheetAt: string | null;
+  team: { id: string; name: string };
+  serviceLine: { id: string; name: string };
+  /** Null when the sheet's E. ID is not a portal user. */
+  salesPerson: SafePerson | null;
+  assignees: SafePerson[];
+  assignedToMe: boolean;
+  openIssues: number;
+};
+
+export type StatusCounts = Record<ProjectStatus, number>;
+
+export type SyncStatus = { registered: boolean; lastSyncAt: string | null; stale: boolean };
+
+export const formatMoney = (cents: string | null): string =>
+  cents === null ? '—' : `$${(Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const HOUR = 3_600_000;
+
+/** "in 5 h", "in 2 d", "late by 3 h". Pure, so a test can fix the clock. */
+export const deadlineLabel = (iso: string | null, now: Date = new Date()): { text: string; late: boolean } => {
+  if (!iso) return { text: 'No deadline', late: false };
+  const diff = new Date(iso).getTime() - now.getTime();
+  const abs = Math.abs(diff);
+  const text = abs < HOUR ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < 48 * HOUR ? `${Math.round(abs / HOUR)} h` : `${Math.round(abs / (24 * HOUR))} d`;
+  return diff < 0 ? { text: `Late by ${text}`, late: true } : { text: `In ${text}`, late: false };
+};
+
+export const isWebUrl = (u: string) => /^https?:\/\//i.test(u);

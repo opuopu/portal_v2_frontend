@@ -1,0 +1,519 @@
+'use client';
+
+import { BrowserNotifyPrompt } from '@/components/notifications/browser-notify-prompt';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { useSession } from '@/lib/auth/session';
+import { cn } from '@/lib/utils';
+import { ListHeader, ListSkeleton, MutedProjects, OpenProjectList, ProjectList, QueueList, type TabKey } from '@/components/work/work-list';
+import { FilterChips, FilterPopover, SortMenu } from '@/components/work/work-filters';
+import { QUICK_LABEL, buildChips, useOpenSort, useQuickFilters } from '@/lib/work/quick-filters';
+import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, readWidth, writeWidth } from '@/lib/work/sidebar';
+import { useIsSuperAdmin, useSyncStatus, syncError } from '@/components/work/kam-parts';
+import { useWorkFilters } from '@/lib/work/filters';
+import { SYNC_COOLDOWN_S, useCooldown } from '@/lib/work/cooldown';
+import { projectsUpdatedText, useWorkUpdates } from '@/lib/work/updates';
+import { FIRST_OPEN_PARAM, fetchPage, fetchSince, mergeSince, nextOpenParam, onListSync, type OpenSource, type Page } from '@/lib/work/paging';
+import { ListFooter } from '@/components/work/list-footer';
+import { readRecent, recordRecent, type RecentProject } from '@/lib/work/recent';
+import { MaintenanceForm } from '@/components/work/maintenance-form';
+import { SEARCH_PAUSE_MS } from '@/components/work/work-search';
+import { mergeOwn } from '@/lib/work/history';
+import { useMutedProjects } from '@/lib/work/mutes';
+import { Button } from '@/components/ui/button';
+import { ProjectPane, projectKey, type Notify } from '@/components/work/work-project';
+import {
+  COUNTS_KEY,
+  SIDE_NAME,
+  TAB_COUNTS_KEY,
+  type TabCounts,
+  SYNC_STATUS_KEY,
+  UNDO_MS,
+  syncedLabel,
+  projectName,
+  type ListRow,
+  type OpenProjectRow,
+  type ProjectHead,
+  type ProjectView,
+  type QueueRow,
+  type Side,
+  type SyncResult,
+} from '@/lib/work/v2';
+
+type OpenPage = Page<QueueRow | OpenProjectRow> & { source: OpenSource };
+
+type ToastItem = {
+  key: number;
+  text: string;
+  undoItemId?: string;
+  error?: boolean;
+};
+
+/**
+ * My Work v2 (ADR 0033): the project list on the left, one project's history on the right.
+ * `side` is the person's own side from the inbox probe (null for a Viewer or Super Admin); it only words the empty state.
+ * The lists load once and change only on "Refresh all", so rows do not move under the cursor.
+ */
+export function MyWorkScreen({
+  side,
+  initialProject = null,
+  initialItem = null,
+}: {
+  side: Side | null;
+  /** From ?project=<id>: open this project first. */
+  initialProject?: string | null;
+  /** From ?item=<id> (a notification link): scroll to this item and outline it. */
+  initialItem?: string | null;
+}) {
+  const qc = useQueryClient();
+  const { user } = useSession();
+  const [tab, setTab] = useState<TabKey>('OPEN');
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
+  const [selected, setSelected] = useState<string | null>(initialProject);
+  const [sort, setSort] = useOpenSort(user?.id);
+  const quick = useQuickFilters(user?.id);
+  const mutedIds = new Set(useMutedProjects().data ?? []);
+  const cooldown = useCooldown(SYNC_COOLDOWN_S);
+  // "<n> projects updated · Refresh": other projects that changed; the open one updates live on the right.
+  const updates = useWorkUpdates(selected);
+  // Recent projects for this person, loaded when the user is known (state adjusted during render, not in an effect).
+  const [recent, setRecent] = useState<RecentProject[]>([]);
+  const [recentFor, setRecentFor] = useState<string | null>(null);
+  if ((user?.id ?? '') !== recentFor) {
+    setRecentFor(user?.id ?? '');
+    setRecent(readRecent(user?.id));
+  }
+  const [syncing, setSyncing] = useState(false);
+  const superAdmin = useIsSuperAdmin();
+  const syncStatus = useSyncStatus();
+  const f = useWorkFilters('mywork');
+  const [focus, setFocus] = useState<string | null>(initialItem);
+  // A notification clicked while My Work is open changes the URL: follow it (state adjusted during render).
+  const [linked, setLinked] = useState(`${initialProject ?? ''}:${initialItem ?? ''}`);
+  const linkKey = `${initialProject ?? ''}:${initialItem ?? ''}`;
+  if (linked !== linkKey) {
+    setLinked(linkKey);
+    if (initialProject) {
+      setSelected(initialProject);
+      setFocus(initialItem);
+    }
+  }
+  const [adding, setAdding] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  const seq = useRef(0);
+  // Sidebar width: 380 px by default, dragged between 320 and 520 px, remembered per user.
+  const [width, setWidth] = useState(SIDEBAR_DEFAULT);
+  const [widthFor, setWidthFor] = useState<string | null>(null);
+  if ((user?.id ?? '') !== widthFor) {
+    setWidthFor(user?.id ?? '');
+    setWidth(readWidth(user?.id));
+  }
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const left = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().left;
+    let last = width;
+    const move = (ev: PointerEvent) => {
+      last = clampWidth(ev.clientX - left);
+      setWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      writeWidth(user?.id, last);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const keyResize = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const w = clampWidth(width + d);
+    setWidth(w);
+    writeWidth(user?.id, w);
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(search.trim()), SEARCH_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
+  // Quick filters this person may use: Missing amount for Sales, No team assigned for Super Admin and Operation managers.
+  const canMissing = side === 'SALES';
+  const canNoTeam = superAdmin || (!!f.me.data?.isManager && f.me.data.sides.includes('OPERATION'));
+  const showUnread = quick.has('unread');
+  const showMissing = quick.has('missingAmount') && canMissing;
+  const showNoTeam = quick.has('noTeam') && canNoTeam;
+  const showMuted = quick.has('muted');
+  const qsOf = (extra: Record<string, string>, withProfiles = true) => {
+    const sp = new URLSearchParams(extra);
+    if (term) sp.set('q', term);
+    f.apply(sp, withProfiles);
+    if (showMissing) sp.set('missingAmount', '1');
+    if (showNoTeam) sp.set('noTeam', '1');
+    if (showUnread) sp.set('unread', '1');
+    if (showMuted) sp.set('muted', '1');
+    const s = sp.toString();
+    return s ? `?${s}` : '';
+  };
+  // Every list waits for /work/me and the restored selection, so no unfiltered data flashes.
+  // ADR 0041: every list loads 30 rows at a time; the Open tab pages through the waiting items, then the open projects.
+  const filterKey = [term, f.teamKey, f.profileKey, showMissing, showNoTeam, showUnread, showMuted] as const;
+  const openTabKey = ['work', 'open-tab', ...filterKey] as const;
+  const listKey = ['work', 'list', tab, ...filterKey] as const;
+  const openTab = useInfiniteQuery({
+    queryKey: openTabKey,
+    queryFn: async ({ pageParam }): Promise<OpenPage> => {
+      const path = pageParam.source === 'queue' ? `/work/queue${qsOf({})}` : `/work/open-projects${qsOf({})}`;
+      return {
+        ...(await fetchPage<QueueRow | OpenProjectRow>(path, pageParam.cursor)),
+        source: pageParam.source,
+      };
+    },
+    initialPageParam: FIRST_OPEN_PARAM,
+    getNextPageParam: (last) => nextOpenParam(last),
+    enabled: f.ready,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const list = useInfiniteQuery({
+    queryKey: listKey,
+    queryFn: ({ pageParam }) => fetchPage<ListRow>(`/work/projects${qsOf({ tab })}`, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: f.ready && tab !== 'OPEN',
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  // Full totals for the tabs and "Showing X of Y" (Y: the same view without the profile filter, only while profiles are picked).
+  const tabCounts = useQuery({
+    queryKey: [...TAB_COUNTS_KEY, ...filterKey],
+    queryFn: () => api.request<TabCounts>(`/work/tab-counts${qsOf({})}`),
+    enabled: f.ready,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const queueRows = (openTab.data?.pages ?? []).filter((pg) => pg.source === 'queue').flatMap((pg) => pg.rows as QueueRow[]);
+  const openRows = (openTab.data?.pages ?? []).filter((pg) => pg.source === 'open').flatMap((pg) => pg.rows as OpenProjectRow[]);
+  const listRows = (list.data?.pages ?? []).flatMap((pg) => pg.rows);
+  const countOf = (c: TabCounts | undefined, t: TabKey) => (c ? (t === 'OPEN' ? c.open : t === 'WIP' ? c.wip : t === 'MAINTENANCE' ? c.maintenance : c.delivered) : null);
+
+  /**
+   * ADR 0041: new or moved rows go to the top without reloading the list or moving the scroll. Asks each loaded
+   * list for rows changed since its last answer and merges them in; the counts are refetched (cheap).
+   */
+  const syncLists = async () => {
+    void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    const merge = async <T extends { id: string }, P extends Page<T>>(key: readonly unknown[], paths: { path: string; pick: (pg: P) => boolean }[]) => {
+      const data = qc.getQueryData<InfiniteData<P>>(key);
+      const since = data?.pages[0]?.at;
+      if (!data || !since) return;
+      const results = await Promise.all(paths.map((x) => fetchSince<T>(x.path, since)));
+      qc.setQueryData<InfiniteData<P>>(key, (cur) => {
+        if (!cur) return cur;
+        const pages = cur.pages.map((pg) => ({ ...pg }));
+        paths.forEach((x, n) => {
+          const idx = pages.map((pg, i) => (x.pick(pg) ? i : -1)).filter((i) => i >= 0);
+          if (idx.length === 0) return;
+          const merged = mergeSince(
+            idx.map((i) => pages[i].rows as T[]),
+            results[n].rows,
+            results[n].changedIds,
+          );
+          idx.forEach((i, k) => (pages[i] = { ...pages[i], rows: merged[k] }));
+        });
+        const at = results
+          .map((r) => r.at)
+          .filter((x): x is string => !!x)
+          .sort()[0];
+        pages[0] = { ...pages[0], at: at ?? pages[0].at };
+        return { ...cur, pages };
+      });
+    };
+    try {
+      await Promise.all([
+        merge<QueueRow | OpenProjectRow, OpenPage>(openTabKey, [
+          {
+            path: `/work/queue${qsOf({})}`,
+            pick: (pg) => pg.source === 'queue',
+          },
+          {
+            path: `/work/open-projects${qsOf({})}`,
+            pick: (pg) => pg.source === 'open',
+          },
+        ]),
+        ...(tab !== 'OPEN' ? [merge<ListRow, Page<ListRow>>(listKey, [{ path: `/work/projects${qsOf({ tab })}`, pick: () => true }])] : []),
+      ]);
+    } catch {
+      // The next Show or action tries again.
+    }
+  };
+  const syncRef = useRef(syncLists);
+  useEffect(() => {
+    syncRef.current = syncLists;
+  });
+  useEffect(() => onListSync(() => void syncRef.current()), []);
+
+  const closeFromList = async (projectId: string) => {
+    try {
+      await api.request(`/work/projects/${projectId}/close`, {
+        method: 'POST',
+      });
+      notify({ text: 'Closed · it comes back to Open with the next message' });
+    } catch {
+      notify({ text: "Couldn't close it. Try again.", error: true });
+    }
+    void qc.invalidateQueries({ queryKey: ['work', 'project', projectId] });
+    void syncLists();
+  };
+
+  const notify: Notify = useCallback((t) => {
+    const key = ++seq.current;
+    setToasts((l) => [...l.slice(-2), { key, ...t }]);
+    setTimeout(() => setToasts((l) => l.filter((x) => x.key !== key)), UNDO_MS);
+  }, []);
+
+  const undo = async (t: ToastItem) => {
+    setToasts((l) => l.filter((x) => x.key !== t.key));
+    try {
+      const v = await api.request<ProjectView>(`/work/items/${t.undoItemId}/undo`, { method: 'POST', body: {} });
+      if (selected) qc.setQueryData(projectKey(selected), mergeOwn(qc.getQueryData<ProjectView>(projectKey(selected)), v));
+      notify({ text: 'Undone' });
+    } catch {
+      notify({ text: "Couldn't save. Try again.", error: true });
+    }
+  };
+
+  const refreshAll = async () => {
+    setSyncing(true);
+    try {
+      const r = await api.request<SyncResult>('/work/sync', {
+        method: 'POST',
+        body: {},
+      });
+      if (!r.ok) notify({ text: r.message || syncError(null), error: true });
+    } catch (e) {
+      // A Viewer gets 403 and just reloads the saved lists.
+      if (!(e instanceof ApiError && e.status === 403)) notify({ text: syncError(e), error: true });
+    } finally {
+      setSyncing(false);
+      cooldown.start();
+    }
+    updates.clear();
+    void qc.invalidateQueries({ queryKey: SYNC_STATUS_KEY });
+    void qc.invalidateQueries({ queryKey: ['work', 'project'] });
+    void qc.invalidateQueries({ queryKey: ['work', 'open-tab'] });
+    void qc.invalidateQueries({ queryKey: ['work', 'list'] });
+    void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+  };
+
+  // The bar's Refresh: fetch the current tab and filters again so every change applies at once (closed rows leave
+  // Open, new ones appear, the order updates). Until then no row moves or disappears under the cursor.
+  const showUpdates = () => {
+    updates.clear();
+    void qc.invalidateQueries({ queryKey: ['work', 'open-tab'] });
+    void qc.invalidateQueries({ queryKey: ['work', 'list'] });
+    void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+  };
+  const open = (p: ProjectHead, itemId: string | null = null) => {
+    setSelected(p.id);
+    setFocus(itemId);
+    setRecent(recordRecent(user?.id, { id: p.id, name: projectName(p) }));
+  };
+  // ADR 0040: opening a project from the form creates nothing.
+  const openById = (id: string, name: string) => {
+    setAdding(false);
+    setSelected(id);
+    setFocus(null);
+    setRecent(recordRecent(user?.id, { id, name }));
+  };
+  const created = (id: string) => {
+    openById(id, 'Maintenance project');
+    void syncLists();
+  };
+
+  const quickOptions = (['unread', 'missingAmount', 'noTeam', 'muted'] as const)
+    .filter((q) => q === 'unread' || q === 'muted' || (q === 'missingAmount' && canMissing) || (q === 'noTeam' && canNoTeam))
+    .map((id) => ({ id, label: QUICK_LABEL[id] }));
+  const activeQuick = quick.list.filter((q) => quickOptions.some((o) => o.id === q));
+  const chips = buildChips({
+    quick: activeQuick,
+    onQuick: quick.remove,
+    teams: f.teams.length > 1 ? f.teams : [],
+    teamIds: f.teamIds,
+    onTeams: f.setTeamIds,
+    profiles: f.profiles,
+    profileIds: f.profileIds,
+    onProfiles: f.setProfileIds,
+  });
+  const clearFilters = () => {
+    quick.clear();
+    f.setTeamIds([]);
+    f.setProfileIds([]);
+  };
+  const shownQuery = tab === 'OPEN' ? openTab : list;
+  const loading = !f.ready || shownQuery.isLoading;
+  const failed = shownQuery.isError && !shownQuery.data;
+
+  return (
+    <div className="flex h-[calc(100dvh-3.5rem)] min-h-[420px] flex-col bg-subtle text-ink">
+      <BrowserNotifyPrompt />
+      {offline && (
+        <div role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-[13px] text-ink">
+          You&apos;re offline. Changes will send when you&apos;re back.
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <aside
+          style={{ '--sidebar-w': `${width}px` } as React.CSSProperties}
+          className={cn('relative min-h-0 w-full shrink-0 flex-col border-r border-line bg-white min-[800px]:w-[var(--sidebar-w)]', selected ? 'hidden min-[800px]:flex' : 'flex')}
+        >
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize the project list"
+            aria-valuemin={SIDEBAR_MIN}
+            aria-valuemax={SIDEBAR_MAX}
+            aria-valuenow={width}
+            tabIndex={0}
+            onPointerDown={startResize}
+            onKeyDown={keyResize}
+            className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize hover:bg-brand/20 focus-visible:bg-brand/30 focus-visible:outline-none min-[800px]:block"
+          />
+          <ListHeader
+            teamName={side ? `${SIDE_NAME[side]} team` : 'All projects'}
+            tab={tab}
+            onTab={setTab}
+            openCount={countOf(tabCounts.data, 'OPEN')}
+            search={search}
+            onSearch={setSearch}
+            onRefresh={() => void refreshAll()}
+            hasNews={updates.count > 0}
+            refreshing={syncing || (openTab.isFetching && !openTab.isFetchingNextPage) || (list.isFetching && !list.isFetchingNextPage)}
+            syncedText={syncedLabel(syncStatus.data?.lastSuccessAt)}
+            cooldown={cooldown.left}
+            filter={
+              <FilterPopover
+                count={chips.length}
+                quickOptions={quickOptions}
+                quick={quick.list}
+                onQuick={quick.toggle}
+                teams={f.teams}
+                teamIds={f.teamIds}
+                onTeams={f.setTeamIds}
+                profiles={f.profiles}
+                profileIds={f.profileIds}
+                onProfiles={f.setProfileIds}
+              />
+            }
+            sort={tab === 'OPEN' && f.multiTeam ? <SortMenu value={sort} onChange={setSort} /> : undefined}
+            chips={<FilterChips chips={chips} onClear={clearFilters} />}
+            suggest={{
+              recent,
+              onPick: (p) => {
+                setSearch('');
+                setSelected(p.id);
+                setFocus(null);
+                setRecent(recordRecent(user?.id, p));
+              },
+            }}
+          />
+          {tab === 'MAINTENANCE' && side === 'SALES' && (
+            <div className="flex shrink-0 border-b border-line px-4 py-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+                Add maintenance project
+              </Button>
+            </div>
+          )}
+          {updates.count > 0 && (
+            <button
+              type="button"
+              onClick={showUpdates}
+              className="flex w-full shrink-0 items-center justify-center gap-1.5 border-b border-line bg-brand-soft px-4 py-1.5 text-[13px] text-brand hover:bg-chip-done-bg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent-bar/35"
+            >
+              <span role="status">{projectsUpdatedText(updates.count)}</span>
+              <span aria-hidden>·</span>
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <RefreshCw aria-hidden className="h-3.5 w-3.5" />
+                Refresh
+              </span>
+            </button>
+          )}
+          <MutedProjects.Provider value={mutedIds}>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {loading ? (
+                <ListSkeleton />
+              ) : failed ? (
+                <p className="px-4 py-8 text-center text-[14px] text-ink-2">The list could not be loaded. Use Refresh all.</p>
+              ) : tab === 'OPEN' ? (
+                <>
+                  <QueueList
+                    rows={queueRows}
+                    side={side}
+                    total={null}
+                    byTeam={sort === 'team' && f.multiTeam}
+                    selected={selected}
+                    onOpen={(r) => open(r.project, r.oldestWaiting.id)}
+                    onClose={(id) => void closeFromList(id)}
+                  />
+                  <OpenProjectList rows={openRows} selected={selected} onOpen={(r) => open(r)} onClose={(id) => void closeFromList(id)} />
+                  <ListFooter hasMore={openTab.hasNextPage} loading={openTab.isFetchingNextPage} failed={openTab.isFetchNextPageError} onMore={() => void openTab.fetchNextPage()} />
+                </>
+              ) : (
+                <>
+                  <ProjectList rows={listRows} selected={selected} meId={user?.id} side={side} onOpen={(r) => open(r)} />
+                  <ListFooter hasMore={list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
+                </>
+              )}
+            </div>
+          </MutedProjects.Provider>
+        </aside>
+
+        <section className={cn('min-w-0 flex-1 flex-col', selected ? 'flex' : 'hidden min-[800px]:flex')}>
+          {selected ? (
+            <ProjectPane key={selected} projectId={selected} focusId={focus} notify={notify} offline={offline} onBack={() => setSelected(null)} />
+          ) : (
+            <div className="flex flex-1 items-center justify-center bg-surface text-[14px] text-ink-2">Pick a project to see its history.</div>
+          )}
+        </section>
+      </div>
+
+      {adding && <MaintenanceForm onClose={() => setAdding(false)} onOpen={openById} onCreated={created} />}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex flex-col items-center gap-2">
+        {toasts.map((t) => (
+          <div
+            key={t.key}
+            role={t.error ? 'alert' : 'status'}
+            className={cn('pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-[14px] text-white', t.error ? 'bg-chip-danger-ink' : 'bg-ink')}
+          >
+            {t.text}
+            {t.undoItemId && (
+              <button type="button" onClick={() => void undo(t)} className="font-bold underline">
+                Undo
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

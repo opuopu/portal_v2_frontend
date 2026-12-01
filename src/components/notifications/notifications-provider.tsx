@@ -1,0 +1,269 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Centrifuge } from 'centrifuge';
+import { api } from '@/lib/api';
+import { useSession } from '@/lib/auth/session';
+import { UNREAD_KEY, UnreadContext, WorkBadgeContext, WorkCountsContext } from './unread';
+import { COUNTS_KEY, POLL_MS, TAB_COUNTS_KEY, type WorkCounts } from '@/lib/work/v2';
+import { CHAT_ENABLED, WS_URL } from '@/lib/env';
+import { createTokenKeeper } from '@/lib/realtime/token-keeper';
+import { createEventBus, isChatEvent, RealtimeContext, type ConnectionState } from '@/lib/realtime/chat-events';
+import { useSeenHeartbeat } from '@/lib/chat/live';
+import { describeNotification, notificationFromEvent, playBeep } from '@/lib/realtime/notifications';
+import { emitWorkNotice, isPopup, noticeHref, noticeProject } from '@/lib/realtime/work-notice';
+import { browserAllowed, createGrouper, groupedText, showBrowser as defaultShowBrowser, tabHidden, titleWithCount, type ShowBrowser } from '@/lib/realtime/browser-notice';
+import { SETTINGS_KEY, type MySettings } from '@/components/account/account-view';
+import { safeDeepLink } from '@/lib/notifications/deep-link';
+import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
+import { useMutedProjects } from '@/lib/notifications/mute';
+import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
+
+/** The small part of the realtime client this app uses, so tests can stand in for it. */
+export type RealtimeClient = {
+  on(event: 'publication', cb: (ctx: { data: unknown }) => void): unknown;
+  on(event: 'connected' | 'connecting' | 'disconnected', cb: () => void): unknown;
+  connect(): void;
+  disconnect(): void;
+};
+export type CreateClient = (getToken: () => Promise<string>) => RealtimeClient;
+
+// The token names the channel; the client never subscribes to anything by name.
+const defaultCreateClient: CreateClient = (getToken) => new Centrifuge(WS_URL, { getToken }) as unknown as RealtimeClient;
+
+export const CHAT_UNREAD_KEY = ['chat', 'unread'] as const;
+
+/** ADR 0037: a toast stays six seconds. */
+export const TOAST_MS = 6000;
+
+
+const fetchToken = () => api.request<{ token: string }>('/chat/token').then((r) => r.token);
+
+type Toast = { key: number; text: string; href: string; group?: string };
+
+const projectNameOf = (payload: unknown): string | null => {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as { projectName?: unknown };
+  return typeof p.projectName === 'string' && p.projectName ? p.projectName : null;
+};
+export function NotificationsProvider({
+  children,
+  createClient = defaultCreateClient,
+  sound = playBeep,
+  showBrowser = defaultShowBrowser,
+}: {
+  children: React.ReactNode;
+  createClient?: CreateClient;
+  sound?: () => void;
+  showBrowser?: ShowBrowser;
+}) {
+  const qc = useQueryClient();
+  const { user } = useSession();
+  const meId = useRef<string | null>(null);
+  useEffect(() => {
+    meId.current = user?.id ?? null;
+  }, [user?.id]);
+  const router = useRouter();
+  const grouper = useMemo(() => createGrouper(), []);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const bus = useMemo(() => createEventBus(), []);
+  const nextKey = useRef(0);
+  // ADR 0052: the chat "last seen" heartbeat only runs while chat is on.
+  useSeenHeartbeat(CHAT_ENABLED && connection === 'connected');
+
+  const count = useQuery({
+    queryKey: UNREAD_KEY,
+    // ADR 0047: its own count route; the lists are never loaded to count.
+    queryFn: async () => {
+      const r = await api.request<{ count?: number }>('/notifications/unread-count');
+      return typeof r?.count === 'number' ? r.count : 0;
+    },
+    // ADR 0043, 0051: resynced every 60 seconds (live +1s can drift), and on reconnect below.
+    refetchInterval: POLL_MS,
+  });
+
+  // ADR 0051: the person's muted projects; a live event for one of them counts but makes no toast or sound.
+  const muted = useMutedProjects();
+  const mutedRef = useRef(muted);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  const counts = useQuery({
+    queryKey: COUNTS_KEY,
+    queryFn: () => api.request<WorkCounts>('/work/counts'),
+    refetchInterval: POLL_MS,
+    retry: false,
+  });
+
+  // Sound on or off (ADR 0037); unknown counts as on.
+  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => api.request<MySettings>('/users/me/settings'), staleTime: 5 * 60_000 });
+  const soundOn = useRef(true);
+  const browserOn = useRef(true);
+  const notifySound = settings.data?.notifySound !== false;
+  const notifyBrowser = settings.data?.notifyBrowser !== false;
+  useEffect(() => {
+    soundOn.current = notifySound;
+    browserOn.current = notifyBrowser;
+  }, [notifySound, notifyBrowser]);
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  const chatUnread = useQuery({
+    queryKey: CHAT_UNREAD_KEY,
+    queryFn: async () => (await api.request<{ total?: number }>('/chat/unread'))?.total ?? 0,
+    enabled: CHAT_ENABLED,
+  });
+
+  const dismiss = useCallback((key: number) => setToasts((t) => t.filter((x) => x.key !== key)), []);
+  const toast = useCallback(
+    (text: string, href = '/my-work', group?: string) => {
+      const key = nextKey.current++;
+      // A grouped toast replaces the earlier one for the same project.
+      setToasts((t) => [...t.filter((x) => !group || x.group !== group).slice(-3), { key, text, href, group }]);
+      setTimeout(() => dismiss(key), TOAST_MS);
+    },
+    [dismiss],
+  );
+
+  useEffect(() => {
+    const keeper = createTokenKeeper(fetchToken);
+    const client = createClient(() => keeper.get());
+    let connectedBefore = false;
+    // ADR 0051: a burst of events asks for /work/counts once, and one event is counted once.
+    // ADR 0056: the My Work tab counts reload with it, so a Close or a reopen on either side shows without a refresh.
+    const countsLater = createDebouncedRefetch(() => {
+      void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+      void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
+    });
+    const seen = createSeenEvents();
+
+    client.on('publication', (ctx) => {
+      // Chat events go to the bus; the badge reloads for any that can change it.
+      // ADR 0038: a project was closed or reopened. Badges reload; the lists wait for Show.
+      const d = ctx.data as { type?: unknown; projectId?: unknown; byId?: unknown } | null;
+      if (d && d.type === 'work_changed') {
+        countsLater.schedule();
+        // My own action is not news to me: it does not count in the "new updates" bar.
+        emitWorkNotice(typeof d.projectId === 'string' ? d.projectId : null, !(typeof d.byId === 'string' && d.byId === meId.current), 'changed');
+        return;
+      }
+      if (isChatEvent(ctx.data) && ctx.data.type !== 'notification') {
+        // ADR 0052: chat events are ignored while chat is hidden.
+        if (!CHAT_ENABLED) return;
+        const t = ctx.data.type;
+        if (t === 'message' || t === 'read' || t === 'conversation') void qc.invalidateQueries({ queryKey: CHAT_UNREAD_KEY });
+        bus.emit(ctx.data);
+        return;
+      }
+      const n = notificationFromEvent(ctx.data, mutedRef.current);
+      // ADR 0047 (T-218): technical notices never count, toast or join a list (the server sends none; this is a guard).
+      if (!n || isSystemNotice(n)) return;
+      // ADR 0051: the same event twice (a retried broadcast, history recovery) counts once.
+      if (n.eventId && !seen.firstTime(n.eventId)) return;
+      qc.setQueryData<number>(UNREAD_KEY, (c) => (c ?? 0) + 1);
+      // ADR 0047: the row goes on top of the loaded lists; no list is fetched again.
+      insertLive(qc, n);
+      // ADR 0039, 0051: badges reload shortly (debounced); the lists and an open project wait for Show.
+      countsLater.schedule();
+      const p = n.payload as { projectId?: unknown } | null;
+      if (p && typeof p.projectId === 'string') emitWorkNotice(p.projectId);
+      // ADR 0043: a muted project still counts (above) but makes no toast, sound or browser notification.
+      // ADR 0053: a stale (late) event only refreshes counts and lists.
+      if (n.muted || n.stale) return;
+      // ADR 0037: several notifications for one project inside ten seconds read as one.
+      const projectId = noticeProject(n);
+      const count = projectId ? grouper(projectId, Date.now()) : 1;
+      const name = projectNameOf(n.payload);
+      const grouped = count > 1 && !!projectId && !!name;
+      const line = grouped ? groupedText(count, name as string) : describeNotification(n);
+      const href = grouped ? `/my-work?project=${projectId}` : noticeHref(n);
+      toast(line, href, projectId ? `p:${projectId}` : undefined);
+      // ADR 0043: quick updates and label changes (popup: false) make no sound.
+      if (count === 1 && soundOn.current && isPopup(n)) sound();
+      // In the background: a browser notification, never for quick updates or status changes.
+      if (isPopup(n) && browserOn.current && browserAllowed() && tabHidden()) {
+        showBrowser('Portal', { body: line, tag: projectId ? `work-${projectId}` : `n-${n.id}` }, () => routerRef.current.push(href));
+      }
+    });
+    // After a reconnect, anything missed is in the database: reload the counts and the list.
+    client.on('connected', () => {
+      setConnection('connected');
+      if (connectedBefore) {
+        void qc.invalidateQueries({ queryKey: UNREAD_KEY });
+        void catchUpLists(qc);
+        void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+        emitWorkNotice(null, false);
+        // Chat catches up from the database by cursor after a gap (CHAT-10).
+        void qc.invalidateQueries({ queryKey: ['chat'] });
+        bus.emit({ type: 'reconnected' });
+      }
+      connectedBefore = true;
+    });
+    client.on('connecting', () => setConnection('connecting'));
+    client.on('disconnected', () => setConnection('disconnected'));
+    client.connect();
+    return () => {
+      countsLater.cancel();
+      keeper.stop();
+      client.disconnect();
+    };
+  }, [createClient, qc, sound, toast, bus, grouper, showBrowser]);
+
+  // ADR 0043: a push notification clicked while this tab is open; the service worker asks the tab to open the link.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !navigator.serviceWorker) return;
+    const sw = navigator.serviceWorker;
+    const onMessage = (e: MessageEvent) => {
+      const d = e.data as { type?: unknown; url?: unknown } | null;
+      const url = d && d.type === 'portal:navigate' ? safeDeepLink(d.url) : null;
+      if (url) routerRef.current.push(url);
+    };
+    sw.addEventListener('message', onMessage);
+    return () => sw.removeEventListener('message', onMessage);
+  }, []);
+
+  // "(3) Portal": the unread count in the tab title, kept when a page changes the title.
+  const unread = count.data ?? 0;
+  useEffect(() => {
+    // Compare the way the browser stores titles (whitespace collapsed and trimmed). Writing a title the browser
+    // then reads back differently would trigger this observer again on every write and freeze the tab.
+    const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+    const apply = () => {
+      const next = titleWithCount(document.title, unread);
+      if (norm(next) !== norm(document.title)) document.title = next;
+    };
+    apply();
+    if (typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(apply);
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [unread]);
+
+  return (
+    <UnreadContext.Provider value={count.data ?? 0}>
+      <WorkBadgeContext.Provider value={count.data ?? 0}>
+      <WorkCountsContext.Provider value={counts.data ?? null}>
+      <RealtimeContext.Provider value={{ bus, connection, chatUnread: chatUnread.data ?? 0, toast }}>{children}</RealtimeContext.Provider>
+      </WorkCountsContext.Provider>
+      </WorkBadgeContext.Provider>
+      <div aria-live="polite" role="status" className="fixed bottom-6 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2">
+        {toasts.map((t) => (
+          <div key={t.key} className="flex w-full items-start justify-between gap-3 rounded-lg bg-toast px-4 py-2 text-sm text-white shadow-md">
+            <Link href={t.href} className="underline-offset-4 hover:underline" onClick={() => dismiss(t.key)}>
+              {t.text}
+            </Link>
+            <button type="button" aria-label="Dismiss" className="text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-white" onClick={() => dismiss(t.key)}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    </UnreadContext.Provider>
+  );
+}

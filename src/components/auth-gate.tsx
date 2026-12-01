@@ -1,0 +1,25 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { SetPasswordScreen } from '@/components/auth/set-password-screen';
+import { useSession } from '@/lib/auth/session';
+
+/** Wraps every (portal) page. Without a session the person goes to login and the page is never shown. */
+export function AuthGate({ children }: { children: React.ReactNode }) {
+  const { status, mustChangePassword } = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    // ADR 0043: an expired session comes back to the same page (a notification's deep link) after login.
+    if (status !== 'anonymous') return;
+    const here = `${window.location.pathname}${window.location.search}`;
+    router.replace(here && here !== '/' ? `/login?next=${encodeURIComponent(here)}` : '/login');
+  }, [status, router]);
+
+  if (status !== 'authenticated') {
+    return <p className="p-8 text-muted-foreground">{status === 'loading' ? 'Loading…' : 'Going to login…'}</p>;
+  }
+  if (mustChangePassword) return <SetPasswordScreen />;
+  return <>{children}</>;
+}

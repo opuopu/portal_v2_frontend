@@ -1,0 +1,431 @@
+// My Work v2 (ADR 0033): response shapes of /work and the small helpers the screen shares.
+
+export type Side = 'OPERATION' | 'SALES';
+export type ItemStatus = 'NEW' | 'ACKNOWLEDGED' | 'DONE';
+export type ItemKind = 'WORK_UPDATE' | 'CLIENT_MESSAGE' | 'CLIENT_WANTS_UPDATE' | 'ASK_FEEDBACK' | 'QUICK_UPDATE';
+export type Person = { id: string; fullName: string };
+export type Attachment = { id: string; key: string; name: string; contentType: string; size: number };
+
+export type ProjectHead = {
+  id: string;
+  orderNumber: string | null;
+  clientName: string | null;
+  profileName: string | null;
+  status: string;
+  dueAt: string | null;
+  operationTeam: string | null;
+  salesTeam: string | null;
+  /** The project title from the KAM sheet (client, profile and amount). */
+  name?: string | null;
+  amountMissing?: boolean;
+  /** ADR 0044: Total Project Value in cents, null when the sheet has none. */
+  amountCents?: number | null;
+  noTeam?: boolean;
+  operationTeamId?: string | null;
+};
+
+export type Item = {
+  id: string;
+  kind: ItemKind;
+  fromSide: Side;
+  body: string;
+  readyToShare: boolean;
+  status: ItemStatus | null;
+  statusChangedAt: string | null;
+  openedByReceiver: boolean;
+  createdAt: string;
+  createdBy: Person;
+  owner: Person | null;
+  attachments: Attachment[];
+  mine: boolean;
+  canSetStatus: boolean;
+  canTakeOver: boolean;
+  canCancel: boolean;
+};
+
+export type WorkEvent = {
+  id: string;
+  itemId: string | null;
+  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED';
+  meta: Record<string, unknown> | null;
+  at: string;
+  actor: (Person & { side: Side | null }) | null;
+};
+
+export type ProjectView = {
+  project: ProjectHead;
+  mySide: Side | null;
+  readOnly: boolean;
+  issueOpen: boolean;
+  nextMeeting: { id: string; scheduledAt: string } | null;
+  lastEventId: string;
+  syncedAt: string;
+  canChangeTeam?: boolean;
+  /** ADR 0038: in the Open tab, and whether this person may close it. */
+  open?: boolean;
+  canClose?: boolean;
+  items: Item[];
+  events: WorkEvent[];
+  /** ADR 0041: the loaded window is a page of the history; older items (and, after a jump, newer ones) are fetched. */
+  hasOlder?: boolean;
+  olderCursor?: string | null;
+  hasNewer?: boolean;
+  newerCursor?: string | null;
+};
+
+/** ADR 0045: one waiting item of a queue row. */
+export type WaitingItem = { id: string; kind: ItemKind; fromSide: Side; body: string; status: ItemStatus | null; createdAt: string; createdBy: Person };
+
+/** ADR 0045: a project with items waiting on my side, one row per project. `id` is the project id. */
+export type QueueRow = {
+  id: string;
+  project: ProjectHead;
+  waitingCount: number;
+  newCount: number;
+  late: boolean;
+  oldestWaiting: WaitingItem;
+  latestWaiting: WaitingItem;
+  canClose?: boolean;
+};
+
+/** ADR 0038: an open project with nothing waiting on my side, listed under the waiting items. */
+export type OpenProjectRow = ProjectHead & {
+  lastLine: { text: string; byId: string; byName: string; at: string } | null;
+  activityAt: string | null;
+  canClose: boolean;
+};
+
+/** ADR 0041: full totals per My Work tab. */
+export const TAB_COUNTS_KEY = ['work', 'tab-counts'] as const;
+/** ADR 0056: `open` is every open project of the person's teams; there is no waiting split. */
+export type TabCounts = { open: number; wip: number; maintenance: number; delivered: number };
+
+export type ListRow = ProjectHead & {
+  lastLine: { text: string; byId: string; byName: string; at: string } | null;
+  newCount: number;
+  late: boolean;
+  unread: boolean;
+};
+
+export type Phrases = Record<Side, string[]>;
+export type PostInput = {
+  kind: Exclude<ItemKind, 'QUICK_UPDATE'>;
+  body?: string;
+  readyToShare?: boolean;
+  attachments?: { key: string; name: string; contentType: string; size: number }[];
+};
+
+export const SIDE_NAME: Record<Side, string> = { OPERATION: 'Operation', SALES: 'Sales' };
+export const otherSide = (s: Side): Side => (s === 'OPERATION' ? 'SALES' : 'OPERATION');
+export const STATUS_LABEL: Record<ItemStatus, string> = { NEW: 'New', ACKNOWLEDGED: 'Acknowledged', DONE: 'Done' };
+export const KIND_LABEL: Record<ItemKind, string> = {
+  WORK_UPDATE: 'Work update',
+  CLIENT_MESSAGE: 'Client message',
+  CLIENT_WANTS_UPDATE: 'Client wants update',
+  ASK_FEEDBACK: 'Ask for feedback',
+  QUICK_UPDATE: 'Quick update',
+};
+export const KAM_LABEL: Record<string, string> = {
+  WIP: 'WIP',
+  NRA: 'NRA',
+  REVISION: 'Revision',
+  ISSUES: 'Issues',
+  MAINTENANCE: 'Maintenance',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+};
+const REASON: Record<string, string> = {
+  LONG_NO_UPDATE: 'Long time no update',
+  CLIENT_MAY_CANCEL: 'Client may cancel',
+  CLIENT_UNHAPPY: 'Client is unhappy',
+  DEADLINE_AT_RISK: 'Deadline at risk',
+  CUSTOM: 'Custom',
+};
+
+export const MIN_TEXT = 3;
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const POLL_MS = 60_000;
+export const UNDO_MS = 5_000;
+
+export const firstName = (p: Person | null | undefined): string => (p?.fullName ?? '').trim().split(/\s+/)[0] || 'Someone';
+
+export const initials = (name: string | null | undefined): string => {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  return (parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[1][0]).toUpperCase();
+};
+
+const ZONE = 'Asia/Dhaka';
+const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: ZONE, ...opts });
+export const clock = (iso: string) => fmt({ hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+export const dayKey = (iso: string) => fmt({ year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+export const dayLabel = (iso: string, now = Date.now()) => {
+  const k = dayKey(iso);
+  if (k === dayKey(new Date(now).toISOString())) return 'Today';
+  if (k === dayKey(new Date(now - 86_400_000).toISOString())) return 'Yesterday';
+  return fmt({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
+};
+export const dateTime = (iso: string) => fmt({ weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+export const shortDate = (iso: string | null) => (iso ? fmt({ month: 'short', day: 'numeric' }).format(new Date(iso)) : '');
+
+/** "3d", "5h", "12m" or "now". */
+export const waited = (iso: string, now: number = Date.now()): string => {
+  const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  if (m < 1) return 'now';
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h`;
+  return `${Math.floor(m / 1440)}d`;
+};
+
+export const syncedAgo = (iso: string, now: number = Date.now()): string => {
+  const w = waited(iso, now);
+  return w === 'now' ? 'Synced just now' : `Synced ${w} ago`;
+};
+
+export const toastFor = (status: ItemStatus, copied: boolean) => (copied ? 'Copied' : `Marked ${STATUS_LABEL[status]}`);
+
+const metaStr = (e: WorkEvent, key: string): string => {
+  const v = e.meta?.[key];
+  return typeof v === 'string' ? v : '';
+};
+const who = (e: WorkEvent) => (e.actor ? `${firstName(e.actor)}${e.actor.side ? ` (${SIDE_NAME[e.actor.side]})` : ''}` : 'Someone');
+
+/** The grey log line under an item for a status move or a take-over. Null for events that are not log lines. */
+export const logLine = (e: WorkEvent): string | null => {
+  if (e.type === 'TOOK_OVER') {
+    const from = metaStr(e, 'fromName');
+    return `${who(e)} took over${from ? ` from ${from.split(/\s+/)[0]}` : ''} · ${clock(e.at)}`;
+  }
+  if (e.type !== 'STATUS_CHANGED') return null;
+  const to = metaStr(e, 'to') as ItemStatus;
+  if (e.meta?.undo) return `${who(e)} undid the last change · now ${STATUS_LABEL[to] ?? to} · ${clock(e.at)}`;
+  if (e.meta?.auto) return `${who(e)} posted, so this was closed as Done · ${clock(e.at)}`;
+  if (e.meta?.copied) return `${who(e)} copied it for the client and marked it Done · ${clock(e.at)}`;
+  return `${who(e)} marked it ${STATUS_LABEL[to] ?? to} · ${clock(e.at)}`;
+};
+
+export type NoteTone = 'general' | 'issue' | 'meeting' | 'resolved';
+/** The centred note for an event that belongs to no item. Null for ones that are not notes. */
+export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null => {
+  const name = e.actor ? firstName(e.actor) : 'Someone';
+  switch (e.type) {
+    case 'KAM_STATUS': {
+      const to = metaStr(e, 'to');
+      return { text: `Status changed to ${KAM_LABEL[to] ?? to} (KAM sheet)`, tone: 'general' };
+    }
+    case 'ISSUE_RAISED': {
+      const reason = metaStr(e, 'reason');
+      const label = reason === 'CUSTOM' ? metaStr(e, 'remarks') || 'Custom' : (REASON[reason] ?? 'Issue');
+      return { text: `${name} raised an issue: ${label} · ${clock(e.at)}`, tone: 'issue' };
+    }
+    case 'ISSUE_STATUS': {
+      const to = metaStr(e, 'to');
+      const text = `${name} moved the issue to ${to.charAt(0) + to.slice(1).toLowerCase()} · ${clock(e.at)}`;
+      return { text, tone: to === 'RESOLVED' ? 'resolved' : 'issue' };
+    }
+    case 'MEETING_SCHEDULED': {
+      const at = metaStr(e, 'scheduledAt');
+      return { text: `${name} scheduled a meeting${at ? ` · ${dateTime(at)}` : ''}`, tone: 'meeting' };
+    }
+    case 'MEETING_CHANGED': {
+      const at = metaStr(e, 'scheduledAt');
+      return { text: `${name} rescheduled the meeting${at ? ` · ${dateTime(at)}` : ''}`, tone: 'meeting' };
+    }
+    case 'MEETING_CANCELLED':
+      return { text: `${name} cancelled the meeting`, tone: 'meeting' };
+    // ADR 0040
+    case 'PROJECT_CREATED':
+      return { text: `${name} (Sales) created this maintenance project · ${clock(e.at)}`, tone: 'general' };
+    // ADR 0038
+    case 'CLOSED': {
+      const side = e.actor?.side === 'SALES' ? 'Sales' : e.actor?.side === 'OPERATION' ? 'Operation' : null;
+      return { text: `${name}${side ? ` (${side})` : ''} closed it · ${clock(e.at)}`, tone: 'general' };
+    }
+    case 'REOPENED': {
+      const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
+      return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
+    }
+    default:
+      return null;
+  }
+};
+
+const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
+/** One Full log row: what the person did, in plain words. */
+export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
+  const note = noteFor(e);
+  if (note) return note.text;
+  const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
+  if (e.type === 'POSTED') return `${who(e)} ${FULL_LOG_WHAT.POSTED} a ${kind}`;
+  if (e.type === 'CANCELLED') return `${who(e)} ${FULL_LOG_WHAT.CANCELLED} a ${kind}`;
+  return (logLine(e) ?? '').replace(/ · \d{1,2}:\d{2} [AP]M$/, '');
+};
+
+export const quote = (item: Item | undefined): string => {
+  if (!item) return '';
+  const t = item.body.split('\n')[0].trim();
+  if (!t) return item.attachments.length ? 'Files' : '';
+  return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+};
+
+export type TimelineEntry =
+  | { kind: 'date'; key: string; label: string }
+  | { kind: 'note'; key: string; text: string; tone: NoteTone }
+  | { kind: 'item'; key: string; item: Item; first: boolean };
+
+/** Items and notes in time order, with a date separator per day. Items of one person in a row stack as a run. */
+export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntry[] => {
+  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; item?: Item };
+  const rows: Row[] = [];
+  for (const i of view.items) rows.push({ at: i.createdAt, item: i });
+  for (const e of view.events) {
+    if (e.itemId !== null) continue;
+    const n = noteFor(e);
+    if (n) rows.push({ at: e.at, note: { key: `e${e.id}`, text: n.text, tone: n.tone } });
+  }
+  // Same moment: the note first, so "Reopened by …" comes before the message that reopened it.
+  rows.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || (a.note ? 0 : 1) - (b.note ? 0 : 1));
+  const out: TimelineEntry[] = [];
+  let day = '';
+  let prev: string | null = null;
+  for (const r of rows) {
+    const k = dayKey(r.at);
+    if (k !== day) {
+      day = k;
+      prev = null;
+      out.push({ kind: 'date', key: `d${k}`, label: dayLabel(r.at, now) });
+    }
+    if (r.note) {
+      prev = null;
+      out.push({ kind: 'note', ...r.note });
+    } else if (r.item) {
+      const item = r.item;
+      out.push({ kind: 'item', key: item.id, item, first: prev !== item.createdBy.id });
+      prev = item.createdBy.id;
+    }
+  }
+  return out;
+};
+
+// ───────── Issues and meetings (T-162) ─────────
+
+export type IssueStatus = 'OPEN' | 'WIP' | 'RESOLVED' | 'CANCELLED' | 'DISPUTE';
+export type IssueReason = 'LONG_NO_UPDATE' | 'CLIENT_MAY_CANCEL' | 'CLIENT_UNHAPPY' | 'DEADLINE_AT_RISK' | 'CUSTOM';
+export type ProjectRef = {
+  id: string;
+  orderNumber: string | null;
+  clientName: string | null;
+  profileName: string | null;
+  operationTeam?: string | null;
+  salesTeam?: string | null;
+  name?: string | null;
+  amountMissing?: boolean;
+  noTeam?: boolean;
+};
+export type IssueRow = {
+  id: string;
+  reason: IssueReason;
+  reasonLabel: string;
+  summary: string | null;
+  status: IssueStatus;
+  version: number;
+  createdAt: string;
+  raisedBy: Person;
+  resolvedBy: Person | null;
+  resolvedAt: string | null;
+  project: ProjectRef | null;
+  canChangeStatus: boolean;
+  /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */
+  statusChoices: IssueStatus[];
+};
+export type IssueList = { counts: { open: number; resolved: number }; items: IssueRow[] };
+export type MeetingRow = {
+  id: string;
+  scheduledAt: string;
+  note: string | null;
+  scheduledBy: Person;
+  project: ProjectRef | null;
+  canChange: boolean;
+};
+export type MeetingList = { counts: { upcoming: number; past: number }; items: MeetingRow[] };
+export type TeamOption = { id: string; name: string; side: Side; waiting: number };
+export type ProfileOption = { id: string; name: string; teamId: string; waiting: number };
+export type WorkMe = { sides: Side[]; readOnly: boolean; isManager?: boolean; teams: TeamOption[]; profiles: ProfileOption[] };
+
+/** The small grey team label: the person's own side's team, or both for a Viewer or Super Admin. */
+export const teamLabel = (side: Side | null, operationTeam: string | null | undefined, salesTeam: string | null | undefined): string => {
+  if (side === 'OPERATION') return operationTeam ?? '';
+  if (side === 'SALES') return salesTeam ?? '';
+  return [operationTeam, salesTeam].filter(Boolean).join(' · ');
+};
+export type WorkCounts = { myWork: number; meetings: number; issues: number };
+
+export const COUNTS_KEY = ['work', 'counts'] as const;
+export const ISSUE_REASONS: { value: IssueReason; label: string }[] = [
+  { value: 'LONG_NO_UPDATE', label: REASON.LONG_NO_UPDATE },
+  { value: 'CLIENT_MAY_CANCEL', label: REASON.CLIENT_MAY_CANCEL },
+  { value: 'CLIENT_UNHAPPY', label: REASON.CLIENT_UNHAPPY },
+  { value: 'DEADLINE_AT_RISK', label: REASON.DEADLINE_AT_RISK },
+  { value: 'CUSTOM', label: REASON.CUSTOM },
+];
+export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = { OPEN: 'Open', WIP: 'WIP', RESOLVED: 'Resolved', CANCELLED: 'Cancelled', DISPUTE: 'Dispute' };
+export const ISSUE_STATUSES: IssueStatus[] = ['OPEN', 'WIP', 'RESOLVED', 'CANCELLED', 'DISPUTE'];
+
+/** "Yesterday, 7:30 PM". */
+export const dayAndClock = (iso: string, now = Date.now()) => `${dayLabel(iso, now)}, ${clock(iso)}`;
+
+const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+/** Today's date in Dhaka as YYYY-MM-DD. */
+export const dhakaToday = (now = Date.now()) => ymd(new Date(now));
+
+/** A date and a time typed as Dhaka local time, as an ISO instant. Dhaka has no daylight saving (UTC+6). */
+export const dhakaToIso = (date: string, time: string) => new Date(`${date}T${time}:00+06:00`).toISOString();
+
+/** Whole Dhaka calendar days from today to the instant (negative for the past). */
+export const daysAway = (iso: string, now = Date.now()): number => {
+  const day = (d: Date) => {
+    const [y, m, dd] = ymd(d).split('-').map(Number);
+    return Date.UTC(y, m - 1, dd);
+  };
+  return Math.round((day(new Date(iso)) - day(new Date(now))) / 86_400_000);
+};
+export const whenChip = (iso: string, now = Date.now()): string => {
+  const n = daysAway(iso, now);
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  return n > 1 ? `In ${n} days` : 'Past';
+};
+export const calendarParts = (iso: string) => ({
+  month: fmt({ month: 'short' }).format(new Date(iso)).toUpperCase(),
+  day: fmt({ day: 'numeric' }).format(new Date(iso)),
+  weekday: fmt({ weekday: 'short' }).format(new Date(iso)),
+});
+export const projectLine = (p: ProjectRef | null) => [p?.profileName, p?.clientName].filter(Boolean).join(' · ');
+
+/** The title shown for a project everywhere: the KAM name, then the older fallbacks. */
+export const projectName = (p: { name?: string | null; clientName?: string | null; orderNumber?: string | null } | null | undefined, fallback = 'Project'): string =>
+  p?.name || p?.clientName || fallback;
+
+// ───────── KAM sheet sync (T-171) ─────────
+export type SyncResult = { ok: boolean; created: number; filled: number; rowsRead: number; errors: number; message: string; project?: ProjectView | null };
+export type SyncStatus = { lastSuccessAt: string | null; failingSince?: string | null };
+export type SyncRun = {
+  id: string;
+  startedAt: string;
+  finishedAt: string | null;
+  trigger: string;
+  ok: boolean;
+  rowsRead: number;
+  created: number;
+  filled: number;
+  errors: number;
+  message: string | null;
+  user: { id: string; fullName: string } | null;
+};
+export type TeamChoice = { id: string; name: string; serviceLineId?: string | null };
+export const SYNC_STATUS_KEY = ['work', 'sync-status'] as const;
+export const AMOUNT_HINT = 'Add Total Project Value in the KAM sheet, then press Refresh.';
+export const syncedLabel = (iso: string | null | undefined, now = Date.now()): string => {
+  if (!iso) return '';
+  return now - new Date(iso).getTime() < 60_000 ? 'Synced just now' : `Synced ${clock(iso)}`;
+};

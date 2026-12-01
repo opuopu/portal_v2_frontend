@@ -1,0 +1,293 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Design system tokens (docs/03-design/design-system.md, ADR 0042). Calm work inbox: Inter, indigo brand, cool greys. Light theme only. Shadows only on dialogs, popovers and bubbles. */
+:root {
+  --paper: #ffffff;
+  --surface: #f7f8fa;
+  --surface-2: #f1f3f5;
+  --subtle: #f1f3f5;
+  --line: #e6e8eb;
+  --ink: #1a1d21;
+  --ink-2: #6b7280;
+  --ink-3: #9ca3af;
+  --muted-text: #6b7280;
+  --brand: #008069;
+  --brand-2: #017561;
+  --brand-pressed: #005c4b;
+  --brand-soft: #e7f8ef;
+  --accent-color: #00a884;
+  --accent-soft: #e7f8ef;
+  --dark-bg: #1a1d21;
+  --dark-text: #f7f8fa;
+  --dark-muted: #9ca3af;
+  --dark-line: #2b2f36;
+  --toast-bg: #1f2937;
+
+  /* Status chips: background and text */
+  --chip-new-bg: #fff4d6;
+  --chip-new-ink: #8a5a00;
+  --chip-ack-bg: #e7f0ff;
+  --chip-ack-ink: #1d4ed8;
+  --chip-done-bg: #e6f6ec;
+  --chip-done-ink: #0f7a3d;
+  --chip-warn-bg: #fff4e5;
+  --chip-warn-ink: #b45309;
+  --chip-danger-bg: #fdeded;
+  --chip-danger-ink: #b91c1c;
+
+  /* Conversations */
+  --chat-wallpaper: #f7f8fa;
+  --bubble-in: #ffffff;
+  --bubble-out: #d9fdd3;
+  --bubble-meta: #9ca3af;
+  --tick-read: #2b9fd8;
+  --bubble-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --popover-shadow: 0 4px 16px rgba(16, 24, 40, 0.12), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --chat-menu-shadow: var(--popover-shadow);
+
+  --done-text: var(--chip-done-ink);
+  --done-bg: var(--chip-done-bg);
+  --due-text: var(--chip-warn-ink);
+  --due-bg: var(--chip-warn-bg);
+  --late-text: var(--chip-danger-ink);
+  --late-bg: var(--chip-danger-bg);
+
+  /* shadcn/ui mapping */
+  /* My Work v2 (T-161): the client brief's colours, which override the design-system tokens on that screen. */
+  --mw-page: #f0f2f5;
+  --mw-history: #eaeef2;
+  --mw-dots: #d9dfe6;
+  --mw-panel: #ffffff;
+  --mw-border: #e4e6eb;
+  --mw-divider: #f0f2f5;
+  --mw-text: #16181d;
+  --mw-text-2: #5b616e;
+  --mw-quiet: #667085;
+  --mw-connector: #c5cdd6;
+  --mw-btn-border: #dadde3;
+  --mw-ops-bubble: #dcf2ea;
+  --mw-ops-ink: #0f6b62;
+  --mw-sales-bubble: #e2eafb;
+  --mw-sales-ink: #1e4aa8;
+  --mw-sales-solid: #2457c5;
+  --mw-new-bg: #fef0c7;
+  --mw-new-ink: #93370d;
+  --mw-ack-bg: #e3eafb;
+  --mw-ack-ink: #1e4aa8;
+  --mw-done-bg: #dcf3e5;
+  --mw-done-ink: #146c43;
+  --mw-badge: #f79009;
+  --mw-badge-late: #d92d20;
+  --mw-wait: #b54708;
+  --mw-wait-late: #b42318;
+  --mw-note-bg: #fff6d6;
+  --mw-note-ink: #6b5a1e;
+  --mw-issue-bg: #fde4e1;
+  --mw-issue-ink: #b42318;
+  --mw-issue-border: #f3c5bf;
+  --mw-meeting-bg: #e3eafb;
+  --mw-meeting-ink: #1e4aa8;
+  --mw-disabled: #a6abb5;
+  --mw-drop-bg: #eef3fd;
+  --mw-toast: #1f2430;
+  --mw-offline: #fde68a;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface);
+  --muted-foreground: var(--muted-text);
+  --accent: var(--accent-soft);
+  --accent-foreground: var(--ink);
+  --destructive: #b91c1c;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--accent-color);
+  --radius: 8px;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-subtle: var(--subtle);
+  --color-ink-3: var(--ink-3);
+  --color-brand-soft: var(--brand-soft);
+  --color-toast: var(--toast-bg);
+  --color-chip-new-bg: var(--chip-new-bg);
+  --color-chip-new-ink: var(--chip-new-ink);
+  --color-chip-ack-bg: var(--chip-ack-bg);
+  --color-chip-ack-ink: var(--chip-ack-ink);
+  --color-chip-done-bg: var(--chip-done-bg);
+  --color-chip-done-ink: var(--chip-done-ink);
+  --color-chip-warn-bg: var(--chip-warn-bg);
+  --color-chip-warn-ink: var(--chip-warn-ink);
+  --color-chip-danger-bg: var(--chip-danger-bg);
+  --color-chip-danger-ink: var(--chip-danger-ink);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-accent-bar: var(--accent-color);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-pressed: var(--brand-pressed);
+  --color-chat-wallpaper: var(--chat-wallpaper);
+  --color-bubble-in: var(--bubble-in);
+  --color-bubble-out: var(--bubble-out);
+  --color-bubble-meta: var(--bubble-meta);
+  --color-tick-read: var(--tick-read);
+  --color-dark-bg: var(--dark-bg);
+  --color-dark-text: var(--dark-text);
+  --color-dark-muted: var(--dark-muted);
+  --color-dark-line: var(--dark-line);
+  --color-done-text: var(--done-text);
+  --color-done-bg: var(--done-bg);
+  --color-due-text: var(--due-text);
+  --color-due-bg: var(--due-bg);
+  --color-late-text: var(--late-text);
+  --color-late-bg: var(--late-bg);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* One font: serif utilities resolve to Inter. */
+  --font-serif: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  --shadow-xs: none;
+  --shadow-sm: var(--bubble-shadow);
+  --shadow-md: var(--popover-shadow);
+  --shadow-lg: var(--popover-shadow);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-sans font-semibold;
+  }
+  h1 {
+    font-size: 20px;
+    line-height: 1.4;
+  }
+  h2 {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  h3 {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+/* Conversation areas use the same font; the class stays as a hook. */
+.chat-ui {
+  font-family: inherit;
+}
+.chat-menu-shadow {
+  box-shadow: var(--popover-shadow);
+}
+.bubble-shadow {
+  box-shadow: var(--bubble-shadow);
+}
+/* Bubbles have no tail. */
+.bubble-tail::before {
+  content: none;
+}
+
+/* Smooth, quiet motion everywhere (flat: no shadows). Reduced motion turns it all off. */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  /* Tailwind 4 gives buttons the default arrow. Everything clickable shows the hand; disabled controls do not. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='menuitem'],
+  [role='tab'],
+  [role='option'],
+  [cmdk-item],
+  select:not(:disabled),
+  summary,
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+  a,
+  button,
+  input,
+  textarea,
+  select,
+  [role='tab'],
+  [role='menuitem'] {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* One placeholder colour for every field. */
+::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}

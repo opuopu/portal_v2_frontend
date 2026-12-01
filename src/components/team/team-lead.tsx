@@ -1,0 +1,151 @@
+'use client';
+
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { api } from '@/lib/api';
+import { errorText } from '@/lib/org/org';
+
+type Candidate = { id: string; employeeId: string; fullName: string };
+
+/** Search by name or employee ID, then pick one person. */
+function LeadPicker({ id, picked, onPick }: { id: string; picked: Candidate | null; onPick: (c: Candidate | null) => void }) {
+  const [q, setQ] = useState('');
+  const search = q.trim();
+  const candidates = useQuery({
+    queryKey: ['candidates', search],
+    queryFn: () => api.request<Candidate[]>(`/memberships/candidates?q=${encodeURIComponent(search)}`),
+    enabled: search.length >= 2 && !picked,
+  });
+  if (picked) {
+    return (
+      <p className="text-sm">
+        {picked.fullName} <span className="tabular-nums text-xs text-muted-foreground">{picked.employeeId}</span>{' '}
+        <button type="button" className="text-[13px] underline" onClick={() => onPick(null)}>
+          Change
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-[13px] font-medium">
+        Team Lead (name or employee ID)
+      </label>
+      <Input placeholder="Search by name or ID" id={id} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      <ul>
+        {(candidates.data ?? []).map((c) => (
+          <li key={c.id}>
+            <button type="button" className="flex min-h-10 w-full items-center justify-between rounded-md px-2 text-left text-sm hover:bg-surface-2" onClick={() => onPick(c)}>
+              <span>{c.fullName}</span>
+              <span className="tabular-nums text-xs text-muted-foreground">{c.employeeId}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Create a team under a parent with its Lead in one step. */
+export function CreateTeam({ parentId, parentName }: { parentId: string; parentName: string }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [lead, setLead] = useState<Candidate | null>(null);
+  const qc = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.request('/org-units/teams', { method: 'POST', body: { name: name.trim(), parentId, leadUserId: lead!.id } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['org-tree'] });
+      setOpen(false);
+      setName('');
+      setLead(null);
+    },
+  });
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Create team
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="space-y-3 rounded-md border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim() && lead) create.mutate();
+      }}
+    >
+      <p className="text-[13px] font-medium">Create team in {parentName}</p>
+      <div className="space-y-1.5">
+        <label htmlFor={`team-name-${parentId}`} className="text-[13px] font-medium">
+          Team name
+        </label>
+        <Input placeholder="Enter a name" id={`team-name-${parentId}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" />
+      </div>
+      <LeadPicker id={`team-lead-${parentId}`} picked={lead} onPick={setLead} />
+      {create.isError && (
+        <p role="alert" className="text-[13px] text-late-text">
+          {errorText(create.error)}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!name.trim() || !lead || create.isPending}>
+          {create.isPending ? 'Creating…' : 'Create team'}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Change a team's Lead in one step. Shown only where the tree says canChangeLead. */
+export function ChangeLead({ teamId, teamName }: { teamId: string; teamName: string }) {
+  const [open, setOpen] = useState(false);
+  const [lead, setLead] = useState<Candidate | null>(null);
+  const qc = useQueryClient();
+  const change = useMutation({
+    mutationFn: () => api.request(`/org-units/${teamId}/lead`, { method: 'PATCH', body: { userId: lead!.id } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['org-tree'] });
+      setOpen(false);
+      setLead(null);
+    },
+  });
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Change Team Lead
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="space-y-3 rounded-md border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (lead) change.mutate();
+      }}
+    >
+      <p className="text-[13px] font-medium">New Lead for {teamName}</p>
+      <LeadPicker id={`lead-${teamId}`} picked={lead} onPick={setLead} />
+      {change.isError && (
+        <p role="alert" className="text-[13px] text-late-text">
+          {errorText(change.error)}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!lead || change.isPending}>
+          {change.isPending ? 'Saving…' : 'Make Lead'}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

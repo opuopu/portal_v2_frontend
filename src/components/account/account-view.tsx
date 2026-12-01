@@ -1,0 +1,437 @@
+'use client';
+
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/auth/field';
+import { ApiError, api as defaultApi, type ApiClient } from '@/lib/api';
+import { passwordProblem } from '@/lib/auth/password';
+import { useSession } from '@/lib/auth/session';
+import { useAccess } from '@/lib/auth/access';
+import { PhotoEditor } from '@/components/chat/avatar';
+import { useMyPhoto, useSetMyPhoto } from '@/lib/chat/hooks';
+import { currentDeviceKey, disablePush, enablePush, listDevices, pushState, removeDevice, type PushDevice, type PushState } from '@/lib/push';
+
+type Result = { error?: string; ok?: string };
+
+const tooMany = 'Too many attempts. Wait 15 minutes, then try again.';
+
+function ChangePassword({ client }: { client: ApiClient }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [result, setResult] = useState<Result>({});
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = !current
+      ? 'Enter your current password.'
+      : (passwordProblem(next) ?? (next !== confirm ? 'The two new passwords are not the same.' : null));
+    if (problem) return setResult({ error: problem });
+    setBusy(true);
+    setResult({});
+    try {
+      const data = await client.request<{ accessToken: string }>('/auth/password/change', {
+        method: 'POST',
+        body: { currentPassword: current, newPassword: next },
+      });
+      // Every other session was ended; this one continues on the new token.
+      client.setAccessToken(data.accessToken);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      setResult({ ok: 'Password changed. You were logged out on every other device.' });
+    } catch (err) {
+      setResult({
+        error:
+          err instanceof ApiError && err.status === 429
+            ? tooMany
+            : err instanceof ApiError && err.status === 400
+              ? err.errorSources[0]?.message ?? err.message
+              : 'Could not change the password. Check your connection and try again.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate aria-labelledby="pw-heading">
+      <h2 id="pw-heading">Change password</h2>
+      <Field id="current-password" label="Current password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+      <Field id="new-password" label="New password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+      <Field id="confirm-password" label="Type the new password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={result.error} />
+      {result.ok && <p role="status">{result.ok}</p>}
+      <Button type="submit" variant="outline" disabled={busy}>
+        {busy ? 'Saving…' : 'Change password'}
+      </Button>
+    </form>
+  );
+}
+
+function ChangeEmail({ client }: { client: ApiClient }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [result, setResult] = useState<Result>({});
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setResult({ error: 'Enter a valid email address.' });
+    if (!password) return setResult({ error: 'Enter your current password to confirm.' });
+    setBusy(true);
+    setResult({});
+    try {
+      await client.request('/auth/email-change/request', {
+        method: 'POST',
+        body: { newEmail: email.trim(), currentPassword: password },
+      });
+      setPassword('');
+      setResult({ ok: `We sent a link to ${email.trim()}. Open it within 24 hours to finish. Your email stays the same until then.` });
+      setEmail('');
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      setResult({
+        error:
+          status === 429
+            ? tooMany
+            : status === 409
+              ? 'That email is already used by someone else.'
+              : status === 502
+                ? 'We could not send the email. Try again in a few minutes.'
+                : status === 400 && err instanceof Error
+                  ? err.message
+                  : 'Could not request the change. Check your connection and try again.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate aria-labelledby="email-heading">
+      <h2 id="email-heading">Change email</h2>
+      <Field id="new-email" label="New email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Field id="email-password" label="Current password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={result.error} />
+      {result.ok && <p role="status">{result.ok}</p>}
+      <Button type="submit" variant="outline" disabled={busy}>
+        {busy ? 'Sending…' : 'Send confirmation link'}
+      </Button>
+    </form>
+  );
+}
+
+/** The person's own profile photo, shown in chats (T-142). */
+function ProfilePhoto({ name }: { name: string }) {
+  const photo = useMyPhoto();
+  const save = useSetMyPhoto();
+  return (
+    <section className="space-y-4" aria-labelledby="photo-heading">
+      <h2 id="photo-heading">Profile photo</h2>
+      <div className="flex items-center gap-6">
+        <PhotoEditor name={name || '?'} photoKey={photo.data} canEdit={!photo.isLoading} onSave={(key) => save.mutateAsync(key)} className="h-24 w-24 text-3xl" label="photo" />
+        <p className="text-sm text-ink-2">JPEG, PNG or WebP, up to 2 MB. It is cropped to a square.</p>
+      </div>
+    </section>
+  );
+}
+
+export type MySettings = {
+  showLastSeen: boolean;
+  pushAllGroupMessages?: boolean;
+  pushShowPreview?: boolean;
+  notifySound?: boolean;
+  notifyBrowser?: boolean;
+  notifyPush?: boolean;
+  openActivityOnLogin?: boolean;
+};
+export const SETTINGS_KEY = ['account', 'settings'] as const;
+export const DEVICES_KEY = ['push', 'devices'] as const;
+
+export function useMySettings(client: ApiClient) {
+  return useQuery({ queryKey: SETTINGS_KEY, queryFn: () => client.request<MySettings>('/users/me/settings') });
+}
+
+/** One setting as a row in a settings card: label and hint on the left, a checkbox on the right, saved at once. */
+export function SettingRow({ id, label, hint, checked, disabled, onChange }: { id: string; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4 px-4 py-3">
+      <label htmlFor={id} className="min-w-0 text-sm text-ink">
+        {label}
+        {hint && <span className="mt-0.5 block text-[13px] text-ink-2">{hint}</span>}
+      </label>
+      <input id={id} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand disabled:opacity-60" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </div>
+  );
+}
+
+/** A flat bordered card that holds setting rows, divided by hairlines. */
+function SettingsCard({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      {title && <h3 className="px-1 text-[13px] font-medium text-ink-2">{title}</h3>}
+      <div className="divide-y divide-line rounded-xl border border-line bg-paper">{children}</div>
+    </div>
+  );
+}
+
+const errorText = 'text-[13px] text-late-text';
+
+/** "Show my last seen" (T-144). Hiding it also hides everyone else's from this person, as in WhatsApp. */
+function Privacy({ client }: { client: ApiClient }) {
+  const qc = useQueryClient();
+  const settings = useMySettings(client);
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (showLastSeen: boolean) => client.request<MySettings>('/users/me/privacy-settings', { method: 'PATCH', body: { showLastSeen } }),
+    onSuccess: (data) => {
+      setError(null);
+      qc.setQueryData<MySettings>(SETTINGS_KEY, (old) => ({ ...(old ?? {}), ...data }));
+      void qc.invalidateQueries({ queryKey: ['chat', 'presence'] });
+    },
+    onError: () => setError('Could not save the setting. Check your connection and try again.'),
+  });
+  return (
+    <section className="space-y-4" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">Privacy</h2>
+      <SettingsCard>
+        <SettingRow
+          id="show-last-seen"
+          label="Show my last seen"
+          hint="If you turn this off, you will not see other people's last seen either."
+          checked={settings.data?.showLastSeen ?? true}
+          disabled={!settings.isSuccess || save.isPending}
+          onChange={(v) => save.mutate(v)}
+        />
+      </SettingsCard>
+      {error && (
+        <p role="alert" className={errorText}>
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+const PUSH_TEXT: Record<PushState, string> = {
+  unsupported: 'This browser cannot show notifications when the portal is closed.',
+  'off-on-server': 'Notifications when the portal is closed are not set up on this portal yet.',
+  denied: 'Notifications are blocked for this site. Allow them in the browser’s site settings, then try again.',
+  on: 'On. This browser gets notifications even when the portal is closed.',
+  off: 'Off. Turn it on to get notifications on this browser even when the portal is closed.',
+};
+
+const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'never');
+
+type PushApi = { state: typeof pushState; enable: typeof enablePush; disable: typeof disablePush };
+
+/** ADR 0043: the browsers that get Web Push, each with Remove. Removing this browser also unsubscribes it here. */
+function Devices({ client, push }: { client: ApiClient; push: PushApi }) {
+  const qc = useQueryClient();
+  const devices = useQuery({ queryKey: DEVICES_KEY, queryFn: () => listDevices(client), retry: false });
+  const here = useQuery({ queryKey: ['push', 'this-device'], queryFn: currentDeviceKey, retry: false });
+  const remove = useMutation({
+    mutationFn: async (d: PushDevice) => {
+      if (here.data && d.key === here.data) await push.disable(client);
+      else await removeDevice(client, d.id);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: DEVICES_KEY });
+      void qc.invalidateQueries({ queryKey: ['account', 'push-state'] });
+    },
+  });
+  const rows = devices.data ?? [];
+  return (
+    <div className="space-y-1.5">
+      <h3 className="px-1 text-[13px] font-medium text-ink-2">Devices receiving notifications</h3>
+      {devices.isError ? (
+        <p role="alert" className={errorText}>
+          Could not load your devices.
+        </p>
+      ) : rows.length === 0 ? (
+        <p className="px-1 text-[13px] text-ink-2">{devices.isLoading ? 'Loading…' : 'No devices yet. Turn on notifications on a browser to add it here.'}</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+          {rows.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm text-ink">
+                  {d.browser}
+                  {here.data === d.key && <span className="text-ink-2"> · This browser</span>}
+                </p>
+                <p className="text-[13px] text-ink-2">
+                  Added {shortDate(d.createdAt)} · Last used {shortDate(d.lastUsedAt)}
+                </p>
+              </div>
+              <Button type="button" size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate(d)} aria-label={`Remove ${d.browser}`}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {remove.isError && (
+        <p role="alert" className={errorText}>
+          Could not remove the device. Try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Notifications (ADR 0029, 0037, 0043): this browser, the switches that apply everywhere, and the devices. */
+export function Notifications({ client, push = { state: pushState, enable: enablePush, disable: disablePush } }: { client: ApiClient; push?: PushApi }) {
+  const qc = useQueryClient();
+  const settings = useMySettings(client);
+  const state = useQuery({ queryKey: ['account', 'push-state'], queryFn: () => push.state(client), retry: false });
+  const [error, setError] = useState<string | null>(null);
+  const toggle = useMutation({
+    mutationFn: async (on: boolean) => (on ? push.enable(client) : push.disable(client).then(() => 'off' as const)),
+    onSuccess: (s) => {
+      setError(null);
+      qc.setQueryData(['account', 'push-state'], s);
+      void qc.invalidateQueries({ queryKey: DEVICES_KEY });
+      void qc.invalidateQueries({ queryKey: ['push', 'this-device'] });
+    },
+    onError: () => setError('Could not change notifications on this browser. Try again.'),
+  });
+  const save = useMutation({
+    mutationFn: (body: Partial<MySettings>) => client.request<MySettings>('/users/me/notification-settings', { method: 'PATCH', body }),
+    onSuccess: (data) => {
+      setError(null);
+      qc.setQueryData<MySettings>(SETTINGS_KEY, (old) => ({ ...(old ?? { showLastSeen: true }), ...data }));
+    },
+    onError: () => setError('Could not save the setting. Check your connection and try again.'),
+  });
+  const s = state.data;
+  const canToggle = s === 'on' || s === 'off';
+  const ready = settings.isSuccess && !save.isPending;
+  const row = (id: string, key: keyof MySettings, label: string, hint: string, fallback: boolean) => (
+    <SettingRow id={id} label={label} hint={hint} checked={(settings.data?.[key] as boolean | undefined) ?? fallback} disabled={!ready} onChange={(v) => save.mutate({ [key]: v })} />
+  );
+  return (
+    <section className="space-y-4" aria-labelledby="notifications-heading">
+      <h2 id="notifications-heading">Notifications</h2>
+      <div className="space-y-2 rounded-xl border border-line bg-paper px-4 py-3">
+        <h3 className="text-sm font-medium text-ink">This browser</h3>
+        <p role="status" className="text-[13px] text-ink-2">
+          {s ? PUSH_TEXT[s] : state.isError ? 'Could not check notifications on this browser.' : 'Checking…'}
+        </p>
+        {canToggle && (
+          <Button type="button" size="sm" variant={s === 'on' ? 'outline' : 'default'} disabled={toggle.isPending} onClick={() => toggle.mutate(s === 'off')}>
+            {s === 'on' ? 'Turn off on this browser' : 'Turn on'}
+          </Button>
+        )}
+      </div>
+      <SettingsCard title="Alerts">
+        {row('notify-sound', 'notifySound', 'Play a sound for new notifications', 'A short sound for messages, meetings, issues and new projects while the portal is open.', true)}
+        {row('notify-browser', 'notifyBrowser', 'Browser notifications while the portal is open', 'A pop-up when the portal is in a background tab. Quick updates and label changes never pop up.', true)}
+        {row('notify-push', 'notifyPush', 'Notifications when the portal is closed', 'Web push to every device listed below. Muted projects never send one.', true)}
+        {row('open-activity', 'openActivityOnLogin', 'Open Activity when I log in', 'Start on the Activity page instead of My Work.', false)}
+      </SettingsCard>
+      <SettingsCard title="Chat">
+        {row('push-all-groups', 'pushAllGroupMessages', 'Notify me for all group messages', 'Off: only mentions and @all. Muted chats stay quiet except for mentions.', false)}
+        {row('push-preview', 'pushShowPreview', 'Show message preview', 'Off: the notification says “New message” without the sender or the text.', true)}
+      </SettingsCard>
+      <Devices client={client} push={push} />
+      <p className="text-[13px] text-ink-2">
+        On iPhone and iPad, notifications work only after you add the portal to the Home Screen (Share, then Add to Home Screen; iOS 16.4 or later) and turn them on from there.
+      </p>
+      {error && (
+        <p role="alert" className={errorText}>
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** ADR 0037: Super Admin sets how long an item may stay New before its Lead and Manager are alerted. */
+export function WaitingThreshold({ client }: { client: ApiClient }) {
+  const qc = useQueryClient();
+  const current = useQuery({ queryKey: ['admin', 'waiting-hours'], queryFn: () => client.request<{ hours: number }>('/notifications/settings/waiting') });
+  const [draft, setDraft] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const save = useMutation({
+    mutationFn: (hours: number) => client.request<{ hours: number }>('/notifications/settings/waiting', { method: 'PATCH', body: { hours } }),
+    onSuccess: (data) => {
+      qc.setQueryData(['admin', 'waiting-hours'], data);
+      setDraft(null);
+      setMessage({ text: 'Saved.', error: false });
+    },
+    onError: () => setMessage({ text: 'Could not save. Use a whole number from 1 to 72.', error: true }),
+  });
+  const value = draft ?? (current.data ? String(current.data.hours) : '');
+  const hours = Number(value);
+  const valid = Number.isInteger(hours) && hours >= 1 && hours <= 72;
+  return (
+    <section className="space-y-3" aria-labelledby="waiting-heading">
+      <h2 id="waiting-heading">Waiting alert</h2>
+      <p className="text-[13px] text-ink-2">When an update stays New this long, the receiving team&apos;s Lead and Manager get one alert.</p>
+      <form
+        className="flex items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) save.mutate(hours);
+        }}
+      >
+        <div className="w-28">
+          <Field
+            id="waiting-hours"
+            label="Hours"
+            type="number"
+            min={1}
+            max={72}
+            step={1}
+            value={value}
+            disabled={current.isLoading}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setMessage(null);
+            }}
+          />
+        </div>
+        <Button type="submit" variant="outline" disabled={!valid || save.isPending || draft === null}>
+          Save
+        </Button>
+      </form>
+      {message && (
+        <p role={message.error ? 'alert' : 'status'} className={message.error ? errorText : 'text-[13px] text-ink-2'}>
+          {message.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
+  const { user } = useSession();
+  const superAdmin = useAccess().data?.systemRole === 'SUPER_ADMIN';
+  const rows: [string, string | null | undefined][] = [
+    ['Employee ID', user?.employeeId],
+    ['Name', user?.name],
+    ['Designation', user?.designation],
+    ['Team', user?.teamName],
+    ['Department', user?.departmentName],
+  ];
+  return (
+    <div className="max-w-md space-y-10">
+      <h1>Account</h1>
+      <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 px-4 py-3">
+            <dt className="text-ink-2">{label}</dt>
+            <dd>{value || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      <ProfilePhoto name={user?.name ?? ''} />
+      <Privacy client={client} />
+      <Notifications client={client} />
+      {superAdmin && <WaitingThreshold client={client} />}
+      <ChangePassword client={client} />
+      <ChangeEmail client={client} />
+    </div>
+  );
+}

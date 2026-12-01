@@ -1,0 +1,41 @@
+﻿/* Top-down org chart. Cards joined by thin lines; under 720px it becomes an indented list. */
+.orgc-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 16px 16px 24px; }
+.orgc { width: max-content; display: flex; justify-content: center; }
+.orgc ul { list-style: none; margin: 0; padding: 0; }
+.orgc li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 8px 0; }
+.orgc > ul > li { padding-top: 0; }
+.orgc .orgc-kids { display: flex; justify-content: center; position: relative; padding-top: 20px; }
+.orgc .orgc-kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 20px; border-left: 1px solid var(--dark-muted); }
+.orgc li::before, .orgc li::after { content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: 20px; border-top: 1px solid var(--dark-muted); }
+.orgc li::after { right: auto; left: 50%; border-left: 1px solid var(--dark-muted); }
+.orgc > ul > li::before, .orgc > ul > li::after { display: none; }
+.orgc li:only-child::before, .orgc li:only-child::after { display: none; }
+.orgc li:only-child { padding-top: 20px; }
+.orgc > ul > li:only-child { padding-top: 0; }
+.orgc li:first-child::before, .orgc li:last-child::after { border: 0 none; }
+.orgc li:last-child::before { border-right: 1px solid var(--dark-muted); border-radius: 0 6px 0 0; }
+.orgc li:first-child::after { border-radius: 6px 0 0 0; }
+.orgc .orgc-members li { position: static; padding: 6px 0 0; flex-direction: row; align-items: center; }
+.orgc .orgc-members li::before, .orgc .orgc-members li::after { display: none; }
+
+@media (max-width: 720px) {
+  .orgc-scroll { padding: 16px 12px 24px; }
+  .orgc { width: 100%; display: block; }
+  .orgc li, .orgc > ul > li { align-items: stretch; padding: 12px 0 0 20px; }
+  .orgc > ul > li { padding-left: 0; }
+  .orgc .orgc-kids { display: block; padding: 0; margin-left: 16px; }
+  .orgc .orgc-kids::before { display: none; }
+  .orgc .orgc-kids > li { border-left: 1px solid var(--dark-muted); }
+  .orgc .orgc-kids > li:last-child { border-left-color: transparent; }
+  .orgc li::before { display: block; top: 32px; left: 0; right: auto; width: 20px; height: 0; border: 0; border-top: 1px solid var(--dark-muted); border-radius: 0; }
+  .orgc li::after { display: none; }
+  .orgc .orgc-kids > li:last-child::after { display: block; content: ""; position: absolute; top: 0; left: -1px; width: 0; height: 32px; border: 0; border-left: 1px solid var(--dark-muted); border-radius: 0; }
+  .orgc li:only-child::before { display: block; }
+  .orgc > ul > li::before, .orgc > ul > li::after { display: none; }
+  .orgc li:first-child::before { border-top: 1px solid var(--dark-muted); }
+  .orgc li:only-child { padding-top: 12px; }
+  .orgc > ul > li:only-child { padding-top: 0; }
+  .orgc .orgc-members li { padding: 6px 0 0; }
+  .orgc .orgc-members li::before { display: none; }
+  .orgc-card { width: 100% !important; }
+}

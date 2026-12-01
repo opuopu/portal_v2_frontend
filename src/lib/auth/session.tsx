@@ -1,0 +1,110 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api as defaultApi, type ApiClient } from '@/lib/api';
+import { disablePush } from '@/lib/push';
+
+// Only the safe user shape is kept in client state: no email, no tokens, no permissions.
+export type SafeUser = {
+  id: string;
+  name: string;
+  employeeId: string;
+  designation?: string | null;
+  teamName?: string | null;
+  departmentName?: string | null;
+};
+
+type Status = 'loading' | 'authenticated' | 'anonymous';
+
+type Session = {
+  status: Status;
+  user: SafeUser | null;
+  /** True while the person is on a temporary password: the app shows only the set-password screen. */
+  mustChangePassword: boolean;
+  login: (identifier: string, password: string) => Promise<void>;
+  setFirstPassword: (newPassword: string) => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const SessionContext = createContext<Session | null>(null);
+
+export function SessionProvider({ children, client = defaultApi }: { children: React.ReactNode; client?: ApiClient }) {
+  const [status, setStatus] = useState<Status>('loading');
+  const [user, setUser] = useState<SafeUser | null>(null);
+  const [mustChangePassword, setMust] = useState(false);
+
+  const clear = useCallback(() => {
+    client.setAccessToken(null);
+    setUser(null);
+    setMust(false);
+    setStatus('anonymous');
+  }, [client]);
+
+  useEffect(() => {
+    client.setSessionLostHandler(clear);
+    client.setMustChangeHandler(() => setMust(true));
+    let cancelled = false;
+    // After a page load the token is gone from memory, so the refresh cookie brings the session back.
+    (async () => {
+      try {
+        if (!(await client.refresh())) throw new Error('no session');
+        const me = await client.request<SafeUser & { mustChangePassword?: boolean }>('/auth/me');
+        if (cancelled) return;
+        setUser(me);
+        setMust(me.mustChangePassword === true);
+        setStatus('authenticated');
+      } catch {
+        if (!cancelled) clear();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, clear]);
+
+  const login = useCallback(
+    async (identifier: string, password: string) => {
+      const data = await client.request<{ accessToken: string; user: SafeUser; mustChangePassword?: boolean }>('/auth/login', {
+        method: 'POST',
+        body: { identifier, password },
+        auth: false,
+      });
+      client.setAccessToken(data.accessToken);
+      setUser(data.user);
+      setMust(data.mustChangePassword === true);
+      setStatus('authenticated');
+    },
+    [client],
+  );
+
+  const setFirstPassword = useCallback(
+    async (newPassword: string) => {
+      const data = await client.request<{ accessToken: string }>('/auth/password/first', { method: 'POST', body: { newPassword } });
+      client.setAccessToken(data.accessToken);
+      setMust(false);
+    },
+    [client],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      // This browser stops getting chat pushes for the person who is leaving (ADR 0029). Needs the token, so first.
+      await disablePush(client).catch(() => undefined);
+      await client.request('/auth/logout', { method: 'POST', auth: false });
+    } finally {
+      clear();
+    }
+  }, [client, clear]);
+
+  const value = useMemo<Session>(
+    () => ({ status, user, mustChangePassword, login, setFirstPassword, logout }),
+    [status, user, mustChangePassword, login, setFirstPassword, logout],
+  );
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): Session {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error('useSession must be used inside SessionProvider');
+  return ctx;
+}

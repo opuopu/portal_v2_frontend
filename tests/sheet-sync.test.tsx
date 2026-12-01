@@ -1,0 +1,126 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AliasList, IssueRows, SourceList, StatusPanel, UnmappedList } from '../src/components/sync/sync-parts';
+import { monthLabel, reasonLabel } from '../src/lib/sync/types';
+
+afterEach(cleanup);
+
+describe('sync status panel', () => {
+  const status = { registered: true, month: '2026-11-01T00:00:00.000Z', tabName: 'Income November 2026', lastSyncAt: '2026-11-26T10:00:00.000Z', stale: false };
+
+  it('shows the month, the tab and when it last synced', () => {
+    render(<StatusPanel status={status} canSyncNow={false} onSyncNow={() => {}} />);
+    expect(screen.getByText('November 2026')).toBeTruthy();
+    expect(screen.getByText('Income November 2026')).toBeTruthy();
+  });
+
+  it('offers Sync now only to people who may', () => {
+    const onSyncNow = vi.fn();
+    const { rerender } = render(<StatusPanel status={status} canSyncNow onSyncNow={onSyncNow} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    expect(onSyncNow).toHaveBeenCalledTimes(1);
+    rerender(<StatusPanel status={status} canSyncNow={false} onSyncNow={onSyncNow} />);
+    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('marks out-of-date data and shows the last error with what it means', () => {
+    render(
+      <StatusPanel
+        status={{ ...status, stale: true, lastError: 'Missing required column(s): Delivered By' }}
+        canSyncNow={false}
+        onSyncNow={() => {}}
+      />,
+    );
+    expect(screen.getByText(/out of date/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Missing required column(s): Delivered By');
+    expect(screen.getByRole('alert').textContent).toContain('last good data');
+  });
+
+  it('says so when no sheet is registered, and hides Sync now', () => {
+    render(<StatusPanel status={{ registered: false, lastSyncAt: null, stale: true }} canSyncNow onSyncNow={() => {}} />);
+    expect(screen.getByText(/No sheet is registered/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+  });
+
+  it('shows the message after a click', () => {
+    render(<StatusPanel status={status} canSyncNow onSyncNow={() => {}} message="A sync is queued." />);
+    expect(screen.getByRole('status').textContent).toBe('A sync is queued.');
+  });
+});
+
+describe('registered sheets', () => {
+  it('lists each month, marks the current one and says when nothing is registered', () => {
+    const { rerender } = render(<SourceList sources={[]} />);
+    expect(screen.getByText('No sheet has been registered yet.')).toBeTruthy();
+    rerender(
+      <SourceList
+        sources={[
+          { id: '1', month: '2026-11-01T00:00:00.000Z', spreadsheetId: 'x', tabName: 'Nov tab', isCurrent: true, lastSyncAt: null, lastError: null },
+          { id: '2', month: '2026-10-01T00:00:00.000Z', spreadsheetId: 'x', tabName: 'Oct tab', isCurrent: false, lastSyncAt: null, lastError: null },
+        ]}
+      />,
+    );
+    const items = screen.getAllByRole('row').slice(1);
+    expect(items[0].textContent).toContain('November 2026');
+    expect(items[0].textContent).toContain('Current');
+    expect(items[1].textContent).not.toContain('Current');
+  });
+
+  it('reads the month at UTC so it never shifts a day', () => {
+    expect(monthLabel('2026-12-01T00:00:00.000Z')).toBe('December 2026');
+  });
+});
+
+describe('unmapped team names', () => {
+  it('shows each text once with the number of rows waiting and an action', () => {
+    render(
+      <UnmappedList
+        items={[
+          { text: 'Ghost Team | Sam', rowCount: 3 },
+          { text: 'Other | Lee', rowCount: 1 },
+        ]}
+        renderAction={(t) => <button>Map {t}</button>}
+      />,
+    );
+    expect(screen.getByText(/3 rows waiting/)).toBeTruthy();
+    expect(screen.getByText(/1 row waiting/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Map Ghost Team | Sam' })).toBeTruthy();
+  });
+
+  it('says when everything is mapped', () => {
+    render(<UnmappedList items={[]} renderAction={() => null} />);
+    expect(screen.getByText('Every team name in the sheet is mapped.')).toBeTruthy();
+  });
+});
+
+describe('rows not imported', () => {
+  const issue = { id: 'i', sheetRow: 14, orderNumber: 'FO1', reason: 'BAD_VALUE', detail: 'Deli_Last_Time: Nov 26', firstSeenAt: '2026-11-26T09:00:00.000Z', resolvedAt: null };
+
+  it('shows the reason, the row, the detail and what to do', () => {
+    render(<IssueRows issues={[issue]} />);
+    const text = screen.getAllByRole('row')[1].textContent ?? '';
+    expect(text).toContain('A value cannot be read');
+    expect(text).toContain('row 14');
+    expect(text).toContain('#FO1');
+    expect(text).toContain('Deli_Last_Time: Nov 26');
+    expect(text).toContain('Correct the value in the sheet');
+  });
+
+  it('has a plain label for every reason and a message when nothing waits', () => {
+    expect(reasonLabel('UNKNOWN_TEAM')).toBe('Team name not mapped');
+    expect(reasonLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
+    render(<IssueRows issues={[]} />);
+    expect(screen.getByText(/Every row imported/)).toBeTruthy();
+  });
+});
+
+describe('mapped team names', () => {
+  it('lists each mapping and removes one on request', () => {
+    const onRemove = vi.fn();
+    render(<AliasList aliases={[{ id: 'a1', text: 'fsd team 4 | rifat', createdAt: '2026-11-01T00:00:00.000Z', team: { id: 't', name: 'FSD Team 4' } }]} onRemove={onRemove} />);
+    expect(screen.getAllByRole('row')[1].textContent).toContain('→ FSD Team 4');
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for fsd team 4 | rifat' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(onRemove).toHaveBeenCalledWith('a1');
+  });
+});
