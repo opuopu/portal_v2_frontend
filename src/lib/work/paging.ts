@@ -35,17 +35,6 @@ export const mergeSince = <T extends { id: string }>(pages: T[][], fresh: T[], c
 };
 
 /** The Open tab is two lists in one scroll: waiting items, then open projects with nothing waiting. */
-export type OpenSource = 'queue' | 'open';
-export type OpenParam = { source: OpenSource; cursor: string | null };
-export const FIRST_OPEN_PARAM: OpenParam = { source: 'queue', cursor: null };
-
-/** After a page of the Open tab: the next page of the same list, the first page of open projects, or the end. */
-export const nextOpenParam = (last: { source: OpenSource; nextCursor: string | null }): OpenParam | undefined => {
-  if (last.nextCursor) return { source: last.source, cursor: last.nextCursor };
-  if (last.source === 'queue') return { source: 'open', cursor: null };
-  return undefined;
-};
-
 /** Calls `onVisible` when the returned element scrolls near view (200px early). */
 export function useSentinel(onVisible: () => void, enabled: boolean) {
   const ref = useRef<HTMLDivElement | null>(null);

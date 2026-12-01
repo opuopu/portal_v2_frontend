@@ -9,7 +9,7 @@ import { formatAmount, rowFullName, rowLetter, rowTitle } from '@/lib/work/sideb
 import { ProjectChips } from '@/components/work/kam-parts';
 import { WorkSearch, type SearchSuggest } from '@/components/work/work-search';
 import { cn } from '@/lib/utils';
-import { KIND_LABEL, SIDE_NAME, firstName, waited, type ListRow, type OpenProjectRow, type ProjectHead, type QueueRow, type Side, type WaitingItem } from '@/lib/work/v2';
+import { firstName, waited, type ListRow, type OpenProjectRow, type ProjectHead, type Side } from '@/lib/work/v2';
 
 export type TabKey = 'OPEN' | 'WIP' | 'MAINTENANCE' | 'DELIVERED';
 const TABS: { value: TabKey; label: string }[] = [
@@ -160,123 +160,57 @@ function CloseRowButton({ name, onClick }: { name: string; onClick: () => void }
   );
 }
 
-/** ADR 0038: open projects with nothing waiting on my side, under the waiting items. */
+/**
+ * ADR 0056: the Open tab is one list of every open project, latest activity first (the server's order, the same for
+ * both sides). Calm rows (ADR 0045, no chips): the latest line, the New chip, the new-activity dot, Close when allowed.
+ * `byTeam` groups the rows under team headings, keeping the order inside each group.
+ */
 export function OpenProjectList({
   rows,
   selected,
+  meId,
+  byTeam = false,
   onOpen,
   onClose,
 }: {
   rows: OpenProjectRow[];
   selected: string | null;
+  meId?: string;
+  byTeam?: boolean;
   onOpen: (r: OpenProjectRow) => void;
   onClose: (projectId: string) => void;
 }) {
-  if (rows.length === 0) return null;
-  return (
-    <div>
-      <p className="px-4 py-2 text-[12px] text-ink-2">Open · nothing waiting on you</p>
-      <ul>
-        {rows.map((r) => {
-          const name = rowTitle(r);
-          return (
-            <li key={r.id} className={cn('flex items-stretch border-b border-b-line', selected === r.id && 'bg-brand-soft')}>
-              <button type="button" onClick={() => onOpen(r)} className="flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 text-left hover:bg-surface">
-                <RowAvatar p={r} />
-                <span className="min-w-0 flex-1">
-                  <RowTitle p={r} />
-                  <span className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">
-                      {r.lastLine ? `${r.lastLine.byName.split(/\s+/)[0]}: ${r.lastLine.text}` : 'No messages yet'}
-                    </span>
-                    <TeamName p={r} />
-                    {r.lastLine && <span className="shrink-0 text-[12px] text-ink-3">{waited(r.lastLine.at)}</span>}
-                  </span>
-                </span>
-              </button>
-              {r.canClose && <CloseRowButton name={name} onClick={() => onClose(r.id)} />}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-/** The wait time of a row: grey, red only when a New item has waited too long (ADR 0045). */
-function WaitTime({ iso, late }: { iso: string; late: boolean }) {
-  return <span className={cn('shrink-0 text-[12px] tabular-nums', late ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')}>{waited(iso)}</span>;
-}
-
-/** The latest waiting item in one grey line: "Client wants update", "Coord: gfbeskj…". */
-export const waitingLine = (i: WaitingItem): string => {
-  if (i.kind === 'CLIENT_WANTS_UPDATE' || i.kind === 'ASK_FEEDBACK') return KIND_LABEL[i.kind];
-  return `${firstName(i.createdBy)}: ${i.body.split('\n')[0] || 'files'}`;
-};
-
-/**
- * ADR 0045: the waiting projects, one row each. Line 1 title and amount; line 2 the latest waiting item, the New chip
- * when it is New, the team (only when more than one team is in view) and the wait time; line 3 "n new" when more than
- * one item waits. No coloured borders: urgency is the red wait time only.
- */
-export function QueueList({
-  rows,
-  side = null,
-  selected,
-  total,
-  onOpen,
-  onClose,
-  byTeam = false,
-}: {
-  rows: QueueRow[];
-  /** The person's own side: words the heading and picks which team name a row shows. */
-  side?: Side | null;
-  /** The project open on the right. */
-  selected: string | null;
-  /** All waiting projects (the tab total), when more are not loaded yet. */
-  total?: number | null;
-  onOpen: (r: QueueRow) => void;
-  /** ADR 0038: close the row's project for both sides. */
-  onClose?: (projectId: string) => void;
-  /** Group the rows under team headings, keeping the order inside each group. */
-  byTeam?: boolean;
-}) {
-  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">All clear. Nothing is waiting{side ? ` on ${SIDE_NAME[side]}` : ''}.</p>;
+  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">No open projects.</p>;
   const groups = byTeam
-    ? [...new Set(rows.map((r) => teamOf(r.project)))].sort((a, b) => a.localeCompare(b)).map((label) => ({ label, rows: rows.filter((r) => teamOf(r.project) === label) }))
+    ? [...new Set(rows.map((r) => teamOf(r)))].sort((a, b) => a.localeCompare(b)).map((label) => ({ label, rows: rows.filter((r) => teamOf(r) === label) }))
     : [{ label: '', rows }];
-  const n = total ?? rows.length;
   return (
     <div>
-      <p className="px-4 py-2 text-[12px] text-ink-2">
-        Waiting on {side ? SIDE_NAME[side] : 'you'} · {n} {n === 1 ? 'project' : 'projects'}
-      </p>
       {groups.map((g) => (
         <div key={g.label}>
-          {byTeam && <h3 className="bg-subtle px-4 py-1 text-[12px] font-semibold text-ink-2">{g.label || 'No team'}</h3>}
+          {byTeam && <h3 className="bg-subtle px-4 py-1 text-[12px] font-semibold text-ink-2">{g.label}</h3>}
           <ul>
             {g.rows.map((r) => {
-              const name = rowTitle(r.project);
+              const l = r.lastLine;
+              const preview = l ? `${l.byId === meId ? 'You' : firstName({ id: l.byId, fullName: l.byName })}: ${l.text}` : 'No messages yet';
               return (
-                <li key={r.id} className={cn('flex items-stretch border-b border-line', selected === r.project.id && 'bg-brand-soft')}>
+                <li key={r.id} className={cn('flex items-stretch border-b border-b-line', selected === r.id && 'bg-brand-soft')}>
                   <button type="button" onClick={() => onOpen(r)} className="flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 text-left hover:bg-surface">
-                    <RowAvatar p={r.project} />
+                    <RowAvatar p={r} />
                     <span className="min-w-0 flex-1">
-                      <RowTitle p={r.project} />
+                      <RowTitle p={r} bold={r.unread} />
                       <span className="flex items-center gap-2">
-                        {r.latestWaiting.status === 'NEW' && <Chip tone="new">New</Chip>}
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{waitingLine(r.latestWaiting)}</span>
-                        <TeamName p={r.project} />
-                        <WaitTime iso={r.oldestWaiting.createdAt} late={r.late} />
-                      </span>
-                      {r.waitingCount > 1 && (
-                        <span className="mt-1 block">
-                          <Chip tone="neutral">{r.waitingCount} new</Chip>
+                        {r.newCount > 0 && <Chip tone="new">New</Chip>}
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{preview}</span>
+                        <TeamName p={r} />
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {l && <span className={cn('text-[12px] tabular-nums', r.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')}>{waited(l.at)}</span>}
+                          {r.unread && <span aria-label="New activity" className="h-2 w-2 rounded-full bg-accent-bar" />}
                         </span>
-                      )}
+                      </span>
                     </span>
                   </button>
-                  {onClose && r.canClose && <CloseRowButton name={name} onClick={() => onClose(r.project.id)} />}
+                  {r.canClose && <CloseRowButton name={rowTitle(r)} onClick={() => onClose(r.id)} />}
                 </li>
               );
             })}

@@ -281,7 +281,7 @@ export function SortMenu({ value, onChange }: { value: OpenSort; onChange: (v: O
       </button>
       {open && (
         <div role="menu" aria-label="Sort" className="absolute top-full right-0 z-30 mt-1 min-w-[200px] rounded-lg border border-line bg-paper p-1 shadow-md">
-          {(['oldest', 'team'] as const).map((k) => (
+          {(['latest', 'team'] as const).map((k) => (
             <button
               key={k}
               type="button"

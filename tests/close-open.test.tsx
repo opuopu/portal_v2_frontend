@@ -13,9 +13,9 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
 
-import { OpenProjectList, QueueList } from '../src/components/work/work-list';
+import { OpenProjectList } from '../src/components/work/work-list';
 import { NotificationsProvider, type RealtimeClient } from '../src/components/notifications/notifications-provider';
-import { buildTimeline, noteFor, type OpenProjectRow, type ProjectView, type QueueRow, type WorkEvent } from '../src/lib/work/v2';
+import { buildTimeline, noteFor, type OpenProjectRow, type ProjectView, type WorkEvent } from '../src/lib/work/v2';
 import { onWorkNotice } from '../src/lib/realtime/work-notice';
 
 afterEach(cleanup);
@@ -47,12 +47,13 @@ describe('history lines', () => {
 });
 
 describe('Open tab rows', () => {
-  it('each waiting row has Close (when allowed) that closes its project without opening it', () => {
-    const item = { id: 'i1', kind: 'CLIENT_MESSAGE', fromSide: 'SALES', body: 'New logo please', status: 'NEW', createdAt: new Date().toISOString(), createdBy: { id: 'u1', fullName: 'Nadia' } };
-    const row = { id: 'p1', project: head, waitingCount: 1, newCount: 1, late: false, oldestWaiting: item, latestWaiting: item, canClose: true } as unknown as QueueRow;
+  const line = { text: 'Working on it', byId: 'u2', byName: 'Rakib Hasan', at: '2026-11-30T09:00:00Z' };
+  const openRow = (over: Partial<OpenProjectRow> = {}): OpenProjectRow => ({ ...head, lastLine: line, newCount: 0, late: false, unread: false, activityAt: null, canClose: true, ...over });
+
+  it('each row has Close (when allowed) that closes its project without opening it', () => {
     const onOpen = vi.fn();
     const onClose = vi.fn();
-    render(<QueueList rows={[row, { ...row, id: 'p2', canClose: false }]} selected={null} onOpen={onOpen} onClose={onClose} />);
+    render(<OpenProjectList rows={[openRow(), openRow({ id: 'p2', canClose: false })]} selected={null} onOpen={onOpen} onClose={onClose} />);
     const buttons = screen.getAllByRole('button', { name: /^Close / });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);
@@ -60,23 +61,18 @@ describe('Open tab rows', () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('lists open projects with nothing waiting, each with Close', () => {
-    const rows: OpenProjectRow[] = [{ ...head, lastLine: { text: 'Working on it', byId: 'u2', byName: 'Rakib Hasan', at: '2026-11-30T09:00:00Z' }, activityAt: null, canClose: true }];
-    const onClose = vi.fn();
+  it('lists every open project with its latest line and no "waiting on you" heading', () => {
     const onOpen = vi.fn();
-    render(<OpenProjectList rows={rows} selected={null} onOpen={onOpen} onClose={onClose} />);
-    expect(screen.getByText('Open · nothing waiting on you')).toBeTruthy();
-    expect(screen.queryByText('Nothing waiting on you')).toBeNull();
+    render(<OpenProjectList rows={[openRow()]} selected={null} onOpen={onOpen} onClose={vi.fn()} />);
+    expect(screen.queryByText(/waiting on you/i)).toBeNull();
     expect(screen.getByText('Rakib: Working on it')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Close / }));
-    expect(onClose).toHaveBeenCalledWith('p1');
     fireEvent.click(screen.getByText('Harbor | wx_a'));
     expect(onOpen).toHaveBeenCalled();
   });
 
-  it('shows nothing when there are no open projects', () => {
-    const { container } = render(<OpenProjectList rows={[]} selected={null} onOpen={vi.fn()} onClose={vi.fn()} />);
-    expect(container.textContent).toBe('');
+  it('shows an empty state when there are no open projects', () => {
+    render(<OpenProjectList rows={[]} selected={null} onOpen={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('No open projects.')).toBeTruthy();
   });
 });
 

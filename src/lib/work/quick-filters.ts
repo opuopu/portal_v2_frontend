@@ -52,18 +52,18 @@ export function useQuickFilters(userId: string | undefined) {
   };
 }
 
-export type OpenSort = 'oldest' | 'team';
-export const SORT_LABEL: Record<OpenSort, string> = { oldest: 'Oldest waiting first', team: 'Group by team' };
+export type OpenSort = 'latest' | 'team';
+export const SORT_LABEL: Record<OpenSort, string> = { latest: 'Latest activity first', team: 'Group by team' };
 const sortKey = (userId: string) => `mywork.openSort.${userId}`;
 
 /** How the waiting projects of the Open tab are ordered: remembered per user. */
 export function useOpenSort(userId: string | undefined) {
   const read = (): OpenSort => {
-    if (!userId) return 'oldest';
+    if (!userId) return 'latest';
     try {
-      return window.localStorage.getItem(sortKey(userId)) === 'team' ? 'team' : 'oldest';
+      return window.localStorage.getItem(sortKey(userId)) === 'team' ? 'team' : 'latest';
     } catch {
-      return 'oldest';
+      return 'latest';
     }
   };
   const [state, setState] = useState<{ userId: string | undefined; sort: OpenSort }>(() => ({ userId, sort: read() }));

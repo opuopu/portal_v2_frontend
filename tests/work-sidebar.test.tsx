@@ -127,7 +127,6 @@ describe('quick filters', () => {
 function serve(me: object = {}) {
   request.mockImplementation(async (url: string) => {
     if (url === '/work/me') return { sides: ['SALES'], readOnly: false, teams: [], profiles: [], ...me };
-    if (url.startsWith('/work/queue')) return [];
     if (url.startsWith('/work/open-projects')) return [];
     if (url.startsWith('/work/tab-counts')) return { open: 3, wip: 0, maintenance: 0, delivered: 0 };
     if (url === '/work/sync-status') return { lastSuccessAt: null };
@@ -150,7 +149,7 @@ describe('the screen', () => {
     wrap(<MyWorkScreen side="SALES" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Unread' }));
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/queue') && u.includes('unread=1'))).toBe(true));
+    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects') && u.includes('unread=1'))).toBe(true));
     await waitFor(() => expect(urls().some((u) => u.startsWith('/work/tab-counts') && u.includes('unread=1'))).toBe(true));
     expect(screen.getByRole('button', { name: 'Filter · 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Unread' })).toBeTruthy();
@@ -164,8 +163,8 @@ describe('the screen', () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
     expect(await screen.findByRole('button', { name: 'Remove Unread' })).toBeTruthy();
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/queue'))).toBe(true));
-    expect(urls().filter((u) => u.startsWith('/work/queue')).every((u) => u.includes('unread=1'))).toBe(true);
+    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects'))).toBe(true));
+    expect(urls().filter((u) => u.startsWith('/work/open-projects')).every((u) => u.includes('unread=1'))).toBe(true);
   });
 
   it('Muted sends muted=1 on the lists and counts, shows a chip and is remembered', async () => {
@@ -173,7 +172,7 @@ describe('the screen', () => {
     wrap(<MyWorkScreen side="SALES" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Muted' }));
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/queue') && u.includes('muted=1'))).toBe(true));
+    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects') && u.includes('muted=1'))).toBe(true));
     await waitFor(() => expect(urls().some((u) => u.startsWith('/work/tab-counts') && u.includes('muted=1'))).toBe(true));
     expect(screen.getByRole('button', { name: 'Remove Muted' })).toBeTruthy();
     expect(readQuick('u1')).toEqual(['muted']);

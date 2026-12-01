@@ -34,13 +34,13 @@ const queueItem = {
   owner: null,
   attachments: [],
 };
-// ADR 0045: the queue has one row per project.
-const queueRow = { id: 'p1', project: head, waitingCount: 1, newCount: 1, late: false, oldestWaiting: queueItem, latestWaiting: queueItem };
+// ADR 0056: the Open tab lists every open project.
+const queueRow = { ...head, lastLine: { text: queueItem.body, byId: 'o', byName: 'Rakib Hasan', at: queueItem.createdAt }, newCount: 1, late: false, unread: false, activityAt: queueItem.createdAt, canClose: false };
 
 function serve(me: Partial<WorkMe>) {
   request.mockImplementation(async (url: string) => {
     if (url === '/work/me') return { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [], ...me };
-    if (url.startsWith('/work/queue')) return [queueRow];
+    if (url.startsWith('/work/open-projects')) return [queueRow];
     if (url.startsWith('/work/meetings')) return { counts: { upcoming: 0, past: 0 }, items: [] };
     return [];
   });
@@ -61,7 +61,7 @@ describe('work filters', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
     expect(screen.queryByText('Teams')).toBeNull();
     expect(screen.queryByText('Profiles')).toBeNull();
-    expect(calls('/work/queue')[0]).toBe('/work/queue');
+    expect(calls('/work/open-projects')[0]).toBe('/work/open-projects');
   });
 
   it('hides Profiles for Operation even if profiles came back, and shows it for Sales', async () => {
@@ -84,7 +84,7 @@ describe('work filters', () => {
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
     wrap(<MyWorkScreen side="OPERATION" />);
     await screen.findByText('Harbor Bites | X');
-    expect(calls('/work/queue')).toEqual(['/work/queue?teamIds=t2']);
+    expect(calls('/work/open-projects')).toEqual(['/work/open-projects?teamIds=t2']);
     expect(screen.getByRole('button', { name: 'Remove Ops B' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Filter · 1' })).toBeTruthy();
   });
@@ -94,7 +94,7 @@ describe('work filters', () => {
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
     wrap(<MyWorkScreen side="OPERATION" />);
     await screen.findByText('Harbor Bites | X');
-    expect(calls('/work/queue')).toEqual(['/work/queue?teamIds=t1']);
+    expect(calls('/work/open-projects')).toEqual(['/work/open-projects?teamIds=t1']);
     cleanup();
     request.mockReset();
     window.localStorage.setItem('mywork.teamFilter.u1.meetings', JSON.stringify(['gone']));
