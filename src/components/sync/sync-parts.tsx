@@ -7,10 +7,10 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never';
 
 /** The current sheet, when it last synced, and the last error if there is one. */
-export function StatusPanel({ status, canSyncNow, onSyncNow, busy, message }: {
+export function StatusPanel({ status, onSyncStatus, busy, message }: {
   status: SyncStatus | undefined;
-  canSyncNow: boolean;
-  onSyncNow: () => void;
+  /** ADR 0058: shown only when the status says canSyncStatus. */
+  onSyncStatus: () => void;
   busy?: boolean;
   message?: string;
 }) {
@@ -45,10 +45,10 @@ export function StatusPanel({ status, canSyncNow, onSyncNow, busy, message }: {
           The last sync stopped: {status.lastError}. Projects keep their last good data until this is fixed.
         </p>
       )}
-      {canSyncNow && status.registered && (
+      {status.canSyncStatus && status.registered && (
         <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={onSyncNow} disabled={busy}>
-            Sync now
+          <Button variant="outline" onClick={onSyncStatus} disabled={busy}>
+            Sync status now
           </Button>
           {message && <span role="status" className="text-[13px] text-ink-2">{message}</span>}
         </div>

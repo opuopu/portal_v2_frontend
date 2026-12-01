@@ -343,6 +343,26 @@ export function ItemBubble({
   );
 }
 
+/** ADR 0058: "Portal Bot · Instruction Sheet: <link>" on a project imported from KAM. Notifies nobody. */
+export function PortalBotBubble({ url, at }: { url: string; at: string }) {
+  return (
+    <div className="mt-3 flex w-full items-start">
+      <div className="flex max-w-[65%] min-w-[240px] gap-2">
+        <Avatar name="Portal Bot" letter="P" />
+        <div className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', BUBBLE.theirs)}>
+          <p className="text-sm leading-normal text-ink">
+            <span className="font-medium">Portal Bot</span> · Instruction Sheet:{' '}
+            <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+              {url}
+            </a>
+          </p>
+          <p className="mt-1 text-right text-[11px] whitespace-nowrap text-bubble-meta">{clock(at)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const NOTE_ICON = {
   general: <Info aria-hidden />,
   issue: <Flag aria-hidden />,
@@ -393,6 +413,7 @@ export function History({ view, focusId, actions }: { view: ProjectView; focusId
               <SystemNote icon={NOTE_ICON[t.tone]}>{t.text}</SystemNote>
             </div>
           );
+        if (t.kind === 'bot') return <PortalBotBubble key={t.key} url={t.url} at={t.at} />;
         if (t.item.kind === 'QUICK_UPDATE') return <QuickBubble key={t.key} item={t.item} first={t.first} />;
         return (
           <ItemBubble

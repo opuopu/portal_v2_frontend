@@ -33,9 +33,7 @@ const ids = (l: { id: string }[]) => l.map((p) => p.id);
 function serve(me: object = {}) {
   request.mockImplementation(async (url: string) => {
     if (url === '/work/me') return { sides: ['SALES'], readOnly: false, teams: [], profiles: [], ...me };
-    if (url.startsWith('/work/queue')) return [];
     if (url.startsWith('/work/open-projects')) return open;
-    if (url === '/work/sync') return { ok: true, created: 0, filled: 0, rowsRead: 1, errors: 0, message: 'ok' };
     if (url === '/work/sync-status') return { lastSuccessAt: null };
     if (url.startsWith('/work/search')) {
       const q = decodeURIComponent(new URL(url, 'http://x').searchParams.get('q') ?? '').toLowerCase();
@@ -80,12 +78,13 @@ describe('sync timer', () => {
     expect(screen.getByRole('button').textContent).toBe('Refresh');
   });
 
-  it('Refresh all swaps to "Sync again in 30s"', async () => {
+  // ADR 0058: Refresh all only reloads the saved lists, so it has no 30-second wait.
+  it('Refresh all stays available, with no 30s cooldown', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
-    expect(await screen.findByText('Sync again in 30s')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
+    expect(screen.queryByText('Sync again in 30s')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh all' })).toBeTruthy();
   });
 });
 
@@ -122,7 +121,7 @@ describe('update bar', () => {
     fireEvent.click(screen.getByRole('button', { name: /2 projects updated/ }));
     // Refresh invalidates the open tab and lists, so they are fetched again; no since= merge.
     await waitFor(() => expect(urls().filter((u) => u.startsWith('/work/open-projects')).length).toBeGreaterThan(before));
-    expect(urls().some((u) => u.includes('/work/queue?since'))).toBe(false);
+    expect(urls().some((u) => u.includes('/work/open-projects?since'))).toBe(false);
     expect(screen.queryByText(/projects? updated/)).toBeNull();
   });
 });

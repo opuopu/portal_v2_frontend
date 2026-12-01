@@ -10,6 +10,9 @@ export type SyncStatus = {
   /** Only Super Admin and the Sales Head get these two. */
   tabName?: string;
   lastError?: string | null;
+  /** ADR 0058: may press "Sync status now", and when the shared 5-minute slot frees up. */
+  canSyncStatus?: boolean;
+  nextAllowedAt?: string | null;
 };
 
 export type SheetSource = {

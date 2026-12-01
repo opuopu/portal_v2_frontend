@@ -27,7 +27,7 @@ const MODULES: Module[] = [
     href: '/more/sync',
     label: 'Sheet sync',
     about: 'Register the month, run a sync and fix rows that did not import.',
-    show: (a) => !!(a?.capabilities?.canRegisterSheet || a?.capabilities?.canSyncNow || a?.capabilities?.canMapTeamNames),
+    show: (a) => !!(a?.capabilities?.canRegisterSheet || a?.capabilities?.canSyncStatus || a?.capabilities?.canMapTeamNames),
   },
   {
     href: '/more/sheet-problems',

@@ -46,10 +46,10 @@ async function mount(start: string[] = []) {
 }
 
 describe('project header', () => {
-  it('says "Synced" once, shows the teams and status as chips, and the view switch is a segmented control', async () => {
+  it('shows the teams and status as chips, and the view switch is a segmented control', async () => {
     await mount();
     await screen.findByRole('heading', { name: /Maria99 \| Logo/ });
-    expect(screen.getByText('Synced just now')).toBeTruthy();
+    expect(screen.queryByText(/^Synced/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/Synced Synced/);
     expect(screen.getByText('Ops A')).toBeTruthy();
     const tabs = screen.getByRole('tablist', { name: 'View' });

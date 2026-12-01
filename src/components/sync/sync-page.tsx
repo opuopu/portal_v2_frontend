@@ -10,6 +10,7 @@ import { Field } from '@/components/auth/field';
 import { Pager } from '@/components/pager';
 import { SelectField } from '@/components/update-sheet/text-area';
 import { REASONS, type Alias, type PageMeta, type SheetSource, type SyncIssue, type SyncStatus, type Unmapped } from '@/lib/sync/types';
+import { statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
 import { AliasList, IssueRows, SourceList, StatusPanel, UnmappedList } from './sync-parts';
 
 /** "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
@@ -112,14 +113,15 @@ export function SyncPage() {
   const access = useAccess();
   const caps = access.data?.capabilities;
   const canRegister = !!caps?.canRegisterSheet;
-  const canSyncNow = !!caps?.canSyncNow;
+  // ADR 0058: canSyncNow no longer drives anything; the status button comes from canSyncStatus.
+  const canSyncStatus = !!caps?.canSyncStatus;
   const canMap = !!caps?.canMapTeamNames;
   const [reason, setReason] = useState('');
   const [page, setPage] = useState(1);
   const [aliasPage, setAliasPage] = useState(1);
   const [message, setMessage] = useState('');
 
-  const allowed = canRegister || canSyncNow || canMap;
+  const allowed = canRegister || canSyncStatus || canMap;
   const refresh = () => void qc.invalidateQueries({ queryKey: ['sync'] });
 
   const status = useQuery({ queryKey: ['sync', 'status'], queryFn: () => api.request<SyncStatus>('/sync/status'), enabled: allowed });
@@ -147,10 +149,11 @@ export function SyncPage() {
   const tree = useOrgTree();
   const teams = teamOptions(tree.data?.units ?? []);
 
+  // ADR 0058: the status-only sync, under the shared 5-minute limit. A 429 says when it can run again.
   const syncNow = useMutation({
-    mutationFn: () => api.request<{ queued: boolean }>('/sync/run', { method: 'POST' }),
+    mutationFn: () => api.request<SyncStatusNowResult>('/sync/status-now', { method: 'POST', body: {} }),
     onSuccess: (d) => {
-      setMessage(d.queued ? 'A sync is queued. It starts within a minute.' : 'A sync is already waiting.');
+      setMessage(statusDoneText(d.changed));
       refresh();
     },
     onError: (e) => setMessage(errorText(e)),
@@ -171,7 +174,7 @@ export function SyncPage() {
 
       <div className="space-y-3">
         <h2>Status</h2>
-        <StatusPanel status={status.data} canSyncNow={canSyncNow} onSyncNow={() => syncNow.mutate()} busy={syncNow.isPending} message={message} />
+        <StatusPanel status={status.data} onSyncStatus={() => syncNow.mutate()} busy={syncNow.isPending} message={message} />
       </div>
 
       {canRegister && (

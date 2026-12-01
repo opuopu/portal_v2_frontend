@@ -9,26 +9,25 @@ describe('sync status panel', () => {
   const status = { registered: true, month: '2026-11-01T00:00:00.000Z', tabName: 'Income November 2026', lastSyncAt: '2026-11-26T10:00:00.000Z', stale: false };
 
   it('shows the month, the tab and when it last synced', () => {
-    render(<StatusPanel status={status} canSyncNow={false} onSyncNow={() => {}} />);
+    render(<StatusPanel status={status} onSyncStatus={() => {}} />);
     expect(screen.getByText('November 2026')).toBeTruthy();
     expect(screen.getByText('Income November 2026')).toBeTruthy();
   });
 
-  it('offers Sync now only to people who may', () => {
-    const onSyncNow = vi.fn();
-    const { rerender } = render(<StatusPanel status={status} canSyncNow onSyncNow={onSyncNow} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
-    expect(onSyncNow).toHaveBeenCalledTimes(1);
-    rerender(<StatusPanel status={status} canSyncNow={false} onSyncNow={onSyncNow} />);
-    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+  it('offers Sync status now only to people who may (ADR 0058)', () => {
+    const onSyncStatus = vi.fn();
+    const { rerender } = render(<StatusPanel status={{ ...status, canSyncStatus: true }} onSyncStatus={onSyncStatus} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sync status now' }));
+    expect(onSyncStatus).toHaveBeenCalledTimes(1);
+    rerender(<StatusPanel status={{ ...status, canSyncStatus: false }} onSyncStatus={onSyncStatus} />);
+    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
   });
 
   it('marks out-of-date data and shows the last error with what it means', () => {
     render(
       <StatusPanel
         status={{ ...status, stale: true, lastError: 'Missing required column(s): Delivered By' }}
-        canSyncNow={false}
-        onSyncNow={() => {}}
+        onSyncStatus={() => {}}
       />,
     );
     expect(screen.getByText(/out of date/)).toBeTruthy();
@@ -36,15 +35,15 @@ describe('sync status panel', () => {
     expect(screen.getByRole('alert').textContent).toContain('last good data');
   });
 
-  it('says so when no sheet is registered, and hides Sync now', () => {
-    render(<StatusPanel status={{ registered: false, lastSyncAt: null, stale: true }} canSyncNow onSyncNow={() => {}} />);
+  it('says so when no sheet is registered, and hides Sync status now', () => {
+    render(<StatusPanel status={{ registered: false, lastSyncAt: null, stale: true, canSyncStatus: true }} onSyncStatus={() => {}} />);
     expect(screen.getByText(/No sheet is registered/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
   });
 
   it('shows the message after a click', () => {
-    render(<StatusPanel status={status} canSyncNow onSyncNow={() => {}} message="A sync is queued." />);
-    expect(screen.getByRole('status').textContent).toBe('A sync is queued.');
+    render(<StatusPanel status={{ ...status, canSyncStatus: true }} onSyncStatus={() => {}} message="Status synced. 4 projects changed." />);
+    expect(screen.getByRole('status').textContent).toBe('Status synced. 4 projects changed.');
   });
 });
 

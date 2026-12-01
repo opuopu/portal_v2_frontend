@@ -18,6 +18,7 @@ export type Capabilities = Partial<
     | 'canReadAuditLog'
     | 'canRegisterSheet'
     | 'canSyncNow'
+    | 'canSyncStatus'
     | 'canMapTeamNames'
     | 'canOpenStations'
     | 'canManageProfiles'

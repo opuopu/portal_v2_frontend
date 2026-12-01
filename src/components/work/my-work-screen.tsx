@@ -5,21 +5,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { ApiError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
 import { cn } from '@/lib/utils';
-import { ListHeader, ListSkeleton, MutedProjects, OpenProjectList, ProjectList, QueueList, type TabKey } from '@/components/work/work-list';
+import { ListHeader, ListSkeleton, MutedProjects, OpenProjectList, ProjectList, type TabKey } from '@/components/work/work-list';
 import { FilterChips, FilterPopover, SortMenu } from '@/components/work/work-filters';
 import { QUICK_LABEL, buildChips, useOpenSort, useQuickFilters } from '@/lib/work/quick-filters';
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, readWidth, writeWidth } from '@/lib/work/sidebar';
-import { useIsSuperAdmin, useSyncStatus, syncError } from '@/components/work/kam-parts';
+import { useIsSuperAdmin, useSyncStatus } from '@/components/work/kam-parts';
 import { useWorkFilters } from '@/lib/work/filters';
-import { SYNC_COOLDOWN_S, useCooldown } from '@/lib/work/cooldown';
 import { projectsUpdatedText, useWorkUpdates } from '@/lib/work/updates';
-import { FIRST_OPEN_PARAM, fetchPage, fetchSince, mergeSince, nextOpenParam, onListSync, type OpenSource, type Page } from '@/lib/work/paging';
+import { fetchPage, fetchSince, mergeSince, onListSync, type Page } from '@/lib/work/paging';
 import { ListFooter } from '@/components/work/list-footer';
 import { readRecent, recordRecent, type RecentProject } from '@/lib/work/recent';
 import { MaintenanceForm } from '@/components/work/maintenance-form';
+import { KamImportDialog, SyncStatusNow } from '@/components/work/kam-import';
+import { KAM_TEXT } from '@/lib/work/kam-import';
 import { SEARCH_PAUSE_MS } from '@/components/work/work-search';
 import { mergeOwn } from '@/lib/work/history';
 import { useMutedProjects } from '@/lib/work/mutes';
@@ -38,12 +38,9 @@ import {
   type OpenProjectRow,
   type ProjectHead,
   type ProjectView,
-  type QueueRow,
   type Side,
-  type SyncResult,
 } from '@/lib/work/v2';
 
-type OpenPage = Page<QueueRow | OpenProjectRow> & { source: OpenSource };
 
 type ToastItem = {
   key: number;
@@ -77,7 +74,6 @@ export function MyWorkScreen({
   const [sort, setSort] = useOpenSort(user?.id);
   const quick = useQuickFilters(user?.id);
   const mutedIds = new Set(useMutedProjects().data ?? []);
-  const cooldown = useCooldown(SYNC_COOLDOWN_S);
   // "<n> projects updated · Refresh": other projects that changed; the open one updates live on the right.
   const updates = useWorkUpdates(selected);
   // Recent projects for this person, loaded when the user is known (state adjusted during render, not in an effect).
@@ -87,7 +83,6 @@ export function MyWorkScreen({
     setRecentFor(user?.id ?? '');
     setRecent(readRecent(user?.id));
   }
-  const [syncing, setSyncing] = useState(false);
   const superAdmin = useIsSuperAdmin();
   const syncStatus = useSyncStatus();
   const f = useWorkFilters('mywork');
@@ -103,6 +98,7 @@ export function MyWorkScreen({
     }
   }
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const seq = useRef(0);
@@ -173,21 +169,15 @@ export function MyWorkScreen({
     return s ? `?${s}` : '';
   };
   // Every list waits for /work/me and the restored selection, so no unfiltered data flashes.
-  // ADR 0041: every list loads 30 rows at a time; the Open tab pages through the waiting items, then the open projects.
+  // ADR 0041: every list loads 30 rows at a time. ADR 0056: the Open tab is one list, latest activity first.
   const filterKey = [term, f.teamKey, f.profileKey, showMissing, showNoTeam, showUnread, showMuted] as const;
   const openTabKey = ['work', 'open-tab', ...filterKey] as const;
   const listKey = ['work', 'list', tab, ...filterKey] as const;
   const openTab = useInfiniteQuery({
     queryKey: openTabKey,
-    queryFn: async ({ pageParam }): Promise<OpenPage> => {
-      const path = pageParam.source === 'queue' ? `/work/queue${qsOf({})}` : `/work/open-projects${qsOf({})}`;
-      return {
-        ...(await fetchPage<QueueRow | OpenProjectRow>(path, pageParam.cursor)),
-        source: pageParam.source,
-      };
-    },
-    initialPageParam: FIRST_OPEN_PARAM,
-    getNextPageParam: (last) => nextOpenParam(last),
+    queryFn: ({ pageParam }) => fetchPage<OpenProjectRow>(`/work/open-projects${qsOf({})}`, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: f.ready,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -209,8 +199,7 @@ export function MyWorkScreen({
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const queueRows = (openTab.data?.pages ?? []).filter((pg) => pg.source === 'queue').flatMap((pg) => pg.rows as QueueRow[]);
-  const openRows = (openTab.data?.pages ?? []).filter((pg) => pg.source === 'open').flatMap((pg) => pg.rows as OpenProjectRow[]);
+  const openRows = (openTab.data?.pages ?? []).flatMap((pg) => pg.rows);
   const listRows = (list.data?.pages ?? []).flatMap((pg) => pg.rows);
   const countOf = (c: TabCounts | undefined, t: TabKey) => (c ? (t === 'OPEN' ? c.open : t === 'WIP' ? c.wip : t === 'MAINTENANCE' ? c.maintenance : c.delivered) : null);
 
@@ -249,16 +238,7 @@ export function MyWorkScreen({
     };
     try {
       await Promise.all([
-        merge<QueueRow | OpenProjectRow, OpenPage>(openTabKey, [
-          {
-            path: `/work/queue${qsOf({})}`,
-            pick: (pg) => pg.source === 'queue',
-          },
-          {
-            path: `/work/open-projects${qsOf({})}`,
-            pick: (pg) => pg.source === 'open',
-          },
-        ]),
+        merge<OpenProjectRow, Page<OpenProjectRow>>(openTabKey, [{ path: `/work/open-projects${qsOf({})}`, pick: () => true }]),
         ...(tab !== 'OPEN' ? [merge<ListRow, Page<ListRow>>(listKey, [{ path: `/work/projects${qsOf({ tab })}`, pick: () => true }])] : []),
       ]);
     } catch {
@@ -301,21 +281,9 @@ export function MyWorkScreen({
     }
   };
 
-  const refreshAll = async () => {
-    setSyncing(true);
-    try {
-      const r = await api.request<SyncResult>('/work/sync', {
-        method: 'POST',
-        body: {},
-      });
-      if (!r.ok) notify({ text: r.message || syncError(null), error: true });
-    } catch (e) {
-      // A Viewer gets 403 and just reloads the saved lists.
-      if (!(e instanceof ApiError && e.status === 403)) notify({ text: syncError(e), error: true });
-    } finally {
-      setSyncing(false);
-      cooldown.start();
-    }
+  // ADR 0058: the full sheet sync is gone (POST /work/sync removed). Refresh all reloads the saved lists only;
+  // the sheet's status comes in through "Sync status now" and the status job.
+  const refreshAll = () => {
     updates.clear();
     void qc.invalidateQueries({ queryKey: SYNC_STATUS_KEY });
     void qc.invalidateQueries({ queryKey: ['work', 'project'] });
@@ -348,6 +316,13 @@ export function MyWorkScreen({
   };
   const created = (id: string) => {
     openById(id, 'Maintenance project');
+    void syncLists();
+  };
+  // ADR 0058: toast, then open the new project when this person's teams can see it.
+  const importedFromKam = (text: string, project: { id: string; name: string }, visible: boolean) => {
+    setImporting(false);
+    notify({ text });
+    if (visible) openById(project.id, project.name);
     void syncLists();
   };
 
@@ -406,11 +381,10 @@ export function MyWorkScreen({
             openCount={countOf(tabCounts.data, 'OPEN')}
             search={search}
             onSearch={setSearch}
-            onRefresh={() => void refreshAll()}
+            onRefresh={refreshAll}
             hasNews={updates.count > 0}
-            refreshing={syncing || (openTab.isFetching && !openTab.isFetchingNextPage) || (list.isFetching && !list.isFetchingNextPage)}
+            refreshing={(openTab.isFetching && !openTab.isFetchingNextPage) || (list.isFetching && !list.isFetchingNextPage)}
             syncedText={syncedLabel(syncStatus.data?.lastSuccessAt)}
-            cooldown={cooldown.left}
             filter={
               <FilterPopover
                 count={chips.length}
@@ -437,13 +411,19 @@ export function MyWorkScreen({
               },
             }}
           />
-          {tab === 'MAINTENANCE' && side === 'SALES' && (
-            <div className="flex shrink-0 border-b border-line px-4 py-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
-                Add maintenance project
+          {(side === 'SALES' || superAdmin) && (
+            <div role="group" aria-label="Add project" className="flex shrink-0 flex-wrap gap-2 border-b border-line px-4 py-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
+                {KAM_TEXT.menu}
               </Button>
+              {tab === 'MAINTENANCE' && side === 'SALES' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+                  Add maintenance project
+                </Button>
+              )}
             </div>
           )}
+          <SyncStatusNow notify={notify} className="shrink-0 border-b border-line px-4 py-2" />
           {updates.count > 0 && (
             <button
               type="button"
@@ -466,16 +446,14 @@ export function MyWorkScreen({
                 <p className="px-4 py-8 text-center text-[14px] text-ink-2">The list could not be loaded. Use Refresh all.</p>
               ) : tab === 'OPEN' ? (
                 <>
-                  <QueueList
-                    rows={queueRows}
-                    side={side}
-                    total={null}
-                    byTeam={sort === 'team' && f.multiTeam}
+                  <OpenProjectList
+                    rows={openRows}
                     selected={selected}
-                    onOpen={(r) => open(r.project, r.oldestWaiting.id)}
+                    meId={user?.id}
+                    byTeam={sort === 'team' && f.multiTeam}
+                    onOpen={(r) => open(r)}
                     onClose={(id) => void closeFromList(id)}
                   />
-                  <OpenProjectList rows={openRows} selected={selected} onOpen={(r) => open(r)} onClose={(id) => void closeFromList(id)} />
                   <ListFooter hasMore={openTab.hasNextPage} loading={openTab.isFetchingNextPage} failed={openTab.isFetchNextPageError} onMore={() => void openTab.fetchNextPage()} />
                 </>
               ) : (
@@ -497,6 +475,24 @@ export function MyWorkScreen({
         </section>
       </div>
 
+      {importing && (
+        <KamImportDialog
+          onClose={() => setImporting(false)}
+          onOpen={(id, name) => {
+            setImporting(false);
+            openById(id, name);
+          }}
+          onCreated={importedFromKam}
+          onMaintenance={
+            side === 'SALES'
+              ? () => {
+                  setImporting(false);
+                  setAdding(true);
+                }
+              : undefined
+          }
+        />
+      )}
       {adding && <MaintenanceForm onClose={() => setAdding(false)} onOpen={openById} onCreated={created} />}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex flex-col items-center gap-2">
         {toasts.map((t) => (

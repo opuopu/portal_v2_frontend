@@ -46,7 +46,7 @@ export type Item = {
 export type WorkEvent = {
   id: string;
   itemId: string | null;
-  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED';
+  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED' | 'INSTRUCTION_SHEET';
   meta: Record<string, unknown> | null;
   at: string;
   actor: (Person & { side: Side | null }) | null;
@@ -61,6 +61,8 @@ export type ProjectView = {
   lastEventId: string;
   syncedAt: string;
   canChangeTeam?: boolean;
+  /** ADR 0058: may press "Sync from KAM" (fill empty fields from the sheet). */
+  canKamFill?: boolean;
   /** ADR 0038: in the Open tab, and whether this person may close it. */
   open?: boolean;
   canClose?: boolean;
@@ -88,12 +90,6 @@ export type QueueRow = {
   canClose?: boolean;
 };
 
-/** ADR 0038: an open project with nothing waiting on my side, listed under the waiting items. */
-export type OpenProjectRow = ProjectHead & {
-  lastLine: { text: string; byId: string; byName: string; at: string } | null;
-  activityAt: string | null;
-  canClose: boolean;
-};
 
 /** ADR 0041: full totals per My Work tab. */
 export const TAB_COUNTS_KEY = ['work', 'tab-counts'] as const;
@@ -106,6 +102,9 @@ export type ListRow = ProjectHead & {
   late: boolean;
   unread: boolean;
 };
+
+/** ADR 0056: a row of the Open tab: every open project, latest activity first, with Close when allowed. */
+export type OpenProjectRow = ListRow & { activityAt: string | null; canClose: boolean };
 
 export type Phrases = Record<Side, string[]>;
 export type PostInput = {
@@ -250,9 +249,13 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
   }
 };
 
+/** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
+export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
+
 const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
 /** One Full log row: what the person did, in plain words. */
 export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
+  if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'));
   const note = noteFor(e);
   if (note) return note.text;
   const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
@@ -271,20 +274,27 @@ export const quote = (item: Item | undefined): string => {
 export type TimelineEntry =
   | { kind: 'date'; key: string; label: string }
   | { kind: 'note'; key: string; text: string; tone: NoteTone }
+  /** ADR 0058: a Portal Bot bubble with the Instruction Sheet link (event INSTRUCTION_SHEET, no actor). */
+  | { kind: 'bot'; key: string; url: string; at: string }
   | { kind: 'item'; key: string; item: Item; first: boolean };
 
 /** Items and notes in time order, with a date separator per day. Items of one person in a row stack as a run. */
 export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntry[] => {
-  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; item?: Item };
+  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; bot?: { key: string; url: string }; item?: Item };
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
   for (const e of view.events) {
     if (e.itemId !== null) continue;
+    if (e.type === 'INSTRUCTION_SHEET') {
+      const url = metaStr(e, 'url');
+      if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });
+      continue;
+    }
     const n = noteFor(e);
     if (n) rows.push({ at: e.at, note: { key: `e${e.id}`, text: n.text, tone: n.tone } });
   }
   // Same moment: the note first, so "Reopened by …" comes before the message that reopened it.
-  rows.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || (a.note ? 0 : 1) - (b.note ? 0 : 1));
+  rows.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || (a.item ? 1 : 0) - (b.item ? 1 : 0));
   const out: TimelineEntry[] = [];
   let day = '';
   let prev: string | null = null;
@@ -295,7 +305,10 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
       prev = null;
       out.push({ kind: 'date', key: `d${k}`, label: dayLabel(r.at, now) });
     }
-    if (r.note) {
+    if (r.bot) {
+      prev = null;
+      out.push({ kind: 'bot', ...r.bot, at: r.at });
+    } else if (r.note) {
       prev = null;
       out.push({ kind: 'note', ...r.note });
     } else if (r.item) {
@@ -424,7 +437,7 @@ export type SyncRun = {
 };
 export type TeamChoice = { id: string; name: string; serviceLineId?: string | null };
 export const SYNC_STATUS_KEY = ['work', 'sync-status'] as const;
-export const AMOUNT_HINT = 'Add Total Project Value in the KAM sheet, then press Refresh.';
+export const AMOUNT_HINT = 'Add Total Project Value in the KAM sheet, then press Sync from KAM.';
 export const syncedLabel = (iso: string | null | undefined, now = Date.now()): string => {
   if (!iso) return '';
   return now - new Date(iso).getTime() < 60_000 ? 'Synced just now' : `Synced ${clock(iso)}`;

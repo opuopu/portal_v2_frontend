@@ -4,7 +4,7 @@ import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, Bell, BellOff, Calendar, Flag, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Bell, BellOff, Calendar, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectMute } from '@/lib/work/mutes';
 import { rowLetter } from '@/lib/work/sidebar';
@@ -12,30 +12,27 @@ import { Segmented } from '@/components/ui/controls';
 import { Chip } from '@/components/ui/display';
 import { ChangeTeamDialog, syncError } from '@/components/work/kam-parts';
 import { api } from '@/lib/api';
-import { SYNC_COOLDOWN_S, useCooldown } from '@/lib/work/cooldown';
 import { cn } from '@/lib/utils';
 import { Avatar, FullLog, History, PageButton, type BubbleActions } from '@/components/work/work-history';
 import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Changes, type HistoryPage, type PostReply } from '@/lib/work/history';
+import { KAM_TEXT, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, filterFiles } from '@/components/work/work-composer';
 import {
   AMOUNT_HINT,
   COUNTS_KEY,
   KAM_LABEL,
-  SYNC_STATUS_KEY,
   POLL_MS,
   SIDE_NAME,
   dateTime,
   otherSide,
   projectName,
   shortDate,
-  syncedAgo,
   toastFor,
   type Item,
   type Phrases,
   type PostInput,
   type ProjectView,
-  type SyncResult,
 } from '@/lib/work/v2';
 
 export type Notify = (t: { text: string; undoItemId?: string; error?: boolean }) => void;
@@ -88,9 +85,6 @@ export function ProjectPane({
   const [pageState, setPageState] = useState<{ dir: 'older' | 'newer' | null; failed: 'older' | 'newer' | null }>({ dir: null, failed: null });
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const cooldown = useCooldown(SYNC_COOLDOWN_S);
-  const [now, setNow] = useState(() => Date.now());
   const scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef<string | null>(null);
   const anchor = useRef<{ height: number; top: number } | null>(null);
@@ -158,7 +152,6 @@ export function ProjectPane({
       }
     };
     const t = setInterval(() => {
-      setNow(Date.now());
       void check();
     }, POLL_MS);
     const off = onWorkNotice((id) => {
@@ -374,20 +367,21 @@ export function ProjectPane({
     }
   };
 
-  const refreshProject = async () => {
-    setRefreshing(true);
+  // ADR 0058: fill empty fields (mainly the Operation team) from the KAM sheet. The reply's message is shown as-is.
+  const [kamFilling, setKamFilling] = useState(false);
+  const kamFill = async () => {
+    setKamFilling(true);
     try {
-      const r = await post<SyncResult>(`/work/projects/${projectId}/refresh`);
-      if (!r.ok) notify({ text: r.message || syncError(null), error: true });
-      if (r.project) apply(r.project);
-      else await pull(false);
-      void qc.invalidateQueries({ queryKey: SYNC_STATUS_KEY });
-      requestListSync();
+      const r = await post<KamFillResult>(`/work/projects/${projectId}/kam-fill`);
+      notify({ text: r.message });
+      if (r.filled.length > 0) {
+        await pull(false).catch(() => undefined);
+        requestListSync();
+      }
     } catch (e) {
       notify({ text: syncError(e), error: true });
     } finally {
-      setRefreshing(false);
-      cooldown.start();
+      setKamFilling(false);
     }
   };
 
@@ -432,7 +426,6 @@ export function ProjectPane({
   const p = view.project;
   const title = projectName(p);
   const meta = [p.profileName, p.dueAt ? `Due ${shortDate(p.dueAt)}` : null].filter(Boolean).join(' · ');
-  const syncText = q.isFetching || refreshing ? 'Refreshing…' : cooldown.left > 0 ? `Sync again in ${cooldown.left}s` : syncedAgo(view.syncedAt, now);
   const empty = view.items.length === 0 && view.events.length === 0;
 
   return (
@@ -474,6 +467,11 @@ export function ProjectPane({
                   Raise issue
                 </Button>
               </>
+            )}
+            {view.canKamFill && (
+              <Button type="button" variant="outline" size="sm" disabled={kamFilling} onClick={() => void kamFill()} title="Fill empty fields from this month's KAM sheet">
+                {KAM_TEXT.projectButton}
+              </Button>
             )}
             {view.canClose && (
               <Button
@@ -526,17 +524,6 @@ export function ProjectPane({
                 </span>
               </Chip>
             )}
-            <button
-              type="button"
-              disabled={refreshing || cooldown.left > 0}
-              onClick={() => void refreshProject()}
-              title="Read this project again from the KAM sheet"
-              className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-xs text-ink-3 hover:text-ink disabled:hover:text-ink-3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-            >
-              <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', (q.isFetching || refreshing) && 'animate-spin')} />
-              <span>{syncText}</span>
-              <span className="sr-only">Refresh this project</span>
-            </button>
           </div>
           <div className="ml-auto w-[200px] max-w-full">
             <Segmented
