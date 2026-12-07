@@ -11,13 +11,19 @@ import { rowLetter } from '@/lib/work/sidebar';
 import { Segmented } from '@/components/ui/controls';
 import { Chip } from '@/components/ui/display';
 import { ChangeTeamDialog, syncError } from '@/components/work/kam-parts';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { HeldByLine } from '@/components/work/search-groups';
+import { SEARCH_TEXT } from '@/lib/work/search-groups';
 import { cn } from '@/lib/utils';
 import { Avatar, FullLog, History, PageButton, type BubbleActions } from '@/components/work/work-history';
 import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Changes, type HistoryPage, type PostReply } from '@/lib/work/history';
 import { KAM_TEXT, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, filterFiles } from '@/components/work/work-composer';
+import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
+import { OpenTickets, TicketsProvider } from '@/components/work/ticket-card';
+import { WorkStageSection } from '@/components/work/sales-desk';
+import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
   AMOUNT_HINT,
   COUNTS_KEY,
@@ -30,6 +36,7 @@ import {
   shortDate,
   toastFor,
   type Item,
+  type MeetingPerson,
   type Phrases,
   type PostInput,
   type ProjectView,
@@ -74,6 +81,18 @@ export function ProjectPane({
   });
   const phrases = useQuery({ queryKey: ['work', 'phrases'], queryFn: () => api.request<Phrases>('/work/quick-phrases'), staleTime: Infinity });
   const view = q.data;
+  // T-272: the project's orders, for the chips, the title and the Orders list. Asked again when the thread moves on
+  // (a new order or a KAM status change writes an event). A failure only hides the order parts.
+  const ordersQ = useQuery({
+    queryKey: [...ordersKey(projectId), view?.lastEventId ?? ''],
+    queryFn: () => api.request<OrdersView>(`/work/projects/${projectId}/orders`),
+    enabled: !!view,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+    placeholderData: (prev) => prev,
+  });
+  const [pickedOrder, setPickedOrder] = useState<string | null>(null);
   const mute = useProjectMute(projectId);
   const [mode, setMode] = useState<'updates' | 'log'>('updates');
   const [panel, setPanel] = useState<File[] | null>(null);
@@ -100,6 +119,7 @@ export function ProjectPane({
     setMode('updates');
     setDialog(null);
     setPageState({ dir: null, failed: null });
+    setPickedOrder(null);
   }
 
   // A different project: its counted messages and scroll state start clean too.
@@ -347,6 +367,9 @@ export function ProjectPane({
     if (r.reopened) await pull(false).catch(() => undefined);
   };
 
+  // T-308: who can see the project, for the Meeting's Who joins picker.
+  const loadPeople = useCallback(() => api.request<MeetingPerson[]>(`/work/projects/${projectId}/people`), [projectId]);
+
   const send = async (input: PostInput) => {
     await applyPosted(await post<PostReply>(`/work/projects/${projectId}/items`, input));
     setPanel(null);
@@ -407,7 +430,7 @@ export function ProjectPane({
   if (q.isError || !view)
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-surface p-6 text-center text-[14px] text-ink-2">
-        <p>This project could not be loaded.</p>
+        <p>{q.error instanceof ApiError && q.error.status === 404 ? SEARCH_TEXT.notFound : 'This project could not be loaded.'}</p>
         <button type="button" onClick={() => void q.refetch()} className="rounded-full border border-line bg-white px-4 py-2">
           Try again
         </button>
@@ -424,7 +447,12 @@ export function ProjectPane({
   };
 
   const p = view.project;
-  const title = projectName(p);
+  const ordersData = ordersQ.data && Array.isArray(ordersQ.data.orders) ? ordersQ.data : undefined;
+  const orders = ordersData?.orders ?? [];
+  // Chips only when there is more than one order; one order reads as before.
+  const chips = orders.length > 1;
+  const picked = chips ? (orders.find((o) => o.id === pickedOrder) ?? null) : null;
+  const title = orderTitle(p, ordersData?.orders, projectName(p));
   const meta = [p.profileName, p.dueAt ? `Due ${shortDate(p.dueAt)}` : null].filter(Boolean).join(' · ');
   const empty = view.items.length === 0 && view.events.length === 0;
 
@@ -545,7 +573,19 @@ export function ProjectPane({
             {AMOUNT_HINT}
           </p>
         )}
+        {mySide === 'SALES' &&
+          (ordersData?.waiting ?? []).map((w) => (
+            <p key={w.orderNumber} role="status" className="mt-2 rounded-lg border border-line bg-paper px-3 py-2 text-[13px] text-ink">
+              {waitingText(w)}
+            </p>
+          ))}
+        {chips && mode === 'updates' && <OrderChips orders={orders} value={picked?.id ?? null} onChange={setPickedOrder} />}
+        {ordersData && <OrdersSection data={ordersData} />}
+        <WorkStageSection projectId={projectId} />
+        <OpenTickets projectId={projectId} />
       </header>
+      {/* T-285: a team project this person does not hold says who holds it. */}
+      <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />
 
       <div
         ref={scroller}
@@ -556,12 +596,18 @@ export function ProjectPane({
           <FullLog projectId={projectId} lastEventId={view.lastEventId} />
         ) : empty ? (
           <p className="py-10 text-center text-[14px] text-ink-2">{mySide ? 'No updates yet. Send the first one below.' : 'No updates yet.'}</p>
+        ) : picked ? (
+          <TicketsProvider projectId={projectId}>
+            <OrderThread projectId={projectId} order={picked} view={view} focusId={focusId} actions={actions} />
+          </TicketsProvider>
         ) : (
           <>
             {view.hasOlder && (
               <PageButton label="Load earlier messages" loading={pageState.dir === 'older'} failed={pageState.failed === 'older'} onClick={() => void loadPage('older')} />
             )}
-            <History view={view} focusId={focusId} actions={actions} />
+            <TicketsProvider projectId={projectId}>
+              {chips ? <OrderedHistory view={view} orders={orders} focusId={focusId} actions={actions} /> : <History view={view} focusId={focusId} actions={actions} />}
+            </TicketsProvider>
             {view.hasNewer && (
               <PageButton label="Load newer messages" loading={pageState.dir === 'newer'} failed={pageState.failed === 'newer'} onClick={() => void loadPage('newer')} />
             )}
@@ -607,6 +653,7 @@ export function ProjectPane({
                 initialFiles={panel}
                 onClose={() => setPanel(null)}
                 onPost={send}
+                loadPeople={loadPeople}
               />
             </div>
           ) : (

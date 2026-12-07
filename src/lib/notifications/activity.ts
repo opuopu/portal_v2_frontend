@@ -62,6 +62,8 @@ const POST_WHAT: Record<string, string> = {
   WORK_UPDATE: 'posted a work update',
   ASK_FEEDBACK: 'asked for feedback',
 };
+/** ADR 0059: a Draft or Delivery names itself. */
+const TYPE_WHAT: Record<string, string> = { DRAFT: 'posted a draft', DELIVERY: 'posted a delivery' };
 const STATUS_WORD: Record<string, string> = { ACKNOWLEDGED: 'Acknowledged', DONE: 'Done', RESOLVED: 'resolved', WIP: 'in progress' };
 
 /** ADR 0047 (T-218): who did it when no person did; automatic events still read "<who> <what>". */
@@ -78,7 +80,7 @@ export function activityLine(n: Pick<AppNotification, 'type' | 'payload'>): { wh
   const pick = (): [string, string] | null => {
     switch (n.type) {
       case 'WORK_ITEM_NEW':
-        return [actor, POST_WHAT[str(p, 'kind')] ?? 'posted an update'];
+        return [actor, TYPE_WHAT[str(p, 'updateType')] ?? POST_WHAT[str(p, 'kind')] ?? 'posted an update'];
       case 'MAINTENANCE_PROJECT_CREATED':
         return [actor, 'created a maintenance project'];
       case 'WORK_QUICK_UPDATE':

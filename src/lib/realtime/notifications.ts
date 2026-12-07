@@ -37,7 +37,8 @@ export function describeNotification(n: Pick<AppNotification, 'type' | 'payload'
 /** The notification inside a published event, or null for any other kind of event. */
 export function notificationFromEvent(data: unknown, muted?: ReadonlySet<string>): AppNotification | null {
   const e = data as { type?: unknown; notification?: Partial<AppNotification>; eventId?: unknown; notificationType?: unknown } | null;
-  if (!e || e.type !== 'notification') return null;
+  // T-282: `sla.alert` (Nobody holding) is a notification sent under its own event name.
+  if (!e || (e.type !== 'notification' && e.type !== 'sla.alert')) return null;
   // ADR 0051: one shared payload for every recipient; mute is decided here from the person's own list.
   if (typeof e.eventId === 'string' && typeof e.notificationType === 'string') {
     const ev = e as Record<string, unknown>;
@@ -66,22 +67,56 @@ export function notificationFromEvent(data: unknown, muted?: ReadonlySet<string>
   };
 }
 
-/** A short two-note beep. Browsers may block sound until the person has touched the page; that is fine. */
+// One audio context for the page. Browsers start it suspended until the person clicks or types on the page, so
+// the first click or key press unlocks it; after that every beep plays, also when the tab is in the background.
+let audio: AudioContext | null = null;
+
+const audioContext = (): AudioContext | null => {
+  if (audio) return audio;
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  audio = new Ctx();
+  return audio;
+};
+
+/** Unlocks the sound on the first click or key press. Called once when the notifications start. */
+export function unlockSoundOnGesture(): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const unlock = () => {
+    try {
+      void audioContext()?.resume();
+    } catch {
+      // No sound is not an error.
+    }
+    stop();
+  };
+  const stop = () => {
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+  };
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
+  return stop;
+}
+
+/** A short two-note beep. Silent only until the person has clicked or typed on the page once. */
 export function playBeep(): void {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    gain.gain.value = 0.08;
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-    osc.onended = () => void ctx.close();
+    const ctx = audioContext();
+    if (!ctx) return;
+    const play = () => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.value = 0.15;
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    };
+    if (ctx.state === 'suspended') void ctx.resume().then(play, () => undefined);
+    else play();
   } catch {
     // No sound is not an error.
   }

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { OrgTreeData, OrgUnitNode } from '@/lib/org/org';
+import { LeadBackup, OffTodayList } from './ops-backup';
 import { ChangeLead, CreateTeam } from './team-lead';
 import { AddTeamMember, MembersList } from './team-members';
 import { SalesProfiles } from './team-profiles';
@@ -51,6 +52,9 @@ function TeamPanel({ team }: { team: OrgUnitNode }) {
       </div>
       <MembersList team={team} />
       {isSales && team.canEditProfiles && <SalesProfiles teamId={team.id} teamName={team.name} canMove={team.canMoveProfiles === true} />}
+      {/* T-305: an Ops team's backup and Off today. Each hides itself when the server says no. */}
+      {team.departmentKind === 'OPERATION' && <LeadBackup teamId={team.id} members={team.members} />}
+      {team.departmentKind === 'OPERATION' && <OffTodayList teamId={team.id} members={team.members} />}
       {team.canManage && <TeamActivity teamId={team.id} />}
     </article>
   );

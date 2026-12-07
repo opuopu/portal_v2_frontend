@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cmpEventId, mergeChanges, mergeItems, mergeOwn, mergePage, mergePosted, newItemCount, replaceWindow, useDebounced, type Changes } from '../src/lib/work/history';
 import type { Item, ProjectView, WorkEvent } from '../src/lib/work/v2';
+vi.mock('../src/lib/auth/session', async (orig) => ({ ...(await orig<typeof import('../src/lib/auth/session')>()), useSession: () => ({ user: { id: 'me' } }) }));
 
 // T-196 / ADR 0041: history pages, jumps and `changes` merge into one timeline; search waits 300 ms.
 

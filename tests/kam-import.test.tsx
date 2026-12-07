@@ -82,6 +82,41 @@ describe('KAM import card', () => {
     expect(onOpen).toHaveBeenCalledWith('p9', 'Old');
   });
 
+  // T-272: "New order" mark and "Add order to project".
+  const withNew = row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] });
+  const addCard = (r: KamImportRow, canAddOrder: boolean | undefined, onAddOrder = vi.fn()) => {
+    render(<ul><KamCard row={r} busy={false} error="" onCreate={vi.fn()} onOpen={vi.fn()} canAddOrder={canAddOrder} onAddOrder={onAddOrder} /></ul>);
+    return onAddOrder;
+  };
+
+  it('marks a new order and lets Sales add it to the project', () => {
+    const onAddOrder = addCard(withNew, true);
+    expect(screen.getByText('New order')).toBeTruthy();
+    expect(screen.getByText('Already in portal')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add order to project' }));
+    expect(onAddOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Add order to project for an Ops member and a Viewer', () => {
+    addCard(withNew, false);
+    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+    cleanup();
+    addCard(withNew, undefined);
+    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+  });
+
+  it('shows no mark or button without a new order', () => {
+    addCard(row({ existing: { id: 'p9', name: 'Old' }, newOrders: [] }), true);
+    expect(screen.queryByText('New order')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+  });
+
+  it('says what a new order still needs in the sheet', () => {
+    addCard(row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: ['Amount'] }] }), true);
+    expect(screen.getByRole('alert').textContent).toBe('Fill these in the KAM sheet first, then try again: Amount.');
+  });
+
   it('disables a profile that is not in the portal', () => {
     card(row({ profileKnown: false, profileId: null }));
     expect(screen.getByText('This profile is not set up in the portal yet. Ask an admin to add it.')).toBeTruthy();
@@ -152,6 +187,60 @@ describe('Import from KAM dialog', () => {
     await search();
     fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Project created: N', { id: 'p5', name: 'N' }, false));
+  });
+
+  it('adds the order by Client User ID, profile and order number, then reports the server text', async () => {
+    const onOrderAdded = vi.fn();
+    request.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url.startsWith('/work/kam-import?')) return { rows: [row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] })] };
+      if (init?.method === 'POST') return { project: { id: 'p9', name: 'Old' }, added: [{ id: 'o2', orderNumber: 'FO2210' }], message: 'Order #FO2210 added to 12345.' };
+      return [];
+    });
+    wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder onOrderAdded={onOrderAdded} />);
+    await search();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add order to project' }));
+    await waitFor(() => expect(onOrderAdded).toHaveBeenCalledWith('Order #FO2210 added to 12345.', { id: 'p9', name: 'Old' }));
+    expect(request).toHaveBeenCalledWith('/work/kam-import/order', { method: 'POST', body: { clientUserId: '12345', profileName: 'AppCake', orderNumber: 'FO2210' } });
+    // The order is in the project now: the mark and the button go.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull());
+    expect(screen.queryByText('New order')).toBeNull();
+  });
+
+  it('hides Add order to project in the dialog without the permission', async () => {
+    request.mockResolvedValue({ rows: [row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] })] });
+    wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} />);
+    await search();
+    expect(await screen.findByText('New order')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+  });
+
+  it('shows the server sentence for a refused order and never technical text', async () => {
+    let reply: () => unknown = () => {
+      throw new ApiError(403, 'This profile belongs to another team. Only its own team can import it.');
+    };
+    request.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url.startsWith('/work/kam-import?')) return { rows: [row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] })] };
+      if (init?.method === 'POST') return reply();
+      return [];
+    });
+    wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder />);
+    await search();
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add order to project' }));
+    await screen.findByRole('button', { name: 'Add order to project' });
+    add();
+    expect((await screen.findByRole('alert')).textContent).toBe('This profile belongs to another team. Only its own team can import it.');
+    reply = () => {
+      throw new ApiError(409, 'This order is already in the portal.');
+    };
+    add();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('This order is already in the portal.'));
+    expect(screen.getByRole('button', { name: 'Open project' })).toBeTruthy();
+    reply = () => {
+      throw new ApiError(500, 'PrismaClientKnownRequestError: relation "Order" does not exist');
+    };
+    add();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Couldn't add the order. Try again."));
+    expect(document.body.textContent).not.toMatch(/Prisma|relation/);
   });
 
   it('shows the 422 message on the card, and turns a created:false reply into Already in portal', async () => {

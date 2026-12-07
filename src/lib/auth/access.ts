@@ -22,11 +22,23 @@ export type Capabilities = Partial<
     | 'canMapTeamNames'
     | 'canOpenStations'
     | 'canManageProfiles'
-    | 'canSeeNoTeamProjects',
+    | 'canSeeNoTeamProjects'
+    | 'canHoldProfiles'
+    | 'canEditShifts'
+    | 'canSeeLiveProfiles'
+    | 'canUseOpsDesk'
+    | 'isOpsMember'
+    | 'isTeamLead',
     boolean
   >
 >;
 export type Access = { systemRole: string; menu: MenuKey[]; toolPermissions: ToolPermission[]; capabilities?: Capabilities };
+
+/** My tasks menu item: the server's own My tasks check (anyone in an Operation team). */
+export const seesMyTasks = (access: Access | undefined): boolean => access?.capabilities?.isOpsMember === true;
+
+/** Ops desk menu item: the server's own desk check (a Lead, the backup today, an Operation Manager, the Super Admin). */
+export const seesOpsDesk = (access: Access | undefined): boolean => access?.capabilities?.canUseOpsDesk === true;
 
 /** What the backend says this person may open. Only used to hide menu items; routes still check themselves. */
 export function useAccess() {

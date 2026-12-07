@@ -13,7 +13,7 @@ import { CHAT_ENABLED, WS_URL } from '@/lib/env';
 import { createTokenKeeper } from '@/lib/realtime/token-keeper';
 import { createEventBus, isChatEvent, RealtimeContext, type ConnectionState } from '@/lib/realtime/chat-events';
 import { useSeenHeartbeat } from '@/lib/chat/live';
-import { describeNotification, notificationFromEvent, playBeep } from '@/lib/realtime/notifications';
+import { describeNotification, notificationFromEvent, playBeep, unlockSoundOnGesture } from '@/lib/realtime/notifications';
 import { emitWorkNotice, isPopup, noticeHref, noticeProject } from '@/lib/realtime/work-notice';
 import { browserAllowed, createGrouper, groupedText, showBrowser as defaultShowBrowser, tabHidden, titleWithCount, type ShowBrowser } from '@/lib/realtime/browser-notice';
 import { SETTINGS_KEY, type MySettings } from '@/components/account/account-view';
@@ -21,6 +21,8 @@ import { safeDeepLink } from '@/lib/notifications/deep-link';
 import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
 import { useMutedProjects } from '@/lib/notifications/mute';
 import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
+import { STAGE_CHANGED, invalidateStageChange } from '@/lib/realtime/holder-events';
+import { HOLDER_CHANGED, ORDER_CREATED, SLA_ALERT, TICKET_CLOSED, TICKET_OPENED, invalidateHolderChange, invalidateOrderCreated, invalidateTicketChange, isSilentFor, isTicketLive } from '@/lib/realtime/holder-events';
 
 /** The small part of the realtime client this app uses, so tests can stand in for it. */
 export type RealtimeClient = {
@@ -109,6 +111,8 @@ export function NotificationsProvider({
     soundOn.current = notifySound;
     browserOn.current = notifyBrowser;
   }, [notifySound, notifyBrowser]);
+  // The browser keeps sound locked until the first click or key press on the page; unlock it then.
+  useEffect(() => unlockSoundOnGesture(), []);
   const routerRef = useRef(router);
   useEffect(() => {
     routerRef.current = router;
@@ -153,7 +157,32 @@ export function NotificationsProvider({
         emitWorkNotice(typeof d.projectId === 'string' ? d.projectId : null, !(typeof d.byId === 'string' && d.byId === meId.current), 'changed');
         return;
       }
-      if (isChatEvent(ctx.data) && ctx.data.type !== 'notification') {
+      // T-282: a holder changed. Shift screens, lists, counts, search and the holding line refetch at once, so a
+      // person who lost the profile sees its projects leave without a refresh.
+      if (d && d.type === HOLDER_CHANGED) {
+        invalidateHolderChange(qc);
+        return;
+      }
+      // T-282: a new order (ids only). Counts and the project's orders reload; the list shows the "updated" bar.
+      if (d && d.type === ORDER_CREATED) {
+        const projectId = typeof d.projectId === 'string' ? d.projectId : null;
+        invalidateOrderCreated(qc, projectId);
+        countsLater.schedule();
+        emitWorkNotice(projectId, true, 'changed');
+        return;
+      }
+      // T-301: ticket cards and the ticket counts refetch. A reminder or escalation (sla.alert) is also a
+      // notification and goes on below; an opened or closed ticket makes the open project pull its new log line.
+      // T-306: a stage moved (ids only): the Sales desk cards and the Work stage line refetch.
+      if (d && d.type === STAGE_CHANGED) invalidateStageChange(qc);
+      if (d && isTicketLive(d.type)) {
+        invalidateTicketChange(qc);
+        if (d.type === TICKET_OPENED || d.type === TICKET_CLOSED) {
+          emitWorkNotice(typeof d.projectId === 'string' ? d.projectId : null, false);
+          return;
+        }
+      }
+      if (isChatEvent(ctx.data) && ctx.data.type !== 'notification' && ctx.data.type !== SLA_ALERT) {
         // ADR 0052: chat events are ignored while chat is hidden.
         if (!CHAT_ENABLED) return;
         const t = ctx.data.type;
@@ -175,7 +204,8 @@ export function NotificationsProvider({
       if (p && typeof p.projectId === 'string') emitWorkNotice(p.projectId);
       // ADR 0043: a muted project still counts (above) but makes no toast, sound or browser notification.
       // ADR 0053: a stale (late) event only refreshes counts and lists.
-      if (n.muted || n.stale) return;
+      // T-281/T-282: a silent row (silentFor names me) also counts but makes no toast, sound or browser notification.
+      if (n.muted || n.stale || isSilentFor(n.payload, meId.current)) return;
       // ADR 0037: several notifications for one project inside ten seconds read as one.
       const projectId = noticeProject(n);
       const count = projectId ? grouper(projectId, Date.now()) : 1;

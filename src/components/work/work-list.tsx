@@ -5,7 +5,7 @@ import { BellOff, RefreshCw } from 'lucide-react';
 import { Segmented } from '@/components/ui/controls';
 import { Chip } from '@/components/ui/display';
 import { Avatar } from '@/components/work/work-history';
-import { formatAmount, rowFullName, rowLetter, rowTitle } from '@/lib/work/sidebar';
+import { rowAmount, rowFullName, rowLetter, rowTitle } from '@/lib/work/sidebar';
 import { ProjectChips } from '@/components/work/kam-parts';
 import { WorkSearch, type SearchSuggest } from '@/components/work/work-search';
 import { cn } from '@/lib/utils';
@@ -40,6 +40,7 @@ export function ListHeader({
   tab,
   onTab,
   openCount,
+  tabCounts,
   search,
   onSearch,
   onRefresh,
@@ -56,6 +57,8 @@ export function ListHeader({
   tab: TabKey;
   onTab: (t: TabKey) => void;
   openCount: number | null;
+  /** The count of every tab (Open, WIP, Maintenance, Delivered); null while loading. */
+  tabCounts?: Record<TabKey, number | null>;
   search: string;
   onSearch: (s: string) => void;
   onRefresh: () => void;
@@ -111,7 +114,11 @@ export function ListHeader({
           label="Projects"
           value={tab}
           onChange={onTab}
-          options={TABS.map((t) => ({ ...t, count: t.value === 'OPEN' && openCount !== null ? openCount : undefined }))}
+          options={TABS.map((t) => {
+            // Every tab shows its count; Open falls back to openCount for callers that pass only that.
+            const n = tabCounts ? tabCounts[t.value] : t.value === 'OPEN' ? openCount : null;
+            return { ...t, count: n ?? undefined };
+          })}
         />
       </div>
     </div>
@@ -133,11 +140,12 @@ export const MutedProjects = createContext<ReadonlySet<string>>(new Set());
  */
 function RowTitle({ p, bold = false, trailing }: { p: ProjectHead; bold?: boolean; trailing?: ReactNode }) {
   const muted = useContext(MutedProjects).has(p.id);
+  const amount = rowAmount(p);
   return (
     <span className="flex items-baseline gap-2">
       <span title={rowFullName(p)} className={cn('flex min-w-0 flex-1 items-baseline text-[14px] text-ink', bold ? 'font-bold' : 'font-semibold')}>
         <span className="min-w-0 truncate">{rowTitle(p)}</span>
-        <span className="ml-1 shrink-0 whitespace-nowrap">| {formatAmount(p.amountCents)}</span>
+        {amount && <span className="ml-1 shrink-0 whitespace-nowrap">| {amount}</span>}
       </span>
       {muted && <BellOff aria-label="Muted" role="img" className="h-3.5 w-3.5 shrink-0 self-center text-ink-3" />}
       {trailing}
@@ -172,7 +180,10 @@ export function OpenProjectList({
   byTeam = false,
   onOpen,
   onClose,
+  emptyText = 'No open projects.',
 }: {
+  /** T-283: a Sales member off shift, or on shift with nothing open, gets another line. */
+  emptyText?: string;
   rows: OpenProjectRow[];
   selected: string | null;
   meId?: string;
@@ -180,7 +191,7 @@ export function OpenProjectList({
   onOpen: (r: OpenProjectRow) => void;
   onClose: (projectId: string) => void;
 }) {
-  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">No open projects.</p>;
+  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">{emptyText}</p>;
   const groups = byTeam
     ? [...new Set(rows.map((r) => teamOf(r)))].sort((a, b) => a.localeCompare(b)).map((label) => ({ label, rows: rows.filter((r) => teamOf(r) === label) }))
     : [{ label: '', rows }];
@@ -227,14 +238,16 @@ export function ProjectList({
   meId,
   onOpen,
   side = null,
+  emptyText = 'No projects here.',
 }: {
+  emptyText?: string;
   rows: ListRow[];
   selected: string | null;
   meId: string | undefined;
   onOpen: (r: ListRow) => void;
   side?: Side | null;
 }) {
-  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">No projects here.</p>;
+  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">{emptyText}</p>;
   return (
     <ul>
       {rows.map((r) => {

@@ -8,11 +8,14 @@ import { api } from '@/lib/api';
 import { useDebounced } from '@/lib/work/history';
 import { type RecentProject } from '@/lib/work/recent';
 import { projectName, type ProjectHead } from '@/lib/work/v2';
+import { SEARCH_TEXT } from '@/lib/work/search-groups';
 
 export type SearchSuggest = {
   /** Last searched or opened projects, newest first. */
   recent: RecentProject[];
   onPick: (p: RecentProject) => void;
+  /** T-285: the results show in groups in the list below; the box only suggests recent projects while it is empty. */
+  grouped?: boolean;
 };
 
 const MAX_SHOWN = 8;
@@ -27,7 +30,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
   const found = useQuery({
     queryKey: ['work', 'search', term],
     queryFn: ({ signal }) => api.request<ProjectHead[]>(`/work/search?q=${encodeURIComponent(term)}&limit=${MAX_SHOWN}`, { signal }),
-    enabled: !!suggest && term.length > 0,
+    enabled: !!suggest && !suggest.grouped && term.length > 0,
     staleTime: 30_000,
   });
   const waiting = typed.length > 0 && (term !== typed || found.isFetching);
@@ -37,7 +40,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
     if (term !== typed) return [];
     return (found.data ?? []).slice(0, MAX_SHOWN).map((p) => ({ id: p.id, name: projectName(p) }));
   }, [suggest, typed, term, found.data]);
-  const show = open && !!suggest && (items.length > 0 || !!typed);
+  const show = open && !!suggest && (suggest.grouped ? !typed && items.length > 0 : items.length > 0 || !!typed);
 
   return (
     <Command
@@ -63,7 +66,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="Search projects"
+          placeholder={suggest?.grouped ? SEARCH_TEXT.placeholder : 'Search projects'}
           aria-label="Search projects"
           className="w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-3"
         />

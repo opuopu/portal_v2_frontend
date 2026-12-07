@@ -6,6 +6,8 @@ import { RefreshCw } from 'lucide-react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth/session';
+import { MyTicketCount } from '@/components/work/ticket-card';
+import { TEXT as SHIFT_TEXT, useShiftStatus } from '@/lib/shifts';
 import { cn } from '@/lib/utils';
 import { ListHeader, ListSkeleton, MutedProjects, OpenProjectList, ProjectList, type TabKey } from '@/components/work/work-list';
 import { FilterChips, FilterPopover, SortMenu } from '@/components/work/work-filters';
@@ -16,6 +18,7 @@ import { useWorkFilters } from '@/lib/work/filters';
 import { projectsUpdatedText, useWorkUpdates } from '@/lib/work/updates';
 import { fetchPage, fetchSince, mergeSince, onListSync, type Page } from '@/lib/work/paging';
 import { ListFooter } from '@/components/work/list-footer';
+import { SearchGroups } from '@/components/work/search-groups';
 import { readRecent, recordRecent, type RecentProject } from '@/lib/work/recent';
 import { MaintenanceForm } from '@/components/work/maintenance-form';
 import { KamImportDialog, SyncStatusNow } from '@/components/work/kam-import';
@@ -67,6 +70,8 @@ export function MyWorkScreen({
 }) {
   const qc = useQueryClient();
   const { user } = useSession();
+  // T-283: a Sales member who is not on shift holds no profiles, so the list says why it is empty.
+  const shiftStatus = useShiftStatus();
   const [tab, setTab] = useState<TabKey>('OPEN');
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
@@ -99,6 +104,8 @@ export function MyWorkScreen({
   }
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  // T-285: a From KAM search result opens the import cards of that client.
+  const [importFor, setImportFor] = useState('');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const seq = useRef(0);
@@ -158,8 +165,8 @@ export function MyWorkScreen({
   const showNoTeam = quick.has('noTeam') && canNoTeam;
   const showMuted = quick.has('muted');
   const qsOf = (extra: Record<string, string>, withProfiles = true) => {
+    // T-285: the search text no longer filters the tabs; its results show in groups in place of the list.
     const sp = new URLSearchParams(extra);
-    if (term) sp.set('q', term);
     f.apply(sp, withProfiles);
     if (showMissing) sp.set('missingAmount', '1');
     if (showNoTeam) sp.set('noTeam', '1');
@@ -170,7 +177,7 @@ export function MyWorkScreen({
   };
   // Every list waits for /work/me and the restored selection, so no unfiltered data flashes.
   // ADR 0041: every list loads 30 rows at a time. ADR 0056: the Open tab is one list, latest activity first.
-  const filterKey = [term, f.teamKey, f.profileKey, showMissing, showNoTeam, showUnread, showMuted] as const;
+  const filterKey = [f.teamKey, f.profileKey, showMissing, showNoTeam, showUnread, showMuted] as const;
   const openTabKey = ['work', 'open-tab', ...filterKey] as const;
   const listKey = ['work', 'list', tab, ...filterKey] as const;
   const openTab = useInfiniteQuery({
@@ -374,11 +381,20 @@ export function MyWorkScreen({
             onKeyDown={keyResize}
             className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize hover:bg-brand/20 focus-visible:bg-brand/30 focus-visible:outline-none min-[800px]:block"
           />
+          {/* T-301: my open tickets (and my team's, for a Lead), from /tickets/mine. */}
+          {/* T-306: Sales reads the same counts on the Home card "Open tickets". */}
+          {side !== 'SALES' && <MyTicketCount className="px-4 pt-2" />}
           <ListHeader
             teamName={side ? `${SIDE_NAME[side]} team` : 'All projects'}
             tab={tab}
             onTab={setTab}
             openCount={countOf(tabCounts.data, 'OPEN')}
+            tabCounts={{
+              OPEN: countOf(tabCounts.data, 'OPEN'),
+              WIP: countOf(tabCounts.data, 'WIP'),
+              MAINTENANCE: countOf(tabCounts.data, 'MAINTENANCE'),
+              DELIVERED: countOf(tabCounts.data, 'DELIVERED'),
+            }}
             search={search}
             onSearch={setSearch}
             onRefresh={refreshAll}
@@ -402,6 +418,7 @@ export function MyWorkScreen({
             sort={tab === 'OPEN' && f.multiTeam ? <SortMenu value={sort} onChange={setSort} /> : undefined}
             chips={<FilterChips chips={chips} onClear={clearFilters} />}
             suggest={{
+              grouped: true,
               recent,
               onPick: (p) => {
                 setSearch('');
@@ -413,7 +430,15 @@ export function MyWorkScreen({
           />
           {(side === 'SALES' || superAdmin) && (
             <div role="group" aria-label="Add project" className="flex shrink-0 flex-wrap gap-2 border-b border-line px-4 py-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setImportFor('');
+                  setImporting(true);
+                }}
+              >
                 {KAM_TEXT.menu}
               </Button>
               {tab === 'MAINTENANCE' && side === 'SALES' && (
@@ -440,7 +465,20 @@ export function MyWorkScreen({
           )}
           <MutedProjects.Provider value={mutedIds}>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {loading ? (
+              {term ? (
+                <SearchGroups
+                  term={term}
+                  who={side === 'SALES' ? 'SALES' : side === 'OPERATION' && !f.me.data?.readOnly && !f.me.data?.sides.includes('SALES') ? 'OPS' : null}
+                  selected={selected}
+                  onOpen={(r) => open(r)}
+                  onKam={(r) => {
+                    setImportFor(r.clientUserId);
+                    setImporting(true);
+                  }}
+                  onMaintenance={() => setAdding(true)}
+                  notify={notify}
+                />
+              ) : loading ? (
                 <ListSkeleton />
               ) : failed ? (
                 <p className="px-4 py-8 text-center text-[14px] text-ink-2">The list could not be loaded. Use Refresh all.</p>
@@ -453,12 +491,13 @@ export function MyWorkScreen({
                     byTeam={sort === 'team' && f.multiTeam}
                     onOpen={(r) => open(r)}
                     onClose={(id) => void closeFromList(id)}
+                    emptyText={shiftStatus === 'off' ? SHIFT_TEXT.noShiftList : shiftStatus === 'on' ? SHIFT_TEXT.nothingOpenList : undefined}
                   />
                   <ListFooter hasMore={openTab.hasNextPage} loading={openTab.isFetchingNextPage} failed={openTab.isFetchNextPageError} onMore={() => void openTab.fetchNextPage()} />
                 </>
               ) : (
                 <>
-                  <ProjectList rows={listRows} selected={selected} meId={user?.id} side={side} onOpen={(r) => open(r)} />
+                  <ProjectList rows={listRows} selected={selected} meId={user?.id} side={side} onOpen={(r) => open(r)} emptyText={shiftStatus === 'off' ? SHIFT_TEXT.noShiftList : undefined} />
                   <ListFooter hasMore={list.hasNextPage} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} onMore={() => void list.fetchNextPage()} />
                 </>
               )}
@@ -477,12 +516,15 @@ export function MyWorkScreen({
 
       {importing && (
         <KamImportDialog
+          initialQuery={importFor}
           onClose={() => setImporting(false)}
           onOpen={(id, name) => {
             setImporting(false);
             openById(id, name);
           }}
           onCreated={importedFromKam}
+          canAddOrder={superAdmin || (side === 'SALES' && !f.me.data?.readOnly)}
+          onOrderAdded={(text, project) => importedFromKam(text, project, true)}
           onMaintenance={
             side === 'SALES'
               ? () => {

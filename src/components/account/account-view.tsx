@@ -145,6 +145,8 @@ export type MySettings = {
   notifyBrowser?: boolean;
   notifyPush?: boolean;
   openActivityOnLogin?: boolean;
+  /** T-286: a Lead gets work notices silently unless this is on. */
+  leadSoundAll?: boolean;
 };
 export const SETTINGS_KEY = ['account', 'settings'] as const;
 export const DEVICES_KEY = ['push', 'devices'] as const;
@@ -304,6 +306,9 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
     },
     onError: () => setError('Could not save the setting. Check your connection and try again.'),
   });
+  // T-286: only a Lead (Head of a team, the server's isTeamLead flag) sees "Play sound for every notification".
+  const isTeamLead = useAccess().data?.capabilities?.isTeamLead === true;
+  const showLeadSound = typeof settings.data?.leadSoundAll === 'boolean' && isTeamLead;
   const s = state.data;
   const canToggle = s === 'on' || s === 'off';
   const ready = settings.isSuccess && !save.isPending;
@@ -328,6 +333,7 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
         {row('notify-sound', 'notifySound', 'Play a sound for new notifications', 'A short sound for messages, meetings, issues and new projects while the portal is open.', true)}
         {row('notify-browser', 'notifyBrowser', 'Browser notifications while the portal is open', 'A pop-up when the portal is in a background tab. Quick updates and label changes never pop up.', true)}
         {row('notify-push', 'notifyPush', 'Notifications when the portal is closed', 'Web push to every device listed below. Muted projects never send one.', true)}
+        {showLeadSound && row('lead-sound-all', 'leadSoundAll', 'Play sound for every notification', 'For team Leads. Off: work notices add to the count without a sound. Escalations always play.', false)}
         {row('open-activity', 'openActivityOnLogin', 'Open Activity when I log in', 'Start on the Activity page instead of My Work.', false)}
       </SettingsCard>
       <SettingsCard title="Chat">

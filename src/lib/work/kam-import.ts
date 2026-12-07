@@ -17,8 +17,13 @@ export type KamImportRow = {
   rowCount: number;
   missing: KamMissing[];
   existing: { id: string; name: string } | null;
+  /** T-270: Order Numbers of this group the project does not have yet. */
+  newOrders?: KamNewOrder[];
   name: string;
 };
+export type KamNewOrder = { orderNumber: string; missing: KamMissing[] };
+/** Reply of POST /work/kam-import/order; `message` is the toast text. */
+export type KamAddOrder = { project: { id: string; name: string }; added: { id: string; orderNumber: string }[]; message: string };
 
 export type KamImportSearch = { rows: KamImportRow[] };
 export type KamImportCreate = { created: boolean; project: { id: string; name: string } };
@@ -34,6 +39,9 @@ export const KAM_TEXT = {
   create: 'Create project',
   exists: 'Already in portal',
   openProject: 'Open project',
+  newOrder: 'New order',
+  addOrder: 'Add order to project',
+  addOrderFailed: "Couldn't add the order. Try again.",
   profileMissing: 'This profile is not set up in the portal yet. Ask an admin to add it.',
   projectButton: 'Sync from KAM',
   statusButton: 'Sync status now',

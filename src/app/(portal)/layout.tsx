@@ -3,6 +3,7 @@ import { ChatNotifier } from '@/components/chat/chat-notifier';
 import { NotificationsProvider } from '@/components/notifications/notifications-provider';
 import { KamSyncWarning } from '@/components/work/kam-parts';
 import { AppShell } from '@/components/shell/app-shell';
+import { ShiftLanding } from '@/components/shifts/shift-card';
 import { CHAT_ENABLED } from '@/lib/env';
 
 // The logged-in app. Without a session the gate sends the person to login.
@@ -14,6 +15,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         {CHAT_ENABLED && <ChatNotifier />}
         <AppShell>
           <KamSyncWarning />
+          <ShiftLanding />
           {children}
         </AppShell>
       </NotificationsProvider>

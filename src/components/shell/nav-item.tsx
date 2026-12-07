@@ -42,7 +42,8 @@ export function NavItem({
         <span
           aria-label={countLabel}
           className={cn(
-            'rounded-full bg-accent-bar px-1.5 text-[11px] font-medium text-white',
+            // ADR 0059 point 8: menu badges are red so they catch the eye (white on #B91C1C, 6.5:1).
+            'rounded-full bg-chip-danger-ink px-1.5 text-[11px] font-semibold text-white',
             collapsed ? 'absolute top-0.5 right-1 min-w-4 text-center text-[10px] leading-4' : 'ml-auto',
           )}
         >

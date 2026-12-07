@@ -57,6 +57,15 @@ export function MeetingCard({
         <ProjectChips p={p} side={side} className="mt-1" />
         {team && <p className="text-xs text-ink-2">{team}</p>}
         {meeting.note && <p className="mt-2 text-sm text-ink">{meeting.note}</p>}
+        {meeting.link && /^https:\/\//i.test(meeting.link) && (
+          <p className="mt-2 min-w-0 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
+            Link{' '}
+            <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+              {meeting.link}
+            </a>
+          </p>
+        )}
+        {!!meeting.joins?.length && <p className="mt-1 text-[13px] text-ink-2">Who joins {meeting.joins.map((j) => j.fullName).join(', ')}</p>}
         <p className="mt-2 text-[13px] text-ink-2">Scheduled by {meeting.scheduledBy.fullName}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {p && (

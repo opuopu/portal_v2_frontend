@@ -10,12 +10,15 @@ import { withParam } from '@/lib/work/paging';
 import { api } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
+import { ItemTicket } from '@/components/work/ticket-card';
+import { isTicketEvent, ticketLogLine } from '@/lib/work/tickets';
 import {
   KIND_LABEL,
   SIDE_NAME,
   STATUS_LABEL,
   buildTimeline,
   clock,
+  dateTime,
   dayKey,
   dayLabel,
   firstName,
@@ -34,6 +37,83 @@ import {
 
 /** Sales and Operation are never told apart by colour: the side is small grey text next to the name. */
 const BUBBLE = { mine: 'bubble-shadow bg-bubble-out', theirs: 'bubble-shadow border border-line bg-bubble-in' } as const;
+
+/** ADR 0059: a Draft or Delivery bubble gets a small title and a calm tint, mine or theirs; Update stays as it is. */
+export const TYPED_BUBBLE = {
+  DRAFT: { title: 'Draft', bubble: 'bubble-shadow border border-bubble-draft-line bg-bubble-draft', ink: 'text-bubble-draft-ink' },
+  DELIVERY: { title: 'Delivery', bubble: 'bubble-shadow border border-bubble-delivery-line bg-bubble-delivery', ink: 'text-bubble-delivery-ink' },
+} as const;
+
+/**
+ * T-300 (v4 wording 3.1): the other typed bubbles keep the plain bubble and add a title. Client issue has a red
+ * left edge and Request info an amber one; Daily log adds a progress bar and Meeting a card.
+ */
+export const KIND_BUBBLE: Partial<Record<Item['kind'], { title: string; edge?: string; ink: string }>> = {
+  CLIENT_ISSUE: { title: 'Client issue', edge: 'border-l-4 border-l-chip-danger-ink', ink: 'text-chip-danger-ink' },
+  ASK_FEEDBACK: { title: 'Request info', edge: 'border-l-4 border-l-chip-warn-ink', ink: 'text-chip-warn-ink' },
+  DAILY_LOG: { title: 'Daily log', ink: 'text-ink-2' },
+  MEETING: { title: 'Meeting', ink: 'text-ink-2' },
+  // T-308 (v4 wording 3.1): a Client message's bubble title is "Client".
+  CLIENT_MESSAGE: { title: 'Client', ink: 'text-ink-2' },
+  // T-306 / ADR 0062: QC pass posts it as the Ops side; its ticket card sits under the text.
+  REQUEST_DELIVERY: { title: 'Request delivery', edge: 'border-l-4 border-l-chip-done-ink', ink: 'text-chip-done-ink' },
+};
+
+/** A Daily log's bar: the brand colour on a grey track, with the number next to it. */
+export function ProgressBar({ value }: { value: number }) {
+  const pct = Math.min(100, Math.max(0, Math.round(value)));
+  return (
+    <div className="mt-1 flex items-center gap-2">
+      <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-line">
+        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+      </div>
+      <span className="text-[12px] font-medium whitespace-nowrap text-ink">{pct}%</span>
+    </div>
+  );
+}
+
+const safeLink = (url: string) => /^https?:\/\//i.test(url);
+
+/**
+ * A Meeting's card: Time, Link and Who joins. T-308: read from the meeting row, so a reschedule shows; a meeting sent
+ * before T-308 shows its typed Who joins text. Empty fields are left out.
+ */
+export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']> }) {
+  const joins = meeting.people?.length ? meeting.people.map((p) => p.fullName).join(', ') : (meeting.joins ?? '');
+  return (
+    <dl data-meeting-card className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-line bg-paper px-3 py-2 text-[13px]">
+      {meeting.scheduledAt && (
+        <>
+          <dt className="text-ink-2">Time</dt>
+          <dd className="text-ink">
+            {dateTime(meeting.scheduledAt)}
+            {meeting.cancelled && <span className="ml-2 text-chip-danger-ink">Cancelled</span>}
+          </dd>
+        </>
+      )}
+      {meeting.link && (
+        <>
+          <dt className="text-ink-2">Link</dt>
+          <dd className="min-w-0 text-ink">
+            {safeLink(meeting.link) ? (
+              <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+                {meeting.link}
+              </a>
+            ) : (
+              meeting.link
+            )}
+          </dd>
+        </>
+      )}
+      {joins && (
+        <>
+          <dt className="text-ink-2">Who joins</dt>
+          <dd className="text-ink">{joins}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
 
 export function StatusChip({ status }: { status: ItemStatus }) {
   const tone = status === 'NEW' ? 'new' : status === 'ACKNOWLEDGED' ? 'ack' : 'done';
@@ -129,8 +209,11 @@ export function StatusControl({ status, canSet, hint, onSet }: { status: ItemSta
   );
 }
 
-/** "Copy for client": a 16px icon by the time; turns into a check for a moment after a click. */
-function CopyIcon({ onCopy }: { onCopy: () => void }) {
+/**
+ * The copy icon by the time, on every bubble: turns into a check for a moment after a click. The plain one says
+ * "Copy", then "Copied"; Sales' "Copy for client" on a work update also marks it Done.
+ */
+function CopyIcon({ onCopy, label = 'Copy' }: { onCopy: () => void; label?: string }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -140,8 +223,8 @@ function CopyIcon({ onCopy }: { onCopy: () => void }) {
   return (
     <button
       type="button"
-      aria-label="Copy for client"
-      title="Copy for client"
+      aria-label={done && label === 'Copy' ? 'Copied' : label}
+      title={done && label === 'Copy' ? 'Copied' : label}
       onClick={() => {
         setDone(true);
         onCopy();
@@ -152,6 +235,11 @@ function CopyIcon({ onCopy }: { onCopy: () => void }) {
     </button>
   );
 }
+
+/** Copies the text only; when the browser refuses, the person can still select it by hand. */
+const copyText = (text: string) => {
+  void navigator.clipboard?.writeText(text).catch(() => undefined);
+};
 
 /** Initials (or one letter) on a soft neutral tint. */
 export function Avatar({ name, className, size = 30, letter }: { name: string; className?: string; size?: number; /** Shown instead of the initials of `name`. */ letter?: string }) {
@@ -258,7 +346,8 @@ export function ItemBubble({
     return () => clearTimeout(t);
   }, [focused]);
   const mine = item.mine;
-  const lines = events.map(logLine).filter((l): l is string => l !== null);
+  // T-301: the ticket lines (opened, reminder, escalation, closed, moved) sit with the other grey lines.
+  const lines = events.map((e) => (isTicketEvent(e) ? ticketLogLine(e) : logLine(e))).filter((l): l is string => l !== null);
   const visible = lines.length > 3 && !showAll ? lines.slice(-2) : lines;
   const receiving = mySide !== null && mySide !== item.fromSide;
   const hasStatus = item.status !== null;
@@ -266,7 +355,10 @@ export function ItemBubble({
   const locked = hasStatus && receiving && !!item.owner && !item.canSetStatus;
   const notOpened = hasStatus && !item.openedByReceiver;
   const copyable = item.canSetStatus && mySide === 'SALES' && item.kind === 'WORK_UPDATE';
-  const isRequest = item.kind === 'CLIENT_WANTS_UPDATE' || item.kind === 'ASK_FEEDBACK';
+  // T-308: Request info carries text again; only Client wants update is a bare request.
+  const isRequest = item.kind === 'CLIENT_WANTS_UPDATE';
+  const typed = item.kind === 'WORK_UPDATE' && (item.updateType === 'DRAFT' || item.updateType === 'DELIVERY') ? TYPED_BUBBLE[item.updateType] : null;
+  const byKind = KIND_BUBBLE[item.kind] ?? null;
   // The connector line shows only when something sits under the bubble.
   const hasBelow = visible.length > 0 || notOpened || item.canTakeOver || item.canCancel;
   // The chip's tooltip: who set the status and when, or who holds it when this person may not change it.
@@ -284,21 +376,40 @@ export function ItemBubble({
     >
       <div className={cn('flex max-w-[65%] min-w-[240px] gap-2', mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
-        <div className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', mine ? BUBBLE.mine : BUBBLE.theirs, focused && !faded && 'ring-2 ring-brand/40')}>
+        <div
+          data-update-type={item.updateType ?? 'UPDATE'}
+          data-kind={item.kind}
+          className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', typed ? typed.bubble : mine ? BUBBLE.mine : BUBBLE.theirs, byKind?.edge, focused && !faded && 'ring-2 ring-brand/40')}
+        >
+          {typed && <p className={cn('text-[12px] font-semibold', typed.ink)}>{typed.title}</p>}
           {first && !mine && (
             <p className="text-[13px] font-medium text-ink">
               {firstName(item.createdBy)} <span className="font-normal text-ink-2">· {SIDE_NAME[item.fromSide]}</span>
             </p>
           )}
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-ink-2">{KIND_LABEL[item.kind]}</span>
+            {byKind ? (
+              <span className={cn('text-[12px] font-semibold', byKind.ink)}>{byKind.title}</span>
+            ) : item.kind === 'WORK_UPDATE' ? (
+              // T-308 (v4 wording 3.1): a plain Message has no bubble title, from either side.
+              <span />
+            ) : (
+              <span className="text-[11px] text-ink-2">{KIND_LABEL[item.kind]}</span>
+            )}
             {item.status && <StatusControl status={item.status} canSet={item.canSetStatus} hint={hint} onSet={(st) => actions.onStatus(item, st)} />}
           </div>
           {item.readyToShare && <p className="text-[11px] font-medium text-chip-done-ink">Ready to share with client as-is</p>}
+          {item.kind === 'DAILY_LOG' && typeof item.progress === 'number' && <ProgressBar value={item.progress} />}
+          {item.kind === 'MEETING' && item.meeting && <MeetingCard meeting={item.meeting} />}
           {!isRequest && item.body && <p className="mt-1 whitespace-pre-wrap text-sm leading-normal text-ink">{item.body}</p>}
           <Files item={item} />
+          <ItemTicket itemId={item.id} events={events} />
           <div className="mt-1 flex items-center justify-between gap-3">
-            {copyable ? <CopyIcon onCopy={() => actions.onStatus(item, 'DONE', true)} /> : <span />}
+            {copyable ? (
+              <CopyIcon label="Copy for client" onCopy={() => actions.onStatus(item, 'DONE', true)} />
+            ) : (
+              <CopyIcon onCopy={() => copyText(item.body || KIND_LABEL[item.kind])} />
+            )}
             <span className="text-[11px] whitespace-nowrap text-bubble-meta">{clock(item.createdAt)}</span>
           </div>
         </div>
@@ -383,9 +494,12 @@ function QuickBubble({ item, first }: { item: Item; first: boolean }) {
               {firstName(item.createdBy)} <span className="font-normal text-ink-2">· {SIDE_NAME[item.fromSide]}</span>
             </p>
           )}
-          <p className="text-sm leading-normal text-ink">
-            {item.body} <span className="ml-1 text-[11px] text-bubble-meta">{clock(item.createdAt)}</span>
-          </p>
+          <div className="flex items-end justify-between gap-3">
+            <p className="text-sm leading-normal text-ink">
+              {item.body} <span className="ml-1 text-[11px] text-bubble-meta">{clock(item.createdAt)}</span>
+            </p>
+            <CopyIcon onCopy={() => copyText(item.body)} />
+          </div>
         </div>
       </div>
     </div>
@@ -494,7 +608,7 @@ export function FullLog({ projectId, lastEventId }: { projectId: string; lastEve
                 <li key={e.id} className="flex gap-3 border-b border-line px-3 py-2 text-[13px] last:border-b-0">
                   <span className="w-[64px] shrink-0 text-ink-3">{clock(e.at)}</span>
                   <span className="min-w-0 flex-1 text-ink">
-                    {fullLogText(e, it)}
+                    {isTicketEvent(e) ? ticketLogLine(e) : fullLogText(e, it)}
                     {qt && <span className="text-ink-3"> · “{qt}”</span>}
                   </span>
                 </li>

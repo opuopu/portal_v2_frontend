@@ -6,10 +6,13 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useAccess } from '@/lib/auth/access';
+import { seesMyTasks, seesOpsDesk, useAccess } from '@/lib/auth/access';
 import { useSession } from '@/lib/auth/session';
 import { NotificationBell } from '@/components/notifications/bell';
 import { PushPrompt } from '@/components/notifications/push-prompt';
+import { ShiftCard } from '@/components/shifts/shift-card';
+import { BackupBanner } from '@/components/team/ops-backup';
+import { maySeeLiveProfiles } from '@/lib/shifts';
 import { Nav } from './nav';
 
 // Menu column: full labels or icons only (like WhatsApp Web). A per-browser convenience; with no saved choice, Chat starts as icons and other pages with labels.
@@ -42,6 +45,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data } = useAccess();
   const [open, setOpen] = useState(false);
   const menu = data?.menu ?? [];
+  // T-284: Live profiles is shown only to people the access payload marks with canSeeLiveProfiles.
+  const live = maySeeLiveProfiles(data);
+  // T-302, T-303: My tasks and Ops desk follow the isOpsMember and canUseOpsDesk flags (the routes' own checks).
+  const tasks = seesMyTasks(data);
+  const desk = seesOpsDesk(data);
   // Chat and My Work use the whole window, like WhatsApp Web. The menu column can be switched off on a desktop.
   const path = usePathname() ?? '';
   const wide = path.startsWith('/chat') || path.startsWith('/my-work');
@@ -96,9 +104,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <PushPrompt />
+      <BackupBanner name={user?.name} />
       {open && (
         <div id="mobile-menu" className="border-b border-line md:hidden">
-          <Nav menu={menu} onNavigate={() => setOpen(false)} />
+          <Nav menu={menu} live={live} tasks={tasks} desk={desk} onNavigate={() => setOpen(false)} />
+          <div className="pb-3">
+            <ShiftCard onNavigate={() => setOpen(false)} />
+          </div>
         </div>
       )}
       <div className="flex">
@@ -108,7 +120,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             rail ? 'w-16' : 'w-[232px]',
           )}
         >
-          <Nav menu={menu} collapsed={rail} />
+          <Nav menu={menu} live={live} tasks={tasks} desk={desk} collapsed={rail} />
+          <ShiftCard collapsed={rail} />
         </aside>
         <main className={cn('min-w-0 flex-1', !wide && 'px-5 py-8 md:px-8')}>{children}</main>
       </div>

@@ -140,7 +140,7 @@ describe('the screen', () => {
     wrap(<MyWorkScreen side="SALES" />);
     const tabs = await screen.findByRole('tablist', { name: 'Projects' });
     const names = () => Array.from(tabs.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
-    await waitFor(() => expect(names()).toEqual(['Open3', 'WIP', 'Maintenance', 'Delivered']));
+    await waitFor(() => expect(names()).toEqual(['Open3', 'WIP0', 'Maintenance0', 'Delivered0']));
     expect(tabs.className).not.toContain('flex-wrap');
   });
 

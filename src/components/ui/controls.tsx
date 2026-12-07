@@ -68,7 +68,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
             )}
           >
             <span className="truncate">{o.label}</span>
-            {o.count !== undefined && <span className={cn('text-[11px] font-medium', on ? 'text-brand' : 'text-ink-3')}>{o.count}</span>}
+            {o.count !== undefined && <span className={cn('shrink-0 text-[11px] font-medium', on ? 'text-brand' : 'text-ink-3')}>{o.count}</span>}
           </button>
         );
       })}

@@ -6,6 +6,7 @@ vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), ope
 import { ItemBubble } from '../src/components/work/work-history';
 import { PostPanel } from '../src/components/work/work-composer';
 import type { Item } from '../src/lib/work/v2';
+vi.mock('../src/lib/auth/session', async (orig) => ({ ...(await orig<typeof import('../src/lib/auth/session')>()), useSession: () => ({ user: { id: 'me' } }) }));
 
 afterEach(cleanup);
 
