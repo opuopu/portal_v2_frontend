@@ -166,7 +166,11 @@ export function useShiftActions() {
     onSettled: reload,
   });
   const takeOver = useMutation({
-    mutationFn: (profileId: string) => api.request<ShiftSession>(`/shifts/holds/${encodeURIComponent(profileId)}/take-over`, { method: 'POST' }),
+    // Changeover: off shift, `shiftId` opens the shift together with the take over.
+    mutationFn: (input: string | { profileId: string; shiftId: string }) => {
+      const { profileId, shiftId } = typeof input === 'string' ? { profileId: input, shiftId: undefined } : input;
+      return api.request<ShiftSession>(`/shifts/holds/${encodeURIComponent(profileId)}/take-over`, { method: 'POST', ...(shiftId ? { body: { shiftId } } : {}) });
+    },
     onSettled: reload,
   });
   const end = useMutation({

@@ -76,7 +76,8 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
     );
   };
 
-  // Take over needs an open shift: the ticked free profiles start it first, then the held one is taken.
+  // The ticked free profiles start the shift first; with none ticked, the take over opens the shift itself
+  // (changeover: nobody waits for the outgoing holder to release).
   const confirmTakeOver = async (p: StartProfile) => {
     setError(null);
     let started = false;
@@ -85,7 +86,7 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
         await start.mutateAsync({ shiftId, profileIds: chosen });
         started = true;
       }
-      const session = await takeOver.mutateAsync(p.id);
+      const session = await takeOver.mutateAsync(!started && shiftId ? { profileId: p.id, shiftId } : p.id);
       showShiftNotice(`You now hold ${p.name}.`);
       if (session?.handoverNote) setNote(session.handoverNote);
       else onStarted();

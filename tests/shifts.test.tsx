@@ -251,6 +251,22 @@ describe('Take over', () => {
     expect(await screen.findByText('You now hold CodeNest.')).toBeTruthy();
   });
 
+  it('changeover: nothing ticked, the take over opens the shift itself', async () => {
+    serve(startData(), () => session());
+    wrap(
+      <>
+        <StartShiftScreen />
+        <ShiftLanding />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Take over' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Take over CodeNest?' })).getByRole('button', { name: 'Take over' }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/my-work'));
+    const posts = calls('POST');
+    expect(posts.map(([path]) => path)).toEqual(['/shifts/holds/p2/take-over']);
+    expect(posts[0][1]).toEqual({ method: 'POST', body: { shiftId: expect.any(String) } });
+  });
+
   it('Cancel sends nothing', async () => {
     serve(startData());
     wrap(<StartShiftScreen />);
