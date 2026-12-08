@@ -1,5 +1,6 @@
 'use client';
 
+import { AiSettings } from '@/components/ai/ai-settings';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -219,6 +220,7 @@ export function SettingsPage({ client = defaultApi }: { client?: ApiClient }) {
     <div className="max-w-md space-y-10">
       <h1>Settings</h1>
       {shifts && <ShiftTimes client={client} />}
+      {access.data?.systemRole === 'SUPER_ADMIN' && <AiSettings />}
       <TicketHours client={client} canEdit={mayEditTicketHours(access.data)} />
       {!shifts && noHours && <p className="text-sm text-ink-2">{TEXT.notAllowed}</p>}
     </div>

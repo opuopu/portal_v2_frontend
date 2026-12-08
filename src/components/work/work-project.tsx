@@ -23,6 +23,9 @@ import { BottomBar, PostPanel, filterFiles } from '@/components/work/work-compos
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
 import { OpenTickets, TicketsProvider } from '@/components/work/ticket-card';
 import { WorkStageSection } from '@/components/work/sales-desk';
+import { ClientUpdatePanel } from '@/components/work/client-update-panel';
+import { AskThreadPanel } from '@/components/ai/ask-thread';
+import { DeliveryProofPanel } from '@/components/ai/delivery-proof';
 import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
   AMOUNT_HINT,
@@ -92,6 +95,7 @@ export function ProjectPane({
     retry: false,
     placeholderData: (prev) => prev,
   });
+  const currentOrderId = Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.isCurrent)?.id : undefined;
   const [pickedOrder, setPickedOrder] = useState<string | null>(null);
   const mute = useProjectMute(projectId);
   const [mode, setMode] = useState<'updates' | 'log'>('updates');
@@ -645,6 +649,11 @@ export function ProjectPane({
 
       {mySide && (
         <div className="shrink-0 bg-surface">
+          {mySide === 'SALES' && !panel && <ClientUpdatePanel projectId={projectId} />}
+          {mySide === 'SALES' && !panel && !view.readOnly && currentOrderId && (
+            <DeliveryProofPanel projectId={projectId} orderId={currentOrderId} />
+          )}
+          {!panel && <AskThreadPanel projectId={projectId} viewer={view.readOnly} projectKey={key} />}
           {panel ? (
             <div className="px-4 pb-3 pt-2">
               <PostPanel

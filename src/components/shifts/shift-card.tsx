@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Toast, TOAST_MS } from '@/components/ui/feedback';
+import { HandoverNoteDialog } from '@/components/ai/handover-note';
+import type { AiRunStart } from '@/lib/ai/ai';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/auth/session';
 import {
@@ -15,6 +17,7 @@ import {
   endedByMe,
   endShiftText,
   heldText,
+  plural,
   shiftError,
   shouldLandOnStartShift,
   showShiftNotice,
@@ -88,6 +91,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<AiRunStart | null>(null);
   const busy = add.isPending || release.isPending || takeOver.isPending || end.isPending;
   const free = data.profiles.filter((p) => !p.holder);
   const held = data.profiles.filter((p) => p.holder && !p.holder.isMe);
@@ -183,10 +187,11 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
             const p = taking;
             setError(null);
             takeOver.mutate(p.id, {
-              onSuccess: () => {
+              onSuccess: (s) => {
                 setTaking(null);
                 setAdding(false);
                 showShiftNotice(`You now hold ${p.name}.`);
+                if (s?.handoverNote) setNote(s.handoverNote);
               },
               onError: (e) => {
                 setTaking(null);
@@ -196,6 +201,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
           }}
         />
       )}
+      {note && <HandoverNoteDialog note={note} fallback={plural(session.openRequests, 'open ticket')} onClose={() => setNote(null)} />}
       {confirm && (
         <Dialog title="End shift?" onClose={() => setConfirm(false)}>
           <p className="text-sm text-ink">{endShiftText(session.openRequests)}</p>

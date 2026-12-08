@@ -9,7 +9,10 @@ import { useAccess, type Access } from '@/lib/auth/access';
 
 export type ShiftTime = { id: string; name: string; startTime: string; endTime: string; isActive: boolean; isCurrent: boolean };
 export type ShiftHold = { id: string; profileId: string; profileName: string; isTemporary: boolean; startedAt: string; openRequests: number };
-export type ShiftSession = { id: string; shiftId: string; shiftName: string; startedAt: string; plannedEndAt: string; holds: ShiftHold[]; openRequests: number };
+export type ShiftSession = { id: string; shiftId: string; shiftName: string; startedAt: string; plannedEndAt: string; holds: ShiftHold[]; openRequests: number;
+  /** T-312: the AI handover note queued by Start shift / Take over; null or missing when AI is off or paused. */
+  handoverNote?: { resultId: string; status: 'PENDING' | 'OK' | 'FAILED' | 'CAPPED' | 'REFUSED'; label: string } | null;
+};
 export type ProfileHolder = { userId: string; name: string; since: string; isMe: boolean; isTemporary: boolean };
 export type StartProfile = { id: string; name: string; teamId: string | null; openProjects: number; openRequests: number; meetings: number; firstMeetingAt: string | null; holder: ProfileHolder | null };
 export type StartData = {

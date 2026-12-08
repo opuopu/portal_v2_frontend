@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { TakeOverDialog } from '@/components/shifts/shift-card';
+import { HandoverNoteDialog } from '@/components/ai/handover-note';
+import type { AiRunStart } from '@/lib/ai/ai';
 import { cn } from '@/lib/utils';
 import { heldText, plural, shiftError, shiftHint, showShiftNotice, TEXT, useShiftActions, useShiftGate, type StartData, type StartProfile } from '@/lib/shifts';
 
@@ -44,6 +46,8 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
   const [shiftId, setShiftId] = useState<string>(data.currentShiftId ?? data.shifts[0]?.id ?? '');
   const [ticked, setTicked] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // T-317: the AI handover note shows once, then the person carries on to My Work.
+  const [note, setNote] = useState<AiRunStart | null>(null);
   // A profile someone took a moment ago is no longer ticked.
   const free = new Set(data.profiles.filter((p) => !p.holder).map((p) => p.id));
   const chosen = ticked.filter((id) => free.has(id));
@@ -64,7 +68,8 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
       {
         onSuccess: (session) => {
           showShiftNotice(`Shift started. You hold ${plural(session?.holds?.length ?? chosen.length, 'profile')}.`);
-          onStarted();
+          if (session?.handoverNote) setNote(session.handoverNote);
+          else onStarted();
         },
         onError: (e) => setError(shiftError(e)),
       },
@@ -80,9 +85,10 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
         await start.mutateAsync({ shiftId, profileIds: chosen });
         started = true;
       }
-      await takeOver.mutateAsync(p.id);
+      const session = await takeOver.mutateAsync(p.id);
       showShiftNotice(`You now hold ${p.name}.`);
-      onStarted();
+      if (session?.handoverNote) setNote(session.handoverNote);
+      else onStarted();
     } catch (e) {
       // Once the shift is open this page closes, so the line is shown as a notice.
       if (started) {
@@ -161,6 +167,7 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
         <p className="mt-1 text-sm text-ink-2">{data.handover?.text || 'Nothing open on these profiles.'}</p>
       </section>
 
+      {note && <HandoverNoteDialog note={note} fallback={data.handover?.text || 'Nothing open on these profiles.'} onClose={onStarted} />}
       {taking && <TakeOverDialog profile={taking} pending={start.isPending || takeOver.isPending} onClose={() => setTaking(null)} onConfirm={() => void confirmTakeOver(taking)} />}
 
       <div className="flex flex-col gap-2">

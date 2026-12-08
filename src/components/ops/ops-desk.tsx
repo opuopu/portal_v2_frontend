@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -109,6 +110,7 @@ export function NewOrders({ orders, client, open, say }: Ctx & { orders: NewOrde
                   </>
                 )}
               </p>
+              <OrderSummary orderId={o.orderId} projectId={o.projectId} summary={o.aiSummary} />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" aria-label={`Assign ${orderTitle(o)}`} onClick={() => open({ kind: 'assign', order: o })}>
                   Assign

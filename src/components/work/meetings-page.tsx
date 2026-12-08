@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { ProjectChips } from '@/components/work/kam-parts';
 import { Segmented } from '@/components/ui/controls';
 import { Chip } from '@/components/ui/display';
+import { MeetingRecordingPanel, MeetingTasksList } from '@/components/ai/meeting-recording';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { TeamFilter } from '@/components/work/work-filters';
 import { useWorkFilters } from '@/lib/work/filters';
@@ -84,6 +85,7 @@ export function MeetingCard({
             </>
           )}
         </div>
+        {past && <MeetingRecordingPanel meetingId={meeting.id} />}
       </div>
     </li>
   );
@@ -150,6 +152,7 @@ export function MeetingsView() {
           <ListFooter card hasMore={q.hasNextPage} loading={q.isFetchingNextPage} failed={q.isFetchNextPageError} onMore={() => void q.fetchNextPage()} />
         </div>
       )}
+      <MeetingTasksList />
       {moving && <MeetingForm meetingId={moving.id} onClose={() => setMoving(null)} onDone={done} />}
       {cancelling && <CancelMeetingDialog meetingId={cancelling.id} onClose={() => setCancelling(null)} onDone={done} />}
     </section>

@@ -21,6 +21,7 @@ import { safeDeepLink } from '@/lib/notifications/deep-link';
 import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
 import { useMutedProjects } from '@/lib/notifications/mute';
 import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
+import { emitAiResult } from '@/lib/ai/ai';
 import { STAGE_CHANGED, invalidateStageChange } from '@/lib/realtime/holder-events';
 import { HOLDER_CHANGED, ORDER_CREATED, SLA_ALERT, TICKET_CLOSED, TICKET_OPENED, invalidateHolderChange, invalidateOrderCreated, invalidateTicketChange, isSilentFor, isTicketLive } from '@/lib/realtime/holder-events';
 
@@ -159,6 +160,8 @@ export function NotificationsProvider({
       }
       // T-282: a holder changed. Shift screens, lists, counts, search and the holding line refetch at once, so a
       // person who lost the profile sees its projects leave without a refresh.
+      // T-311: an AI result is ready (ids only); the open panel reads it.
+      if (emitAiResult(ctx.data)) return;
       if (d && d.type === HOLDER_CHANGED) {
         invalidateHolderChange(qc);
         return;

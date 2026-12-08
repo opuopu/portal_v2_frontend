@@ -24,6 +24,8 @@ export type NewOrder = {
   instructionUrl: string | null;
   risk: { code: string; label: string } | null;
   suggestion: Suggestion | null;
+  /** T-313: the AI summary; only sent to the Lead and the backup. Missing = not for this person. */
+  aiSummary?: { resultId: string; label: string; text: string | null; writing: boolean } | null;
 };
 export type DeskTicket = { id: string; name: string; client: string; projectName: string; projectId: string; orderNumber: string | null; ageText?: string | null; ownerLine: string | null };
 export type Desk = {
