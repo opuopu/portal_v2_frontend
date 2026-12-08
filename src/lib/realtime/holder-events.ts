@@ -40,9 +40,16 @@ export function invalidateHolderChange(qc: QueryClient): void {
   invalidateSalesDesk(qc);
 }
 
-/** A new order on a project: its orders, the counts and the search results. The lists wait for Show (ADR 0050). */
+/**
+ * A new order on a project: its orders, its open thread (the order line and the Portal Bot line are thread events,
+ * and a job-added order has no mutation of its own to reload them), the counts and the search results. The lists
+ * wait for Show (ADR 0050).
+ */
 export function invalidateOrderCreated(qc: QueryClient, projectId: string | null): void {
-  if (projectId) void qc.invalidateQueries({ queryKey: ordersKey(projectId) });
+  if (projectId) {
+    void qc.invalidateQueries({ queryKey: ordersKey(projectId) });
+    void qc.invalidateQueries({ queryKey: ['work', 'project', projectId] });
+  }
   void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
   void qc.invalidateQueries({ queryKey: COUNTS_KEY });
   void qc.invalidateQueries({ queryKey: ['work', 'search-groups'] });
