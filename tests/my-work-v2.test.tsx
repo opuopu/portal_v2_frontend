@@ -48,33 +48,15 @@ describe('posting panel', () => {
   });
 });
 
+// T-333 / ADR 0070: the item status dropdown is gone; the turn buttons replace it.
 describe('status under a bubble', () => {
   const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
 
-  it('shows a status menu to the receiving side', () => {
-    render(<ItemBubble item={item({ canSetStatus: true })} events={[]} mySide="SALES" first actions={actions} />);
-    fireEvent.click(screen.getByRole('button', { name: /Change status/ }));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Done' }));
-    expect(actions.onStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }), 'DONE');
-  });
-
-  it('shows the sender no status control', () => {
-    render(<ItemBubble item={item({ mine: true })} events={[]} mySide="OPERATION" first actions={actions} />);
+  it('shows no status control to either side', () => {
+    const { rerender } = render(<ItemBubble item={item({ canSetStatus: true })} events={[]} mySide="SALES" first actions={actions} />);
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
-  });
-
-  it('shows a teammate the lock note instead of buttons', () => {
-    render(
-      <ItemBubble
-        item={item({ status: 'ACKNOWLEDGED', owner: { id: 'u-sumaiya', fullName: 'Sumaiya Akter' }, canSetStatus: false })}
-        events={[]}
-        mySide="SALES"
-        first
-        actions={actions}
-      />,
-    );
+    rerender(<ItemBubble item={item({ mine: true })} events={[]} mySide="OPERATION" first actions={actions} />);
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
-    expect(screen.getByTitle(/Handled by Sumaiya · only Sumaiya can change this status/)).toBeTruthy();
   });
 });
 

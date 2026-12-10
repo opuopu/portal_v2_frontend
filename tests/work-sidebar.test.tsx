@@ -137,7 +137,7 @@ function serve(me: object = {}) {
 describe('the screen', () => {
   it('tabs are one segmented row with the Open count', async () => {
     serve();
-    wrap(<MyWorkScreen side="SALES" />);
+    wrap(<MyWorkScreen side={null} />);
     const tabs = await screen.findByRole('tablist', { name: 'Projects' });
     const names = () => Array.from(tabs.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
     await waitFor(() => expect(names()).toEqual(['Open3', 'WIP0', 'Maintenance0', 'Delivered0']));
@@ -146,7 +146,7 @@ describe('the screen', () => {
 
   it('Filter sends unread=1, shows a chip and the count, and Clear all removes it', async () => {
     serve();
-    wrap(<MyWorkScreen side="SALES" />);
+    wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Unread' }));
     await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects') && u.includes('unread=1'))).toBe(true));
@@ -161,7 +161,7 @@ describe('the screen', () => {
   it('remembers the quick filter for the next visit', async () => {
     window.localStorage.setItem('mywork.quickFilters.u1', JSON.stringify(['unread']));
     serve();
-    wrap(<MyWorkScreen side="SALES" />);
+    wrap(<MyWorkScreen side={null} />);
     expect(await screen.findByRole('button', { name: 'Remove Unread' })).toBeTruthy();
     await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects'))).toBe(true));
     expect(urls().filter((u) => u.startsWith('/work/open-projects')).every((u) => u.includes('unread=1'))).toBe(true);
@@ -169,7 +169,7 @@ describe('the screen', () => {
 
   it('Muted sends muted=1 on the lists and counts, shows a chip and is remembered', async () => {
     serve();
-    wrap(<MyWorkScreen side="SALES" />);
+    wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Muted' }));
     await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects') && u.includes('muted=1'))).toBe(true));

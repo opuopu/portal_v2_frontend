@@ -6,9 +6,11 @@ vi.mock('../src/lib/api', () => ({
   api: { request: vi.fn() },
   ApiError: class extends Error {},
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 import { UnitCard } from '../src/components/team/org-tree';
+import { TeamStructure } from '../src/components/team/team-structure';
 import { AddUnit } from '../src/components/team/unit-actions';
 import { api } from '../src/lib/api';
 import type { OrgMe, OrgUnitNode } from '../src/lib/org/org';
@@ -46,6 +48,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+// T-321: unit actions live in the unit's menu, member actions in the member's menu.
+const unitMenu = (name = 'Team Alpha') => fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+const memberMenu = (name = 'Max Member') => fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+const item = (name: string) => screen.getByRole('menuitem', { name });
+
 describe('names on screen', () => {
   it('calls the head of a team the Leader, of a sub-department the Manager, and the units by their new names', () => {
     show(unit());
@@ -61,45 +68,61 @@ describe('names on screen', () => {
 describe('controls follow the flags', () => {
   it('shows no structure control when no flag is set', () => {
     show(unit());
-    for (const name of ['Rename', 'Close', 'Remove', 'Add team', 'Add sub-department', 'Make Leader']) expect(screen.queryByRole('button', { name })).toBeNull();
+    unitMenu();
+    for (const name of ['Rename', 'Close team', 'Add team', 'Add sub-department', 'Change Team Lead']) expect(screen.queryByRole('menuitem', { name })).toBeNull();
+    // No member action at all, so no member menu.
+    expect(screen.queryByRole('button', { name: 'Actions for Max Member' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions for Lena Lead' })).toBeNull();
   });
 
   it('a Manager sees add team, rename, close, make Leader, remove and move on their teams', () => {
     show(unit({ canEdit: true, canAppointHead: true, canRemoveMembers: true }), [OTHER]);
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Make Leader' })).toBeTruthy(); // only for the member, not the Leader
-    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+    unitMenu();
+    expect(item('Rename')).toBeTruthy();
+    expect(item('Close team')).toBeTruthy();
+    memberMenu('Lena Lead');
+    memberMenu();
+    expect(item('Make Leader')).toBeTruthy(); // only for the member, not the Leader
+    expect(screen.getAllByRole('menuitem', { name: 'Remove from team' })).toHaveLength(2);
+    fireEvent.click(item('Move to another team'));
     expect(screen.getByLabelText('Move Max Member to another team')).toBeTruthy();
   });
 
   it('a sub-department shows Add team; a department shows Add sub-department', () => {
     show(unit({ type: 'SERVICE_LINE', canAddTeam: true }));
-    expect(screen.getByRole('button', { name: 'Add team' })).toBeTruthy();
+    unitMenu();
+    expect(item('Add team')).toBeTruthy();
+    expect(item('Create team with a Lead')).toBeTruthy();
+    fireEvent.click(item('Add team'));
+    expect(screen.getByLabelText('Name')).toBeTruthy();
     cleanup();
     show(unit({ type: 'DEPARTMENT', departmentKind: 'SALES', canAddSubDepartment: true }));
-    expect(screen.getByRole('button', { name: 'Add sub-department' })).toBeTruthy();
+    unitMenu();
+    expect(item('Add sub-department')).toBeTruthy();
   });
 });
 
 describe('actions send the right request', () => {
   it('makes a member the Leader', async () => {
     show(unit({ canAppointHead: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Make Leader' }));
+    memberMenu();
+    fireEvent.click(item('Make Leader'));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/memberships/m2', { method: 'PATCH', body: { position: 'HEAD' } }));
   });
 
   it('asks once before removing, then removes', async () => {
     show(unit({ canRemoveMembers: true }));
-    const row = screen.getByText('Max Member').closest('li')!;
-    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
-    expect(request).not.toHaveBeenCalledWith('/memberships/m2', expect.anything()); // the first click only asks
-    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    memberMenu();
+    fireEvent.click(item('Remove from team'));
+    expect(request).not.toHaveBeenCalledWith('/memberships/m2', expect.anything()); // the menu item only asks
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/memberships/m2', { method: 'DELETE' }));
   });
 
   it('moves a member to another team', async () => {
     show(unit({ canRemoveMembers: true }), [OTHER]);
+    memberMenu();
+    fireEvent.click(item('Move to another team'));
     fireEvent.change(screen.getByLabelText('Move Max Member to another team'), { target: { value: 't2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/memberships/m2/move', { method: 'POST', body: { unitId: 't2' } }));
@@ -107,13 +130,15 @@ describe('actions send the right request', () => {
 
   it('renames and closes a unit', async () => {
     show(unit({ canEdit: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    unitMenu();
+    fireEvent.click(item('Rename'));
     fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'Team Omega' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/org-units/t1', { method: 'PATCH', body: { name: 'Team Omega' } }));
     cleanup();
     show(unit({ canEdit: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    unitMenu();
+    fireEvent.click(item('Close team'));
     fireEvent.click(screen.getByRole('button', { name: 'Close it' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/org-units/t1/close', { method: 'POST' }));
   });
@@ -144,7 +169,63 @@ describe('actions send the right request', () => {
   it('shows the reason when the server refuses', async () => {
     request.mockRejectedValue(new Error('x'));
     show(unit({ canAppointHead: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Make Leader' }));
+    memberMenu();
+    fireEvent.click(item('Make Leader'));
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+});
+
+// T-323: no tree. One searchable unit picker on top, the selected unit below at full width.
+describe('unit picker', () => {
+  const DEPT = unit({ id: 'd1', name: 'Operations', type: 'DEPARTMENT', parentId: null, members: [] });
+  const LINE = unit({ id: 's1', name: 'Web', type: 'SERVICE_LINE', parentId: 'd1', members: [{ membershipId: 'm9', userId: 'u9', name: 'Mona Manager', employeeId: 'E9', designation: null, position: 'HEAD' }] });
+  const BETA = unit({ id: 't2', name: 'Team Beta', members: [{ membershipId: 'm5', userId: 'u5', name: 'Bea Builder', employeeId: 'E5', designation: null, position: 'MEMBER' }] });
+  const structure = (units: OrgUnitNode[], initialUnit?: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TeamStructure data={{ me: ME, units }} initialUnit={initialUnit} />
+      </QueryClientProvider>,
+    );
+  const openPicker = () => fireEvent.click(screen.getByRole('button', { name: /Change unit/ }));
+
+  it('lists units grouped by department with lead and member count, and opens the one picked', () => {
+    structure([DEPT, LINE, unit(), BETA]);
+    expect(screen.queryByRole('complementary')).toBeNull(); // the tree column is gone
+    expect(screen.getByRole('region', { name: 'Team Alpha' })).toBeTruthy(); // the first team the caller manages
+    openPicker();
+    const names = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(names).toEqual(['Operations4 members', 'WebMona Manager · 4 members', 'Team AlphaLena Lead · 2 members', 'Team Beta1 member']);
+    fireEvent.click(screen.getByRole('option', { name: /Team Beta/ }));
+    expect(screen.getByRole('region', { name: 'Team Beta' })).toBeTruthy();
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('searches units and people', () => {
+    structure([DEPT, LINE, unit(), BETA]);
+    openPicker();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bea' } });
+    expect(screen.queryByRole('option', { name: /Team Alpha/ })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /Bea Builder/ }));
+    expect(screen.getByRole('region', { name: 'Team Beta' })).toBeTruthy();
+    openPicker();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz' } });
+    expect(screen.getByText('No team or person matches.')).toBeTruthy();
+  });
+
+  it('opens on the unit a link asks for', () => {
+    structure([DEPT, LINE, unit(), BETA], 't2');
+    expect(screen.getByRole('region', { name: 'Team Beta' })).toBeTruthy();
+  });
+
+  it('shows no picker to someone who sees one team', () => {
+    structure([unit()]);
+    expect(screen.queryByRole('button', { name: /Change unit/ })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Team Alpha' })).toBeTruthy();
+  });
+
+  it('shows only the list: no Chart view (client, 2026-12-10)', () => {
+    structure([DEPT, LINE, unit(), BETA]);
+    expect(screen.queryByRole('tab', { name: 'Chart' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Change unit/ })).toBeTruthy();
   });
 });

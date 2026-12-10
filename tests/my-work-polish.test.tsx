@@ -97,12 +97,15 @@ describe('Filter popover quick filters', () => {
   it('offers only the allowed quick filters', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
+    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
+    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(boxes()).toEqual(['Unread', 'Missing amount', 'Muted']);
   });
   it('offers only Unread to someone with no KAM filter', async () => {
     serve({ sides: ['OPERATION'] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(boxes()).toEqual(['Unread', 'Muted']);
   });
@@ -111,7 +114,7 @@ describe('Filter popover quick filters', () => {
 describe('update bar', () => {
   it('counts distinct projects updated, and Refresh refetches the lists and clears', async () => {
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     expect(screen.queryByText(/projects? updated/)).toBeNull();
     act(() => emitWorkNotice('p1'));
@@ -145,7 +148,7 @@ describe('search suggestions', () => {
   it('shows recent when empty, grouped results while typing, and picking opens and records', async () => {
     recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     const box = screen.getByRole('combobox', { name: 'Search projects' });
     fireEvent.focus(box);
@@ -165,7 +168,7 @@ describe('search suggestions', () => {
   it('picking a recent project opens it', async () => {
     recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     const box = screen.getByRole('combobox', { name: 'Search projects' });
     fireEvent.focus(box);
@@ -176,7 +179,7 @@ describe('search suggestions', () => {
   it('Escape closes the recent list', async () => {
     recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     const box = screen.getByRole('combobox', { name: 'Search projects' });
     fireEvent.focus(box);

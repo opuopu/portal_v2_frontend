@@ -166,6 +166,8 @@ describe('project pane with orders', () => {
 
   it('lists the orders in the Project panel', async () => {
     await mount([OLD, CUR], ITEMS);
+    // T-320: Orders sits behind Details.
+    fireEvent.click(await screen.findByRole('button', { name: /Details/ }));
     const heading = await screen.findByText('Orders', { selector: 'summary' });
     const panel = within(heading.closest('details') as HTMLElement);
     expect(panel.getByText('#FO1842 · Delivered · $150')).toBeTruthy();
@@ -180,6 +182,7 @@ describe('project pane with orders', () => {
   it('one order: no chips and the thread as before', async () => {
     await mount([{ ...CUR, id: 'o1' }], ITEMS.slice(0, 2));
     await screen.findByText('Old first');
+    fireEvent.click(await screen.findByRole('button', { name: /Details/ }));
     await screen.findByText('Orders', { selector: 'summary' });
     expect(screen.queryByRole('group', { name: 'Orders' })).toBeNull();
     expect(screen.queryByText(/messages on/)).toBeNull();

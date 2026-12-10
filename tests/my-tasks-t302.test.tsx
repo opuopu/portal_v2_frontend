@@ -4,19 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // T-302 (v4 wording 3.4): My tasks rows and marks, Submit for QC, the empty list, who sees the menu item, live refetch.
 
+// T-338: Daily log on (FEATURE_DAILY_LOG), as before the switch; the other switches stay off.
+vi.mock('../src/lib/auth/features', () => ({ useFeatures: () => ({ clientUpdates: false, ai: false, dailyLog: true }), featuresOf: () => ({ clientUpdates: false, ai: false, dailyLog: true }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/my-tasks' }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
   return { ApiError, api: { request: vi.fn() } };
 });
+vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(async (f: File) => `work/key-${f.name}`) }));
 
 import { api, ApiError } from '../src/lib/api';
+import { uploadAttachment } from '../src/lib/update-sheet/files';
 import { MyTasksScreen } from '../src/components/work/my-tasks-screen';
 import { Nav } from '../src/components/shell/nav';
 import { invalidateStageChange, invalidateTicketChange } from '../src/lib/realtime/holder-events';
 import { MY_TASKS_KEY, canSubmitForQc, type MyTask, type MyTasks } from '../src/lib/work/my-tasks';
-import { seesMyTasks, type Access } from '../src/lib/auth/access';
+import { isOperationUser, seesMyDashboard, seesMyTasks, type Access } from '../src/lib/auth/access';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -46,19 +50,33 @@ const task = (extra: Partial<MyTask> = {}): MyTask => ({
 });
 
 const list = (tasks: MyTask[]): MyTasks => ({ count: tasks.length, tasks });
-type Opts = { method?: string };
-const serve = (data: MyTasks | Error, submit: () => unknown = () => ({ orderId: 'o1', stage: 'QC', message: 'Sent to your Lead for QC.' })) =>
+type Opts = { method?: string; body?: unknown };
+const upload = uploadAttachment as unknown as ReturnType<typeof vi.fn>;
+const posts = () => request.mock.calls.filter(([, o]) => (o as Opts | undefined)?.method === 'POST').map(([p]) => p);
+const serve = (data: MyTasks | Error, submit: () => unknown = () => ({ orderId: 'o1', stage: 'QC', message: 'Sent to your Lead for QC.' }), post: () => unknown = () => ({})) =>
   request.mockImplementation(async (path: string, opts?: Opts) => {
     if (path === '/work/my-tasks') {
       if (data instanceof Error) throw data;
       return data;
     }
     if (opts?.method === 'POST' && path.endsWith('/submit-qc')) return submit();
+    if (opts?.method === 'POST' && path.endsWith('/items')) return post();
     return null;
   });
 const row = (key: string) => document.querySelector(`[data-task-row="${key}"]`) as HTMLElement;
 
-beforeEach(() => request.mockReset());
+beforeEach(() => {
+  request.mockReset();
+  upload.mockClear();
+});
+/** Opens the dialog of the only row and fills the note. */
+const openSubmit = async (note = 'Final build and report') => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit for QC' }));
+  const dialog = screen.getByRole('dialog');
+  if (note) fireEvent.change(within(dialog).getByLabelText('Delivery note'), { target: { value: note } });
+  return dialog;
+};
+const pressSubmit = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit for QC' }));
 afterEach(cleanup);
 
 describe('My tasks list', () => {
@@ -77,7 +95,7 @@ describe('My tasks list', () => {
     expect([...document.querySelectorAll('[data-task-row]')].map((r) => r.getAttribute('data-task-row'))).toEqual(['p1:o1', 'p2:o2', 'p3:o3']);
 
     const first = within(row('p1:o1'));
-    expect(first.getByRole('link').getAttribute('href')).toBe('/my-work?project=p1');
+    expect(first.getAllByRole('link')[0].getAttribute('href')).toBe('/my-work?project=p1');
     expect(first.getByText('#FO123')).toBeTruthy();
     expect(first.getByText('In progress')).toBeTruthy();
     expect(first.getByText('No log today')).toBeTruthy();
@@ -131,64 +149,116 @@ describe('Submit for QC', () => {
     expect(within(row('p4:o4')).queryByRole('button', { name: 'Submit for QC' })).toBeNull();
   });
 
-  it('asks first, posts, moves the chip to QC and says it was sent', async () => {
+  it('posts a Delivery with the files and the note, then submits, moves the chip to QC and says it was sent', async () => {
     serve(list([task()]));
     wrap(<MyTasksScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit for QC' }));
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Submit this order for QC? Your Lead will check it.')).toBeTruthy();
-    expect(request.mock.calls.some(([, o]) => (o as Opts | undefined)?.method === 'POST')).toBe(false);
+    const dialog = await openSubmit();
+    const pdf = new File(['x'], 'report.pdf', { type: 'application/pdf' });
+    const png = new File(['y'], 'home.png', { type: 'image/png' });
+    fireEvent.change(within(dialog).getByLabelText('Delivery files'), { target: { files: [pdf, png] } });
+    expect(within(dialog).getByText('report.pdf')).toBeTruthy();
+    expect(posts()).toEqual([]);
     // The list the server sends after the submit.
     serve(list([task({ stage: 'QC', stageLabel: 'QC' })]));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit for QC' }));
+    pressSubmit();
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to your Lead for QC.'));
-    expect(request.mock.calls.filter(([, o]) => (o as Opts | undefined)?.method === 'POST').map(([p]) => p)).toEqual(['/work/orders/o1/submit-qc']);
+    expect(upload.mock.calls.map(([f, purpose]) => [(f as File).name, purpose])).toEqual([
+      ['report.pdf', 'WORK_ATTACHMENT'],
+      ['home.png', 'WORK_ATTACHMENT'],
+    ]);
+    // The Delivery goes to the thread first, the submit second.
+    expect(posts()).toEqual(['/work/projects/p1/items', '/work/orders/o1/submit-qc']);
+    const sent = request.mock.calls.find(([p]) => p === '/work/projects/p1/items')?.[1] as Opts;
+    expect(sent.body).toEqual({
+      kind: 'WORK_UPDATE',
+      // T-325: a plain update on the card's order; Operation no longer sends the Delivery type.
+      updateType: 'UPDATE',
+      body: 'Final build and report',
+      readyToShare: false,
+      attachments: [
+        { key: 'work/key-report.pdf', name: 'report.pdf', contentType: 'application/pdf', size: 1 },
+        { key: 'work/key-home.png', name: 'home.png', contentType: 'image/png', size: 1 },
+      ],
+      orderId: 'o1',
+    });
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(within(row('p1:o1')).getByText('QC')).toBeTruthy());
     expect(within(row('p1:o1')).queryByRole('button', { name: 'Submit for QC' })).toBeNull();
   });
 
-  it("shows the server's words when it refuses, and a plain line for any other failure", async () => {
+  it('needs a note: nothing is posted or submitted without one', async () => {
+    serve(list([task()]));
+    wrap(<MyTasksScreen />);
+    await openSubmit('');
+    pressSubmit();
+    expect((await within(screen.getByRole('dialog')).findByRole('alert')).textContent).toBe('Write a short delivery note.');
+    expect(posts()).toEqual([]);
+  });
+
+  it('does not submit when the Delivery post fails', async () => {
+    serve(list([task()]), undefined, () => {
+      throw new Error('ECONNRESET');
+    });
+    wrap(<MyTasksScreen />);
+    await openSubmit();
+    pressSubmit();
+    expect((await within(screen.getByRole('dialog')).findByRole('alert')).textContent).toBe("Couldn't post the delivery. Nothing was submitted. Try again.");
+    expect(posts()).toEqual(['/work/projects/p1/items']);
+
+    // A failed upload stops it before the post too.
+    request.mockClear();
+    upload.mockRejectedValueOnce(new Error('S3 down'));
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Delivery files'), { target: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } });
+    pressSubmit();
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe("Couldn't post the delivery. Nothing was submitted. Try again."));
+    expect(posts()).toEqual([]);
+  });
+
+  it("shows the server's words when the submit is refused after the post, and retries the submit only", async () => {
     serve(list([task()]), () => {
       throw new ApiError(409, 'This order is already in QC.', []);
     });
     wrap(<MyTasksScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit for QC' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit for QC' }));
+    await openSubmit();
+    pressSubmit();
     expect((await within(screen.getByRole('dialog')).findByRole('alert')).textContent).toBe('This order is already in QC.');
+    expect(within(screen.getByRole('dialog')).getByText('Your delivery is posted in the thread. Only the submit is left.')).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).queryByLabelText('Delivery note')).toBeNull();
 
     serve(list([task()]), () => {
       throw new Error('ECONNRESET');
     });
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit for QC' }));
+    pressSubmit();
     await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe("Couldn't submit for QC. Try again."));
+
+    serve(list([task({ stage: 'QC', stageLabel: 'QC' })]));
+    pressSubmit();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // One Delivery post in all; the submit was tried three times.
+    expect(posts()).toEqual(['/work/projects/p1/items', '/work/orders/o1/submit-qc', '/work/orders/o1/submit-qc', '/work/orders/o1/submit-qc']);
   });
 });
 
-describe('My tasks menu item', () => {
+describe('My tasks menu item (T-323: it moved into My dashboard)', () => {
   const labels = () => screen.getAllByRole('link').map((a) => a.textContent);
   const access = (capabilities: Access['capabilities']): Access => ({ systemRole: 'USER', menu: ['my-work', 'team'], toolPermissions: [], capabilities });
   /** The menu as the shell renders it, from the access payload alone. */
-  const Menu = ({ a }: { a: Access }) => <Nav menu={a.menu} tasks={seesMyTasks(a)} />;
+  const Menu = ({ a }: { a: Access }) => <Nav menu={a.menu} desk={seesMyDashboard(a)} ops={isOperationUser(a)} />;
 
-  it('is shown to an Ops member (isOpsMember), under My Work, without asking /work/my-tasks', () => {
+  it('is gone: an Ops member gets My dashboard first and My tickets, without asking /work/my-tasks', () => {
     wrap(<Menu a={access({ isOpsMember: true })} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'My tasks', 'Meetings', 'Team']);
-    expect(screen.getByRole('link', { name: 'My tasks' }).getAttribute('href')).toBe('/my-tasks');
+    expect(labels()).toEqual(['My dashboard', 'Activity', 'My tickets', 'Meetings', 'Team']);
+    expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/ops-desk');
+    expect(screen.getByRole('link', { name: 'My tickets' }).getAttribute('href')).toBe('/my-work');
     expect(request).not.toHaveBeenCalledWith('/work/my-tasks');
   });
 
-  it('is left out when the flag is false or missing', () => {
+  it('leaves the menu as it was when the flag is false or missing', () => {
     expect(seesMyTasks(access({ isOpsMember: false }))).toBe(false);
     expect(seesMyTasks(access({}))).toBe(false);
     expect(seesMyTasks(undefined)).toBe(false);
     wrap(<Menu a={access({ isOpsMember: false })} />);
     expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Team']);
-  });
-
-  it('is hidden without the flag', () => {
-    wrap(<Nav menu={['my-work', 'team']} />);
-    expect(labels()).not.toContain('My tasks');
   });
 });
 

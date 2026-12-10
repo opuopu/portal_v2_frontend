@@ -39,6 +39,8 @@ afterEach(cleanup);
 
 const routes = (map: Record<string, unknown>) =>
   request.mockImplementation(async (path: string, opts?: { method?: string }) => {
+    // T-337: both feature switches on, so each AI part shows by the AI status alone.
+    if (path === '/auth/me/access') return { systemRole: 'USER', menu: [], toolPermissions: [], features: { clientUpdates: true, ai: true } };
     const hit = map[`${opts?.method ?? 'GET'} ${path}`] ?? map[path];
     if (hit === undefined) throw new Error(`unrouted ${JSON.stringify(path)} ${JSON.stringify(opts)} ${opts?.method ?? 'GET'} ${path}`);
     return typeof hit === 'function' ? (hit as () => unknown)() : hit;

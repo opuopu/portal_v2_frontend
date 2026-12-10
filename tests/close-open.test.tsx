@@ -134,11 +134,47 @@ describe('project header', () => {
         <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
       </RQ.QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    // T-320: Close sits in the More actions menu.
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/close', { method: 'POST', body: {} }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Close' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull());
     expect(screen.getByText('Code Crafters')).toBeTruthy();
     expect(await screen.findByText(/Nadia \(Sales\) closed it/)).toBeTruthy();
     expect(notify).toHaveBeenCalledWith({ text: 'Closed · it comes back to Open with the next message' });
+  });
+});
+
+describe('own post refreshes the Open list', () => {
+  it('"Client wants update" on a closed project asks the list to sync, so the row shows in Open without a reload', async () => {
+    vi.resetModules();
+    const base = {
+      project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
+      items: [], events: [], open: false, canClose: false,
+    };
+    const request = vi.fn(async (path: string, _init?: unknown) => {
+      if (path === '/work/quick-phrases') return { SALES: [], OPERATION: [] };
+      if (path === '/work/projects/p1/items') return { itemId: 'i1', reopened: true, items: [], events: [], lastEventId: '2' };
+      if (path.startsWith('/work/projects/p1/changes')) return { items: [], events: [], removedItemIds: [], hasMore: false, lastEventId: '2' };
+      if (path === '/notifications/read-item') return { count: 0 };
+      return base;
+    });
+    vi.doMock('../src/lib/api', () => ({ api: { request, requestFull: async (p: string) => ({ data: await request(p), meta: null }) } }));
+    vi.doMock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+    const RQ = await import('@tanstack/react-query');
+    const { ProjectPane } = await import('../src/components/work/work-project');
+    const { onListSync } = await import('../src/lib/work/paging');
+    const synced = vi.fn();
+    const off = onListSync(synced);
+    render(
+      <RQ.QueryClientProvider client={new RQ.QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />
+      </RQ.QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Client wants update/ }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/items', { method: 'POST', body: { kind: 'CLIENT_WANTS_UPDATE' } }));
+    await waitFor(() => expect(synced).toHaveBeenCalled());
+    off();
   });
 });

@@ -73,6 +73,23 @@ describe('search groups', () => {
     expect(h.onKam).toHaveBeenCalledWith(kamRow);
   });
 
+  it('under My tickets (only): shows just the asked groups, and nothing at all when they are empty', async () => {
+    request.mockResolvedValue({ q: 'acme', groups: allFour() });
+    const h = handlers();
+    const view = wrap(<SearchGroups term="acme" who="SALES" selected={null} only={['closed', 'kam']} {...h} />);
+    await screen.findByRole('region', { name: 'From KAM' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((x) => x.textContent)).toEqual(['Closed', 'From KAM']);
+    fireEvent.click(within(screen.getByRole('region', { name: 'From KAM' })).getByRole('button'));
+    expect(h.onKam).toHaveBeenCalledWith(kamRow);
+    view.unmount();
+
+    request.mockResolvedValue({ q: 'zzz', groups: [group('mine', [project('1', 'acme')]), group('kam', [])] });
+    const empty = wrap(<SearchGroups term="zzz" who="SALES" selected={null} only={['closed', 'kam']} {...handlers()} />);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(empty.container.textContent).toBe(''));
+    expect(screen.queryByText(/Nothing found/)).toBeNull();
+  });
+
   it('hides empty groups and shows no From KAM for Ops', async () => {
     request.mockResolvedValue({ q: 'acme', groups: [group('mine', [project('1', 'acme')]), group('closed', [])] });
     show('OPS');

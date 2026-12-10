@@ -72,12 +72,15 @@ describe('button visibility', () => {
     await openForm('SALES');
     expect(await screen.findByRole('button', { name: 'Add maintenance project' })).toBeTruthy();
     cleanup();
-    for (const side of ['OPERATION', null] as const) {
-      await openForm(side);
-      await screen.findByRole('tab', { name: /Maintenance/ });
-      expect(screen.queryByRole('button', { name: 'Add maintenance project' })).toBeNull();
-      cleanup();
-    }
+    await openForm(null);
+    await screen.findByRole('tab', { name: /Maintenance/ });
+    expect(screen.queryByRole('button', { name: 'Add maintenance project' })).toBeNull();
+    cleanup();
+    // T-323: Operation has My tickets, with no Maintenance list to switch to.
+    wrap(<MyWorkScreen side="OPERATION" />);
+    await screen.findByRole('heading', { level: 1, name: 'My tickets' });
+    expect(screen.queryByRole('tab', { name: /Maintenance/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add maintenance project' })).toBeNull();
   });
 });
 

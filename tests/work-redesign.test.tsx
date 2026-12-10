@@ -57,32 +57,33 @@ describe('project header', () => {
     expect(Array.from(tabs.querySelectorAll('[role="tab"]')).map((t) => t.textContent)).toEqual(['Updates', 'Full log']);
   });
 
-  it('has a plain light background with no pattern', async () => {
+  it('has the chat wallpaper behind the thread, with no gradient', async () => {
     await mount();
     await screen.findByText('body a');
     const scroller = screen.getByText('body a').closest('.overflow-y-auto') as HTMLElement;
-    expect(scroller.className).toContain('bg-surface');
+    expect(scroller.className).toContain('wa-wallpaper');
     expect(scroller.className).not.toContain('radial-gradient');
   });
 });
 
 describe('history look', () => {
-  it('puts mine on the right in the brand tint and others on the left with a border; the side is small grey text', async () => {
+  it('puts mine on the right in green and others on the left in white, no border; the name carries the side colour', async () => {
     await mount();
     const theirs = (await screen.findByText('body a')).closest('.bubble-shadow') as HTMLElement;
     const mine = screen.getByText('body b').closest('.bubble-shadow') as HTMLElement;
-    expect(theirs.className).toContain('border');
-    expect(theirs.className).toContain('bg-bubble-in');
+    expect(theirs.className).not.toContain('border');
+    expect(theirs.className).toContain('bg-paper');
     expect(mine.className).toContain('bg-bubble-out');
     expect(mine.className).not.toContain('border-line');
     const name = screen.getByText(/· Operation/);
-    expect(name.className).toContain('text-ink-2');
+    expect(name.className).toContain('text-bubble-meta');
+    expect(name.parentElement!.className).toContain('text-chat-name-ops');
   });
 
   it('shows a system note as one neutral line, with no coloured pill', async () => {
     await mount();
     const note = await screen.findByText(/raised an issue/);
-    expect(note.closest('div')!.className).toContain('text-ink-2');
+    expect(note.closest('[data-system-line]')!.className).toContain('text-ink-2');
     expect(note.className).not.toMatch(/bg-chip/);
   });
 });
@@ -90,16 +91,20 @@ describe('history look', () => {
 describe('mute (ADR 0043)', () => {
   it('offers Mute notifications and sends PUT, then shows the muted icon and Unmute', async () => {
     const request = await mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mute notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mute notifications' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/notifications/mutes/p1', { method: 'PUT' }));
-    expect(await screen.findByRole('button', { name: 'Unmute notifications' })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: 'Notifications muted' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Unmute notifications' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Notifications muted' })).toBeTruthy();
   });
 
   it('starts muted when the list says so and Unmute sends DELETE', async () => {
     const request = await mount(['p1']);
     expect(await screen.findByRole('img', { name: 'Notifications muted' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Unmute notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unmute notifications' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/notifications/mutes/p1', { method: 'DELETE' }));
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Notifications muted' })).toBeNull());
   });

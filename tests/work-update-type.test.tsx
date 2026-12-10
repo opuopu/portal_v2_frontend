@@ -36,18 +36,16 @@ const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
 const bubbleOf = (c: HTMLElement) => c.querySelector('[data-update-type]') as HTMLElement;
 
 describe('work update type choice', () => {
-  it('starts on Message, sends the chosen type, and goes back to Message after sending', async () => {
+  it('starts on Message and offers Operation no Draft or Delivery (ADR 0068)', async () => {
     const onPost = vi.fn(async () => {});
     render(<PostPanel side="OPERATION" order="ORD-1" onClose={() => {}} onPost={onPost} />);
     const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLButtonElement;
     expect(radio('Message').getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(radio('Draft'));
-    expect(radio('Draft').getAttribute('aria-checked')).toBe('true');
-    expect(radio('Message').getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('radio', { name: 'Draft' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Delivery' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Homepage v1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(expect.objectContaining({ kind: 'WORK_UPDATE', updateType: 'DRAFT' })));
-    await waitFor(() => expect(radio('Message').getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(expect.objectContaining({ kind: 'WORK_UPDATE', updateType: 'UPDATE' })));
   });
 
   it('sends UPDATE when nothing is chosen', async () => {
@@ -85,7 +83,7 @@ describe('typed bubbles', () => {
   it('leaves Update and old items without a type as they were', () => {
     const { container } = render(<ItemBubble item={item()} events={[]} mySide="SALES" first actions={actions} />);
     expect(bubbleOf(container).dataset.updateType).toBe('UPDATE');
-    expect(bubbleOf(container).className).toContain('bg-bubble-in');
+    expect(bubbleOf(container).className).toContain('bg-paper');
     expect(screen.queryByText('Draft')).toBeNull();
     expect(screen.queryByText('Delivery')).toBeNull();
   });
@@ -118,12 +116,12 @@ describe('ADR 0059 point 8 · counts', () => {
     }
   });
 
-  it('draws the sidebar menu badge in red', async () => {
+  it('draws the sidebar menu badge as an orange pill', async () => {
     const { NavItem } = await import('../src/components/shell/nav-item');
     const { ClipboardList } = await import('lucide-react');
     render(<NavItem href="/my-work" label="My Work" icon={ClipboardList} active={false} count={203} countLabel="203 open projects" />);
     const badge = screen.getByLabelText('203 open projects');
-    expect(badge.className).toContain('bg-chip-danger-ink');
+    expect(badge.className).toContain('bg-mine');
     expect(badge.textContent).toBe('99+');
   });
 });

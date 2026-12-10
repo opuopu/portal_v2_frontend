@@ -155,25 +155,43 @@ describe('Ops desk · who sees it', () => {
 });
 
 describe('Ops desk · cards and New orders (T-303)', () => {
-  it('shows the four cards, the three tabs, the order row and the backup banner', async () => {
+  it('shows one pill row with the four counts and Board, the order row and the backup banner', async () => {
     const { client } = deskClient({ desk: desk({ backupFor: [{ teamId: 't1', leadId: 'l1', leadName: 'Sadia', until: '2026-12-12' }] }) });
     wrap(<OpsDeskScreen client={client} />);
-    const summary = await screen.findByRole('list', { name: 'Summary' });
-    expect(within(summary).getAllByRole('button').map((b) => b.textContent)).toEqual(['1New orders', '2QC waiting', '3At risk', '4Open tickets']);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Board', 'Needs attention', 'QC']);
+    const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
+    expect(within(pills).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Open tickets4', 'New orders1', 'QC waiting2', 'At risk3', 'Board']);
+    expect(screen.getByRole('tab', { name: /New orders/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
+    expect(screen.getByText('Assign new orders, pass QC and answer tickets.')).toBeTruthy();
     expect(screen.getByText('You are backup for Sadia until 12 Dec.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'acme_client · #2' })).toBeTruthy();
     expect(screen.getByText('Deadline today')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Instruction sheet' }).getAttribute('href')).toBe('https://docs.example.com/sheet');
-    // No one-click button without a suggestion.
+    // No one-click button without a suggestion: Assign is the one main button.
     expect(screen.queryByRole('button', { name: /^Assign to / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Pick someone/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Assign acme_client · #2' })).toBeTruthy();
   });
 
-  it('shows the empty text, and opens the Open tickets list from its card', async () => {
+  it('puts the team name in the subtitle', async () => {
+    const { client } = deskClient();
+    wrap(<OpsDeskScreen client={client} teamName="Code Crafters" />);
+    await screen.findByRole('tablist', { name: 'Ops desk lists' });
+    expect(screen.getByText('Code Crafters · assign new orders, pass QC and answer tickets.')).toBeTruthy();
+  });
+
+  it('with a suggestion, Pick someone opens the Assign dialog', async () => {
+    const { client } = deskClient({ desk: desk({ newOrders: [order({ suggestion: { userId: 'u1', name: 'Rafi', label: 'Assign to Rafi' } })] }) });
+    wrap(<OpsDeskScreen client={client} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick someone for acme_client · #2' }));
+    expect(screen.getByRole('dialog', { name: 'Assign' })).toBeTruthy();
+  });
+
+  it('shows the empty text, and opens the Open tickets list from its pill', async () => {
     const { client } = deskClient({ desk: desk({ newOrders: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 0, openTickets: 0 } }) });
     wrap(<OpsDeskScreen client={client} />);
     expect(await screen.findByText('No new orders.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Open tickets/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Open tickets/ }));
     expect(screen.getByText('No open tickets.')).toBeTruthy();
   });
 
@@ -190,7 +208,8 @@ describe('Ops desk · cards and New orders (T-303)', () => {
   it('Ask Sales needs a question, then posts it', async () => {
     const { client, request } = deskClient({ write: () => ({ message: 'Sent to Sales.' }) });
     wrap(<OpsDeskScreen client={client} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask Sales acme_client · #2' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions acme_client · #2' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ask Sales' }));
     const dialog = screen.getByRole('dialog', { name: 'Ask Sales' });
     expect(within(dialog).getByPlaceholderText('What do you need from Sales?')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
@@ -205,7 +224,8 @@ describe('Ops desk · cards and New orders (T-303)', () => {
   it('Add helper lists helpers with Remove and says who can now see the project', async () => {
     const { client, request } = deskClient({ write: (_p, o) => (o?.method === 'POST' ? { message: 'Rafi can now see this project.' } : {}) });
     wrap(<OpsDeskScreen client={client} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add helper acme_client · #2' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions acme_client · #2' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add helper' }));
     const dialog = screen.getByRole('dialog', { name: 'Add a helper to acme_client' });
     expect(await within(dialog).findByText('They can see and post in this project.')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Remove Mitu' }).textContent).toBe('Remove');
@@ -228,10 +248,10 @@ describe('Ops desk · Assign dialog (T-303)', () => {
     return { ...made, dialog };
   };
 
-  it('lists each member with the load, marks Off today and starts the internal deadline one day before the KAM deadline', async () => {
+  it('lists each member with the load, shows no Off today mark and starts the internal deadline one day before the KAM deadline', async () => {
     const { dialog } = await openDialog();
     const rows = within(within(dialog).getByRole('list', { name: 'Team members' })).getAllByRole('listitem');
-    expect(rows.map((r) => r.textContent)).toEqual(['Rafi · 3 active orders', 'Mitu · 1 active ordersOff today']);
+    expect(rows.map((r) => r.textContent)).toEqual(['Rafi · 3 active orders', 'Mitu · 1 active orders']);
     expect((within(dialog).getByLabelText('Internal deadline') as HTMLInputElement).value).toBe('2026-12-09');
     expect(within(dialog).getByText('Starts at one day before the KAM deadline.')).toBeTruthy();
     expect((within(dialog).getByLabelText('Priority') as HTMLSelectElement).value).toBe('MEDIUM');
@@ -271,22 +291,22 @@ describe('Ops desk · Board (T-304)', () => {
     return made;
   };
 
-  it('has the five columns, the card texts and the empty column text', async () => {
+  it('has a column per board stage, the card texts and the empty column text', async () => {
     await openBoard();
     const boardBox = screen.getByRole('region', { name: 'Board' });
-    expect(within(boardBox).getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.replace(/\d+$/, ''))).toEqual(['To do', 'In progress', 'Waiting on Sales', 'QC', 'Delivery requested']);
+    expect(within(boardBox).getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.replace(/\d+$/, ''))).toEqual(['To do', 'In progress', 'Waiting on Sales', 'QC', 'QC failed', 'Delivery requested', 'Revision']);
     expect(screen.getByRole('link', { name: 'beta_client · Rafi' })).toBeTruthy();
     expect(screen.getByText('#1 · 60% · Last log 5 h ago')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'new_client · Not assigned' })).toBeTruthy();
     expect(screen.getByText('#1 · 0% · No log yet')).toBeTruthy();
-    expect(screen.getAllByText('Nothing here.')).toHaveLength(3);
+    expect(screen.getAllByText('Nothing here.')).toHaveLength(5);
     expect(lastLogText(null)).toBe('No log yet');
   });
 
   it('moves a card with the Move menu', async () => {
     const { request } = await openBoard(() => ({ message: 'Moved to QC.' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move beta_client · #1' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['To do', 'Waiting on Sales', 'QC', 'Delivery requested']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['To do', 'Waiting on Sales', 'QC', 'QC failed', 'Delivery requested', 'Revision']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'QC' }));
     expect(await screen.findByText('Moved to QC.')).toBeTruthy();
     expect(writes(request)).toEqual([['/work/orders/o5/stage', { method: 'POST', body: { stage: 'QC' } }]]);
@@ -299,6 +319,63 @@ describe('Ops desk · Board (T-304)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move beta_client · #1' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delivery requested' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Use QC pass to request delivery.');
+  });
+
+  const cardEl = (id: string) => document.querySelector(`[data-card="${id}"]`) as HTMLElement;
+  const column = (name: string) => screen.getByRole('region', { name });
+  const posts = (request: ReturnType<typeof fakeClient>['request']) => writes(request).filter(([p]) => String(p).endsWith('/stage'));
+
+  it('drops a card on another column: the same move route, shown at once', async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    const { request } = await openBoard(() => new Promise((ok) => (finish = ok)));
+    fireEvent.dragStart(cardEl('o5'));
+    // While dragging: a 2px brand border and slight opacity on the card, soft green on the column under it.
+    expect(cardEl('o5').className).toContain('border-2 border-ink');
+    expect(cardEl('o5').className).toContain('opacity-60');
+    fireEvent.dragOver(column('QC'));
+    expect(column('QC').getAttribute('data-drop')).toBe('over');
+    expect(column('QC').className).toContain('bg-brand-soft');
+    fireEvent.drop(column('QC'));
+    // Before the server answers, the card is already in QC.
+    await waitFor(() => expect(within(column('QC')).getByRole('link', { name: 'beta_client · Rafi' })).toBeTruthy());
+    expect(within(column('In progress')).queryByRole('link', { name: 'beta_client · Rafi' })).toBeNull();
+    expect(posts(request)).toEqual([['/work/orders/o5/stage', { method: 'POST', body: { stage: 'QC' } }]]);
+    finish({ message: 'Moved to QC.' });
+    expect(await screen.findByText('Moved to QC.')).toBeTruthy();
+    // The Move menu and Add helper stay on every card.
+    expect(screen.getByRole('button', { name: 'Move beta_client · #1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add helper beta_client · #1' })).toBeTruthy();
+  });
+
+  it('a drop on a column the card may not move to does nothing', async () => {
+    const { request } = await openBoard(() => ({}));
+    fireEvent.dragStart(cardEl('o5'));
+    for (const name of ['Delivery requested', 'In progress']) {
+      fireEvent.dragOver(column(name));
+      expect(column(name).getAttribute('data-drop')).toBeNull();
+      expect(column(name).className).not.toContain('bg-brand-soft');
+      fireEvent.drop(column(name));
+    }
+    fireEvent.dragEnd(cardEl('o5'));
+    expect(posts(request)).toEqual([]);
+    expect(within(column('In progress')).getByRole('link', { name: 'beta_client · Rafi' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('puts the card back and says why when the server refuses a drop', async () => {
+    const { request } = await openBoard(() => {
+      throw new ApiError(403, 'Only an Ops Lead can move this order.');
+    });
+    fireEvent.dragStart(cardEl('o5'));
+    fireEvent.dragOver(column('To do'));
+    fireEvent.drop(column('To do'));
+    const toast = await screen.findByRole('alert');
+    expect(toast.getAttribute('data-toast')).not.toBeNull();
+    expect(toast.textContent).toBeTruthy();
+    expect(toast.className).not.toMatch(/shadow|gradient/);
+    expect(posts(request)).toEqual([['/work/orders/o5/stage', { method: 'POST', body: { stage: 'TODO' } }]]);
+    await waitFor(() => expect(within(column('In progress')).getByRole('link', { name: 'beta_client · Rafi' })).toBeTruthy());
+    expect(within(column('To do')).queryByRole('link', { name: 'beta_client · Rafi' })).toBeNull();
   });
 
   it('keeps the plain refusals and never shows technical text', () => {
@@ -314,13 +391,18 @@ describe('Ops desk · Needs attention (T-304)', () => {
   it('shows the four reasons, escalates, and reassigns with the note about tickets', async () => {
     const { client, request } = deskClient({ write: (p) => (p.endsWith('/escalate-sales') ? { message: 'Sent to the Sales Lead.' } : {}) });
     wrap(<OpsDeskScreen client={client} />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Needs attention' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /At risk/ }));
     expect(await screen.findByRole('link', { name: 'late_client · #3' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeTruthy();
     for (const reason of ['Late', 'Deadline today', 'No log for 48 h', 'Sales not answering']) expect(screen.getByText(reason)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Escalate to Sales Lead late_client · #3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions late_client · #3' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Escalate to Sales Lead', 'Ask Sales']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Escalate to Sales Lead' }));
     expect(await screen.findByText('Sent to the Sales Lead.')).toBeTruthy();
     expect(writes(request)[0]).toEqual(['/work/orders/o7/escalate-sales', { method: 'POST' }]);
-    expect(screen.getByRole('button', { name: 'Ask Sales late_client · #3' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions late_client · #3' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ask Sales' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Ask Sales' })).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reassign late_client · #3' }));
     const dialog = screen.getByRole('dialog', { name: 'Reassign' });
     expect(await within(dialog).findByText('Open tickets move with the order.')).toBeTruthy();
@@ -333,8 +415,9 @@ describe('Ops desk · Needs attention (T-304)', () => {
       },
     });
     wrap(<OpsDeskScreen client={client} />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Needs attention' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Escalate to Sales Lead late_client · #3' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /At risk/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions late_client · #3' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Escalate to Sales Lead' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Already sent to the Sales Lead. Try again in 20 min.');
   });
 });
@@ -343,7 +426,7 @@ describe('Ops desk · QC (T-304)', () => {
   const openQc = async (write?: Handler) => {
     const made = deskClient({ write });
     wrap(<OpsDeskScreen client={made.client} />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'QC' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /QC waiting/ }));
     await screen.findByRole('link', { name: 'qc_client · #1' });
     return made;
   };
@@ -409,7 +492,7 @@ describe('Ops desk · live events', () => {
         <OpsDeskScreen client={client} />
       </QueryClientProvider>,
     );
-    await screen.findByRole('list', { name: 'Summary' });
+    await screen.findByRole('tablist', { name: 'Ops desk lists' });
     const before = request.mock.calls.filter(([p]) => p === '/work/ops-desk').length;
     invalidateStageChange(qc);
     await waitFor(() => expect(request.mock.calls.filter(([p]) => p === '/work/ops-desk').length).toBe(before + 1));

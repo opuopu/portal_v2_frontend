@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // T-283 (ADR 0060 §5): Start shift page, shift card, landing rule and who sees them.
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), path: '/my-work' }));
+// T-337: the feature switches stay on whatever the test sets as access.
 const who = vi.hoisted(() => ({ access: { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: {} } as Record<string, unknown> }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, push: nav.push }), usePathname: () => nav.path }));
@@ -14,7 +15,7 @@ vi.mock('../src/lib/api', async () => {
   return { ApiError, api: { request: vi.fn() } };
 });
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
-vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: who.access, isLoading: false }) }));
+vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: { features: { clientUpdates: true, ai: true }, ...who.access }, isLoading: false }) }));
 
 import { api, ApiError } from '../src/lib/api';
 import { ShiftCard, ShiftLanding } from '../src/components/shifts/shift-card';
@@ -92,8 +93,8 @@ describe('landing rule', () => {
     const first = wrap(<ShiftLanding />);
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/start-shift'));
     first.unmount();
-    // Same login, page left without starting: a reload keeps the answer.
-    window.sessionStorage.setItem('portal-shift-asked:u1', '1');
+    // Same login, page left without starting: a reload (unmount, mount) keeps the answer; only logout forgets it.
+    expect(window.sessionStorage.getItem('portal-shift-asked:u1')).toBe('1');
     nav.replace.mockReset();
     wrap(<ShiftLanding />);
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
@@ -187,7 +188,7 @@ describe('Start shift page', () => {
     serve(startData({ limited: true, profiles: [], handover: { openRequests: 0, meetings: 0, firstMeetingAt: null, text: 'Nothing open on these profiles.' } }));
     wrap(<StartShiftScreen />);
     expect(await screen.findByText('Your Lead has limited you to these profiles.')).toBeTruthy();
-    expect(screen.getByText('Your team has no profiles yet. Ask your Lead.')).toBeTruthy();
+    expect(screen.getByText('Your team has no profiles yet. The Super Admin adds them on the Team page.')).toBeTruthy();
     expect(screen.getByText('Nothing open on these profiles.')).toBeTruthy();
   });
 

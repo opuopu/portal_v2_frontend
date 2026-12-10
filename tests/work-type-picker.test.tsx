@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// T-338: Daily log on (FEATURE_DAILY_LOG), as before the switch; the other switches stay off.
+vi.mock('../src/lib/auth/features', () => ({ useFeatures: () => ({ clientUpdates: false, ai: false, dailyLog: true }), featuresOf: () => ({ clientUpdates: false, ai: false, dailyLog: true }) }));
 vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
 
 import { ApiError } from '../src/lib/api';
@@ -54,10 +56,11 @@ describe('type picker', () => {
 
   it('shows Operation only its own types, starting on Message', () => {
     panel('OPERATION');
-    expect(choices()).toEqual(['Message', 'Request info', 'Daily log', 'Draft', 'Delivery']);
+    // T-338 / ADR 0072: Draft and Delivery are back for Operation (a member's goes through QC); no Submit for QC.
+    expect(choices()).toEqual(['Message', 'Request info', 'Daily log', 'Draft', 'Delivery', 'Meeting']);
     expect(radio('Message').getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('radio', { name: 'Client issue' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'Meeting' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Submit for QC' })).toBeNull();
   });
 
   it('sends each choice as the kind the API takes', async () => {

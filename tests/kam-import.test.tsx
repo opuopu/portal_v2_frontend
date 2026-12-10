@@ -319,7 +319,8 @@ describe('Sync from KAM in a project', () => {
     serve(view({ canKamFill: true }));
     const notify = vi.fn();
     wrap(<ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Sync from KAM' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sync from KAM' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Filled from the KAM sheet: Operation team (Tech Squad).' }));
   });
 
@@ -327,7 +328,8 @@ describe('Sync from KAM in a project', () => {
     serve(view({ canKamFill: false }));
     wrap(<ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />);
     expect(await screen.findByRole('heading', { name: '12345 | AppCake | $250' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Sync from KAM' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Sync from KAM' })).toBeNull();
   });
 });
 

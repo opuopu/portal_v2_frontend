@@ -27,6 +27,8 @@ const draft = (over = {}) => ({
 });
 const route = (status: unknown, result: unknown) =>
   request.mockImplementation(async (path: string, opts?: { method?: string }) => {
+    // T-337: both feature switches on, so the panel shows by the AI status alone.
+    if (path === '/auth/me/access') return { systemRole: 'USER', menu: [], toolPermissions: [], features: { clientUpdates: true, ai: true } };
     if (path === '/ai/status') return status;
     if (path === '/ai/runs') return { resultId: 'r1', status: 'PENDING', label: 'AI draft' };
     if (path === '/ai/results/r1') return result;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AssigneeList, ProjectRow, StaleBanner, StatusTabs } from '../src/components/projects/project-parts';
+import { AssigneeList, ProjectRow, ProjectTable, StaleBanner, StatusTabs, SyncNote } from '../src/components/projects/project-parts';
 import { deadlineLabel, formatMoney, type Project, type StatusCounts } from '../src/lib/projects/types';
 
 afterEach(cleanup);
@@ -71,19 +71,59 @@ describe('status tabs', () => {
 
   it('shows a count on every tab and the total on All', () => {
     render(<StatusTabs counts={counts} value="" onChange={() => {}} />);
-    expect(screen.getByRole('button', { name: /^All 20$/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^WIP 5$/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Revision 0$/ })).toBeTruthy();
-    // The tabs are All, NRA, WIP, Revision, Delivered and Cancelled; there is no Issues tab.
-    expect(screen.getAllByRole('button').map((b) => (b.textContent ?? '').replace(/\s*\d+$/, ''))).toEqual(['All', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled']);
+    expect(screen.getByRole('tablist', { name: 'Status' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^All\s*20$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^WIP\s*5$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Revision\s*0$/ })).toBeTruthy();
+    // T-322: Open is every status but Delivered and Cancelled (1 + 5 + 0 + 2).
+    expect(screen.getByRole('tab', { name: /^Open\s*8$/ })).toBeTruthy();
+    // The tabs are All, Open, NRA, WIP, Revision, Delivered and Cancelled; there is no Issues tab.
+    expect(screen.getAllByRole('tab').map((b) => (b.textContent ?? '').replace(/\s*\d+$/, ''))).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled']);
+  });
+
+  it('shows the tabs without counts until the counts arrive', () => {
+    render(<StatusTabs counts={undefined} value="" onChange={() => {}} />);
+    expect(screen.getAllByRole('tab').map((b) => b.textContent)).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled']);
   });
 
   it('marks the chosen tab and reports a click', () => {
     const onChange = vi.fn();
     render(<StatusTabs counts={counts} value="WIP" onChange={onChange} />);
-    expect(screen.getByRole('button', { name: /^WIP/ }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /^Delivered/ }));
+    expect(screen.getByRole('tab', { name: /^WIP/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: /^Delivered/ }));
     expect(onChange).toHaveBeenCalledWith('DELIVERED');
+    fireEvent.click(screen.getByRole('tab', { name: /^All/ }));
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+});
+
+describe('sync note in the page header', () => {
+  const now = new Date('2026-11-26T10:30:00');
+
+  it('shows the last sync time while the data is fresh', () => {
+    render(<SyncNote status={{ registered: true, lastSyncAt: new Date('2026-11-26T10:00:00').toISOString(), stale: false }} now={now} />);
+    expect(screen.getByText(/^Sheet synced/)).toBeTruthy();
+  });
+
+  it('stays out of the way when the banner is showing', () => {
+    const a = render(<SyncNote status={{ registered: true, lastSyncAt: '2026-11-26T10:00:00.000Z', stale: true }} now={now} />);
+    expect(a.container.innerHTML).toBe('');
+    const b = render(<SyncNote status={{ registered: false, lastSyncAt: null, stale: true }} now={now} />);
+    expect(b.container.innerHTML).toBe('');
+    const c = render(<SyncNote status={undefined} now={now} />);
+    expect(c.container.innerHTML).toBe('');
+  });
+});
+
+describe('project table', () => {
+  it('names the five columns and holds the rows', () => {
+    render(
+      <ProjectTable>
+        <ProjectRow project={project()} now={new Date('2026-11-26T10:00:00.000Z')} />
+      </ProjectTable>,
+    );
+    for (const h of ['Client', 'Profile', 'Value', 'Status', 'Deadline']) expect(screen.getByText(h)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Projects' }).querySelectorAll('a').length).toBe(1);
   });
 });
 

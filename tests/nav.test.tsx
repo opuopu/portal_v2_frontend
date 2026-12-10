@@ -27,10 +27,10 @@ describe('menu', () => {
   it('uses one item shape: the current page is a pill with no left border, and collapsed items keep a tooltip', () => {
     render(<Nav menu={['my-work', 'chat']} collapsed />);
     const mine = screen.getByRole('link', { name: 'My Work' });
-    expect(mine.className).toContain('bg-brand-soft');
+    expect(mine.className).toContain('bg-side-active');
     expect(mine.className).not.toContain('border-l');
     expect(mine.getAttribute('title')).toBe('My Work');
-    expect(screen.getByRole('link', { name: 'Chat' }).className).not.toContain('bg-brand-soft');
+    expect(screen.getByRole('link', { name: 'Chat' }).className).not.toContain('bg-side-active');
   });
 
   it('puts a divider between the two groups', () => {

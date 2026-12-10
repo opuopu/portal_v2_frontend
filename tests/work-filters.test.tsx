@@ -56,7 +56,7 @@ afterEach(cleanup);
 describe('work filters', () => {
   it('hides both filters for members and leaders (no teams, no profiles)', async () => {
     serve({});
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
     expect(screen.queryByText('Teams')).toBeNull();
@@ -67,13 +67,16 @@ describe('work filters', () => {
   it('hides Profiles for Operation even if profiles came back, and shows it for Sales', async () => {
     const profiles = [{ id: 'pr1', name: 'Profile One', teamId: 't1', waiting: 2 }];
     serve({ sides: ['OPERATION'], teams: [team('t1', 'Ops A'), team('t2', 'Ops B')], profiles });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(await screen.findByText('Teams')).toBeTruthy();
     expect(screen.queryByText('Profiles')).toBeNull();
     cleanup();
     serve({ sides: ['SALES'], teams: [], profiles });
     wrap(<MyWorkScreen side="SALES" />);
+    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
+    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(await screen.findByText('Profiles')).toBeTruthy();
     expect(screen.queryByText('Teams')).toBeNull();
@@ -82,7 +85,7 @@ describe('work filters', () => {
   it('sends the restored team selection on the first request, with no unfiltered request before it', async () => {
     window.localStorage.setItem('mywork.teamFilter.u1.mywork', JSON.stringify(['t2']));
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     expect(calls('/work/open-projects')).toEqual(['/work/open-projects?teamIds=t2']);
     expect(screen.getByRole('button', { name: 'Remove Ops B' })).toBeTruthy();
@@ -92,7 +95,7 @@ describe('work filters', () => {
   it('drops IDs that are no longer in /work/me, and falls back to All when none are left', async () => {
     window.localStorage.setItem('mywork.teamFilter.u1.mywork', JSON.stringify(['t1', 'gone']));
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     expect(calls('/work/open-projects')).toEqual(['/work/open-projects?teamIds=t1']);
     cleanup();
@@ -101,12 +104,12 @@ describe('work filters', () => {
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
     wrap(<MeetingsView />);
     await waitFor(() => expect(calls('/work/meetings')).toHaveLength(1));
-    expect(calls('/work/meetings')[0]).toBe('/work/meetings?when=upcoming');
+    expect(calls('/work/meetings')[0]).toBe('/work/meetings?when=upcoming&page=1&limit=20');
   });
 
   it('shows the Operation team on every row and the Sort menu only when more than one team is in view', async () => {
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     expect(screen.getByText('Ops A')).toBeTruthy();
     expect(screen.queryByText('Sales A')).toBeNull();
@@ -114,7 +117,7 @@ describe('work filters', () => {
     cleanup();
     window.localStorage.setItem('mywork.teamFilter.u1.mywork', JSON.stringify(['t1']));
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull();
   });
