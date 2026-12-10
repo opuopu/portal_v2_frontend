@@ -33,7 +33,7 @@ function writeIds(key: string, ids: string[]) {
  * The filters of one page. `ready` turns true only once /work/me has loaded and the remembered selection is restored,
  * so the first filtered request already carries it. IDs that are no longer in /work/me are dropped (none left means All).
  */
-export function useWorkFilters(page: FilterPage) {
+export function useWorkFilters(page: FilterPage, initialTeamIds?: string[], initialProfileIds?: string[]) {
   const { user } = useSession();
   const userId = user?.id ?? 'anon';
   const me = useQuery({ queryKey: ['work', 'me'], queryFn: () => api.request<WorkMe>('/work/me'), retry: false });
@@ -44,9 +44,19 @@ export function useWorkFilters(page: FilterPage) {
   const profilesOn = sides.includes('SALES') && allProfiles.length > 0;
 
   const [picked, setPicked] = useState<Picked | null>(null);
+  const initialKey = (initialTeamIds ?? []).join(',');
+  const initialProfileKey = (initialProfileIds ?? []).join(',');
   const restored = useMemo<Picked | null>(
-    () => (settled ? { teamIds: readIds(teamKeyOf(userId, page)), profileIds: readIds(profileKeyOf(userId)) } : null),
-    [settled, userId, page],
+    // T-322: a link from the dashboard starts on its team; the remembered selection is left as it was until the person changes it.
+    // T-334: a link from the Live profiles board (?profile=) starts on that profile the same way.
+    () =>
+      settled
+        ? {
+            teamIds: initialKey ? initialKey.split(',') : readIds(teamKeyOf(userId, page)),
+            profileIds: initialProfileKey ? initialProfileKey.split(',') : readIds(profileKeyOf(userId)),
+          }
+        : null,
+    [settled, userId, page, initialKey, initialProfileKey],
   );
   const base = picked ?? restored;
   const ready = base !== null;

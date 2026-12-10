@@ -5,10 +5,11 @@ import { TEXT } from '@/lib/shifts';
 // All text is from docs/03-design/v4-ui-wording.md (3.5 to 3.11, Friendly error messages).
 
 export type Named = { id: string; name: string };
-export type Stage = 'TODO' | 'IN_PROGRESS' | 'WAITING_ON_SALES' | 'QC' | 'DELIVERY_REQUESTED' | 'DONE';
+export type Stage = 'TODO' | 'IN_PROGRESS' | 'WAITING_ON_SALES' | 'QC' | 'QC_FAILED' | 'DELIVERY_REQUESTED' | 'DELIVERED' | 'REVISION' | 'DONE';
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH';
 export type Suggestion = { userId: string; name: string; label: string };
-export type DeskMember = { id: string; name: string; activeOrders: number; offToday: boolean; line: string };
+/** `self`: ADR 0074, the Manager above the team, listed first as "Me (Manager)" in their own Assign list only. */
+export type DeskMember = { id: string; name: string; activeOrders: number; offToday: boolean; line: string; self?: boolean };
 
 export type NewOrder = {
   orderId: string;
@@ -27,11 +28,12 @@ export type NewOrder = {
   /** T-313: the AI summary; only sent to the Lead and the backup. Missing = not for this person. */
   aiSummary?: { resultId: string; label: string; text: string | null; writing: boolean } | null;
 };
-export type DeskTicket = { id: string; name: string; client: string; projectName: string; projectId: string; orderNumber: string | null; ageText?: string | null; ownerLine: string | null };
+export type DeskTicket = { id: string; name: string; client: string; projectName: string; projectId: string; orderNumber: string | null; ageText?: string | null; ownerLine: string | null; /** The team that owns the ticket: Delivered By, else the project's team. */ teamId?: string | null; /** T-322: the project's own Operation team. */ projectTeamId?: string | null };
 export type Desk = {
   teams: string[];
   backupFor: { teamId: string; leadId: string; leadName: string; until: string }[];
-  counts: { newOrders: number; qcWaiting: number; atRisk: number; openTickets: number };
+  /** T-327: `late` is the Late rows of the Needs attention list; `waitingOnUs` is the one ticket count (= openTickets). */
+  counts: { newOrders: number; qcWaiting: number; atRisk: number; openTickets: number; late?: number; waitingOnUs?: number };
   newOrders: NewOrder[];
   openTickets: DeskTicket[];
   members: { teamId: string; members: DeskMember[] }[];
@@ -102,13 +104,17 @@ export const assignListKey = (orderId: string) => ['ops', 'assign-list', orderId
 export const helpersKey = (projectId: string) => ['ops-desk', 'helpers', projectId] as const;
 /** The menu's question "may this person open the Ops desk?". Not under OPS_DESK_KEY, so live events do not re-ask it. */
 
-export const BOARD_STAGES = ['TODO', 'IN_PROGRESS', 'WAITING_ON_SALES', 'QC', 'DELIVERY_REQUESTED'] as const;
+// ADR 0068: the board's columns, the same list as the server's BOARD_STAGES.
+export const BOARD_STAGES = ['TODO', 'IN_PROGRESS', 'WAITING_ON_SALES', 'QC', 'QC_FAILED', 'DELIVERY_REQUESTED', 'REVISION'] as const;
 export const STAGE_LABEL: Record<Stage, string> = {
   TODO: 'To do',
   IN_PROGRESS: 'In progress',
   WAITING_ON_SALES: 'Waiting on Sales',
   QC: 'QC',
+  QC_FAILED: 'QC failed',
   DELIVERY_REQUESTED: 'Delivery requested',
+  DELIVERED: 'Delivered',
+  REVISION: 'Revision',
   DONE: 'Done',
 };
 export const PRIORITIES: [Priority, string][] = [
@@ -123,7 +129,9 @@ export const QC_ITEMS = [
 ] as const;
 
 export const DESK_TEXT = {
-  title: 'Ops desk',
+  // T-323: the desk is "My dashboard" for Operation people; the Super Admin's menu still calls it the Ops desk.
+  title: 'My dashboard',
+  adminTitle: 'Ops desk',
   noNewOrders: 'No new orders.',
   noTickets: 'No open tickets.',
   deadlineHint: 'Starts at one day before the KAM deadline.',
@@ -136,6 +144,7 @@ export const DESK_TEXT = {
   noLog: 'No log yet',
   reassignNote: 'Open tickets move with the order.',
   escalated: 'Sent to the Sales Lead.',
+  escalatedToManager: 'Escalated to the Operation Manager.',
   noAttention: 'Nothing needs attention.',
   tickAll: 'Tick every item, or send it back.',
   passed: 'Passed. Sales has been asked to deliver.',
@@ -165,6 +174,8 @@ const KNOWN: RegExp[] = [
   /^Write what you need from Sales\.$/,
   /^Already sent to the Sales Lead\. Try again in .{1,20}\.$/,
   /^This profile's Sales team has no Lead yet\.$/,
+  /^This order is already escalated\.$/,
+  /^This team's service line has no Operation Manager yet\.$/,
   /^Already a helper on this project\.$/,
   /^You cannot do this\. Ask your Lead\.$/,
   /^You have view-only access\.$/,

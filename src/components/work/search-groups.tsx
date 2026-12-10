@@ -51,6 +51,7 @@ export function SearchGroups({
   onKam,
   onMaintenance,
   notify,
+  only,
 }: {
   /** The text searched for (already trimmed and paused). */
   term: string;
@@ -62,6 +63,11 @@ export function SearchGroups({
   onKam: (row: SearchKamRow) => void;
   onMaintenance: () => void;
   notify: Notify;
+  /**
+   * Shows only these groups, under another list (Sales on My tickets: the ticket list answers the typed text, these
+   * groups add what it cannot hold). Searching and nothing found then show nothing, so the list above speaks alone.
+   */
+  only?: GroupKey[];
 }) {
   const q = useQuery({
     queryKey: ['work', 'search-groups', term],
@@ -99,6 +105,7 @@ export function SearchGroups({
     }
   };
 
+  if (only && (q.isPending || (q.isError && !q.data))) return null;
   if (q.isPending) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">Searching…</p>;
   if (q.isError && !q.data)
     return (
@@ -107,7 +114,11 @@ export function SearchGroups({
       </p>
     );
 
-  const groups = GROUP_ORDER.map((k) => (q.data?.groups ?? []).find((g) => g.key === k)).filter((g): g is SearchGroup => !!g && g.rows.length > 0);
+  const groups = GROUP_ORDER.filter((k) => !only || only.includes(k))
+    .map((k) => (q.data?.groups ?? []).find((g) => g.key === k))
+    .filter((g): g is SearchGroup => !!g && g.rows.length > 0);
+
+  if (only && groups.length === 0) return null;
 
   if (groups.length === 0)
     return (
@@ -343,5 +354,35 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
         </Dialog>
       )}
     </div>
+  );
+}
+
+/**
+ * T-320: for the Operation side, who holds the project's Sales profile right now, as one small chip in the project
+ * header: a green dot and "Sales: <name>", or an amber dot and "Sales: nobody holding". Shares the held-by line's
+ * query and asks again every 30 seconds and on window focus, so it follows a take over or a release.
+ */
+export function HolderChip({ projectId, initial }: { projectId: string; initial: Holding | null | undefined }) {
+  const q = useQuery({
+    queryKey: ['work', 'project', projectId, 'holding'],
+    queryFn: async () => (await api.request<ProjectView>(`/work/projects/${projectId}?peek=1`)).holding ?? null,
+    initialData: initial ?? null,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const h = q.data;
+  if (!h) return null;
+  return (
+    <span
+      role="status"
+      data-holder-chip
+      title={heldLineText(h)}
+      className="inline-flex h-6 max-w-[260px] shrink-0 items-center gap-1.5 self-center rounded-full border border-line bg-paper px-2 text-[12px] text-ink"
+    >
+      <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-warn-ink')} />
+      <span className="truncate">{h.holder ? `Sales: ${h.holder.name}` : 'Sales: nobody holding'}</span>
+    </span>
   );
 }

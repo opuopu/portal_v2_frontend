@@ -21,6 +21,9 @@ export function noticeHref(n: Pick<AppNotification, 'type' | 'payload'>): string
   if (meeting) return `/meetings?meeting=${meeting}`;
   const issue = str(p, 'issueId');
   if (issue) return project ? `/issues?projectId=${project}&issue=${issue}` : `/issues?issue=${issue}`;
+  // A new project for the team, or a person added to one, opens the Projects page: there is no thread yet on My tickets.
+  if (n.type === 'PROJECT_BULK_ASSIGNED') return '/projects';
+  if (project && (n.type === 'PROJECT_TEAM_CHANGED' || n.type === 'PROJECT_ASSIGNED')) return `/projects/${project}`;
   if (!project) return '/my-work';
   const item = str(p, 'itemId');
   return `/my-work?project=${project}${item ? `&item=${item}` : ''}`;

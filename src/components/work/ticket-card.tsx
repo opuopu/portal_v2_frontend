@@ -20,6 +20,7 @@ import {
   type Ticket,
   type TicketTiming,
 } from '@/lib/work/tickets';
+import { ageIsRed, ageText } from '@/lib/work/ops-thread';
 import type { WorkEvent } from '@/lib/work/v2';
 
 // T-301 (v4 wording 3.2): the ticket card on a bubble, the Project panel's "Open tickets" and the ticket counts.
@@ -172,13 +173,42 @@ export function ItemTicket({ itemId, events }: { itemId: string; events: WorkEve
   );
 }
 
+/**
+ * T-326: the state of a ticket bubble, as one small chip in the bubble's header: "Open · 3 h" (red after 12 hours),
+ * "Answered" when the owner's reply closed it, or "Closed". Nothing when the item has no ticket.
+ */
+export function ItemTicketState({ itemId, events }: { itemId: string; events: WorkEvent[] }) {
+  const ctx = useContext(Ctx);
+  const now = useNow();
+  const ev = ticketFromEvents(events);
+  const done = ctx?.closed.get(itemId);
+  const open = ctx?.byItem.get(itemId);
+  const chip = 'inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-[12px] font-medium whitespace-nowrap';
+  if (ev.closedAt || done) {
+    const answered = ev.answered && !done;
+    return (
+      <span data-ticket-chip={answered ? 'answered' : 'closed'} className={cn(chip, answered ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-subtle text-ink-2')}>
+        {answered ? 'Answered' : 'Closed'}
+      </span>
+    );
+  }
+  const openedAt = open?.openedAt ?? ev.openedAt;
+  if (!openedAt) return null;
+  const red = ageIsRed(openedAt, now);
+  return (
+    <span data-ticket-chip="open" className={cn(chip, red ? 'bg-chip-danger-bg text-chip-danger-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}>
+      Open · {ageText(openedAt, now)}
+    </span>
+  );
+}
+
 /** Project panel: the heading "Open tickets" with the list, or "No open tickets." Folded like the Orders list. */
 export function OpenTickets({ projectId }: { projectId: string }) {
   const q = useProjectTickets(projectId);
   if (q.isLoading) return null;
   const tickets = q.data?.tickets ?? [];
   return (
-    <details className="mt-2 rounded-lg border border-line bg-paper">
+    <details className="mt-2 rounded-lg bg-paper shadow-card">
       <summary className={cn('cursor-pointer px-3 py-2 font-serif text-[15px] font-semibold text-ink', FOCUS)}>
         Open tickets{tickets.length > 0 && <span className="ml-1.5 font-sans text-[13px] font-medium text-ink-2">{tickets.length}</span>}
       </summary>

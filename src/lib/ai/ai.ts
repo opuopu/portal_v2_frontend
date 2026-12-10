@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api';
+import { useFeatures } from '@/lib/auth/features';
 
 // T-311 (ADR 0063): reusable AI hooks. `useAiStatus` says whether AI may be used now, `useAiRun` queues one run
 // (POST /ai/runs) and `useAiResult` reads it (GET /ai/results/:id). The server sends `ai.result` (ids only) when a
@@ -37,8 +38,10 @@ export function emitAiResult(data: unknown): boolean {
 /** AI hides itself when it is off or not set up; "paused for today" shows only when capped. */
 export const aiVisible = (s: AiStatus | undefined): boolean => !!s && (s.available || s.reason === 'CAPPED');
 
+/** T-337: while FEATURE_AI is off the status is never asked, so every AI part (which checks `aiVisible`) stays hidden. */
 export function useAiStatus(enabled = true) {
-  return useQuery({ queryKey: AI_STATUS_KEY, queryFn: () => api.request<AiStatus>('/ai/status'), enabled, staleTime: 60_000, retry: false });
+  const { ai } = useFeatures();
+  return useQuery({ queryKey: AI_STATUS_KEY, queryFn: () => api.request<AiStatus>('/ai/status'), enabled: enabled && ai, staleTime: 60_000, retry: false });
 }
 
 export function useAiResult<V = Record<string, unknown>>(resultId: string | null) {

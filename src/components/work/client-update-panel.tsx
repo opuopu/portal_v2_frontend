@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '@/lib/api';
 import { aiVisible, useAiRun, useAiStatus } from '@/lib/ai/ai';
+import { useFeatures } from '@/lib/auth/features';
 import { invalidateSalesDesk } from '@/lib/work/sales-desk';
 
 // T-311 (ADR 0063, spec Part 8 item 1): "Write client update" for Sales. The draft is shown as "AI draft" with its
@@ -25,11 +26,13 @@ const errorLine = (e: unknown) => (e instanceof ApiError && e.status !== 429 && 
 
 export function ClientUpdatePanel({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
-  const status = useAiStatus();
+  // T-337: part of both features: the AI draft (FEATURE_AI) and Mark client updated (FEATURE_CLIENT_UPDATES).
+  const { clientUpdates } = useFeatures();
+  const status = useAiStatus(clientUpdates);
   const ai = useAiRun<ClientUpdateView>(CLIENT_UPDATE_FEATURE, projectId);
   const [copied, setCopied] = useState(false);
   const [marked, setMarked] = useState<'idle' | 'busy' | 'done' | string>('idle');
-  if (!aiVisible(status.data)) return null;
+  if (!clientUpdates || !aiVisible(status.data)) return null;
 
   const paused = status.data?.reason === 'CAPPED';
   const r = ai.result;
@@ -62,7 +65,7 @@ export function ClientUpdatePanel({ projectId }: { projectId: string }) {
   };
 
   return (
-    <section aria-label="Client update" className="mx-auto w-full max-w-[820px] px-4 pb-2">
+    <section aria-label="Client update" className={(capped && !ok) || ai.waiting || ok ? 'w-full basis-full' : 'min-w-0 max-w-full'}>
       {capped && !ok ? (
         <p role="status" className="text-[13px] text-ink-2">
           {PAUSED_TEXT}
@@ -72,7 +75,7 @@ export function ClientUpdatePanel({ projectId }: { projectId: string }) {
           Writing…
         </p>
       ) : ok ? (
-        <div className="rounded-xl border border-line bg-paper p-3" data-ai-draft>
+        <div className="rounded-xl bg-paper shadow-card p-3" data-ai-draft>
           <p className="mb-1 text-[12px] font-medium text-ink-2">{r.label || 'AI draft'}</p>
           <p className="text-[14px] break-words whitespace-pre-wrap text-ink">{r.text}</p>
           {(r.flagged?.dates || r.flagged?.prices) ? (

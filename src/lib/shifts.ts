@@ -215,7 +215,7 @@ export const shiftAllowsKey = (userId: string) => ['shift', 'allows', userId] as
 export const LIVE_TEXT = {
   title: 'Live profiles',
   nobody: 'Nobody',
-  noProfiles: 'Your team has no profiles yet. Ask your Manager to assign one.',
+  noProfiles: 'Your team has no profiles yet. The Super Admin adds them on the Team page.',
   allStations: 'All stations',
   nobodyOnShift: 'Nobody is on shift.',
   allowHint: 'Nothing ticked means all team profiles.',

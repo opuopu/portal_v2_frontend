@@ -75,7 +75,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
         <Command.List
           // Keep focus in the box while a suggestion is pressed.
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute inset-x-0 top-11 z-20 max-h-[320px] overflow-y-auto rounded-lg border border-line bg-white py-1"
+          className="absolute inset-x-0 top-11 z-20 max-h-[320px] overflow-y-auto rounded-lg border border-line bg-paper py-1"
         >
           {!search.trim() && items.length > 0 && <p className="px-3 py-1 text-[12px] text-ink-3">Recent</p>}
           {waiting && items.length === 0 ? (

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
 import { ApiError, api as defaultApi, type ApiClient } from '@/lib/api';
 import { useAccess, type Access } from '@/lib/auth/access';
+import { featuresOf } from '@/lib/auth/features';
 import { isForbidden } from '@/lib/ops/team';
 import { SHIFT_KEY, TEXT, shiftHint, type ShiftTime } from '@/lib/shifts';
 import { TicketHours, mayEditTicketHours, useTicketHours } from './ticket-hours';
@@ -140,7 +141,7 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
       ) : rows.length === 0 ? (
         <p className="text-[13px] text-ink-2">No shifts yet.</p>
       ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((s) =>
             open === s.id ? (
               <li key={s.id}>
@@ -197,7 +198,7 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
         </p>
       )}
       {open === 'new' ? (
-        <div className="rounded-xl border border-line bg-paper">
+        <div className="rounded-xl bg-paper shadow-card">
           <ShiftForm idPrefix="shift-new" initial={EMPTY} busy={busy} error={error} onCancel={() => start(null)} onSave={(d) => save.mutate({ id: null, body: d })} />
         </div>
       ) : (
@@ -220,7 +221,8 @@ export function SettingsPage({ client = defaultApi }: { client?: ApiClient }) {
     <div className="max-w-md space-y-10">
       <h1>Settings</h1>
       {shifts && <ShiftTimes client={client} />}
-      {access.data?.systemRole === 'SUPER_ADMIN' && <AiSettings />}
+      {/* T-337: no AI settings while FEATURE_AI is off (the /ai routes answer 403). */}
+      {access.data?.systemRole === 'SUPER_ADMIN' && featuresOf(access.data).ai && <AiSettings />}
       <TicketHours client={client} canEdit={mayEditTicketHours(access.data)} />
       {!shifts && noHours && <p className="text-sm text-ink-2">{TEXT.notAllowed}</p>}
     </div>

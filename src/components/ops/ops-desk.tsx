@@ -2,16 +2,24 @@
 
 import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlarmClock, ClipboardCheck, Inbox } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
-import { OffTodayList } from '@/components/team/ops-backup';
+import { EmptyState, ErrorState, Skeleton, TOAST_MS } from '@/components/ui/feedback';
+import { RowMenu } from '@/components/ui/menu';
+import { FilterPills, PageHeader } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
 import { api as defaultApi, type ApiClient } from '@/lib/api';
+import { seesDashboard, seesMyTasks, seesOpsDesk, useAccess } from '@/lib/auth/access';
+import { useSession } from '@/lib/auth/session';
 import { isWebUrl } from '@/lib/ops/types';
 import { TEXT } from '@/lib/shifts';
+import { backupsKey, formatDay, type BackupList } from '@/lib/ops/team';
+import { useMyProjects } from '@/lib/work/my-projects';
+import { MyDashboardScreen } from './my-dashboard';
+import { MyProjects } from './my-projects';
 import {
   ATTENTION_KEY,
   BOARD_KEY,
@@ -37,22 +45,32 @@ import {
   type QcOrder,
   type Stage,
 } from '@/lib/ops/desk';
+import { MY_DASHBOARD_BOXES, STAT_TINT, StatBoxes, TeamSummary, type BoxAction, type StatBox } from '@/components/dashboard/team-summary';
+import { isOpsManagerView, useTeamDashboard } from '@/lib/work/dashboard';
+import { ManagerDashboard } from './manager-dashboard';
+import { ThreadFrom, useThreadHref } from '@/lib/work/thread-link';
+import { TicketsBlock } from './tickets-block';
 import { AskSalesDialog, AssignDialog, ErrorLine, HelperDialog, SendBackDialog } from './ops-desk-dialogs';
 
-// T-303, T-304 (ADR 0060 §6, C8): the Ops desk. Four cards that open their lists, New orders with Assign, and the
-// Board, Needs attention and QC tabs. Text is from docs/03-design/v4-ui-wording.md 3.5 to 3.11.
+// T-303, T-304 (ADR 0060 §6, C8): the Ops desk. Text is from docs/03-design/v4-ui-wording.md 3.5 to 3.11.
+// T-321: one row of pills with counts opens each list; every row is a card with one main action and the rest in "⋯".
 
-type View = 'new' | 'tickets' | 'board' | 'attention' | 'qc';
+// T-323: 'mine' is the Lead's own orders (the old My tasks page), shown only to a Lead who is in an Operation team.
+type View = 'new' | 'tickets' | 'board' | 'attention' | 'qc' | 'mine';
 type OrderRef = { orderId: string; projectId: string; client: string; orderNumber: string | null };
 type Open =
   | { kind: 'assign' | 'reassign' | 'ask'; order: OrderRef }
   | { kind: 'helper'; order: OrderRef }
   | { kind: 'send-back'; order: OrderRef; assigneeName: string | null };
-type Ctx = { client: ApiClient; open: (o: Open) => void; say: (message: string) => void };
+type Ctx = { client: ApiClient; open: (o: Open) => void; say: (message: string) => void; /** T-327: one team's lists only (a Manager opened that team's Lead view). */ teamId?: string | null };
+/** A list's route and query key, narrowed to one team when a Manager opened it. The server checks the team again. */
+const listOf = (key: readonly string[], path: string, teamId?: string | null) => ({
+  queryKey: teamId ? ([...key, teamId] as const) : key,
+  path: teamId ? `${path}?teamId=${encodeURIComponent(teamId)}` : path,
+});
 
 const target = (o: OrderRef) => ({ orderId: o.orderId, projectId: o.projectId, client: o.client, title: orderTitle(o) });
-const projectHref = (projectId: string) => `/my-work?project=${projectId}`;
-const panel = 'rounded-xl border border-line bg-paper';
+const panel = 'rounded-xl bg-paper shadow-card';
 const loadError = (e: unknown) => (isForbidden(e) ? deskError(e) : TEXT.loadFailed);
 
 const Loading = () => (
@@ -62,14 +80,39 @@ const Loading = () => (
   </div>
 );
 
-const ProjectLink = ({ order }: { order: OrderRef }) => (
-  <Link href={projectHref(order.projectId)} className="font-medium text-ink underline-offset-4 hover:underline">
-    {orderTitle(order)}
-  </Link>
-);
+/** Line 1 of a row: the client as the link to the project, the order number in grey, then chips. */
+function RowTitle({ order, children }: { order: OrderRef; children?: ReactNode }) {
+  const projectHref = useThreadHref();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <Link href={projectHref(order.projectId)} aria-label={orderTitle(order)} className="font-medium break-words text-ink underline-offset-4 hover:underline">
+        {order.client}
+      </Link>
+      {order.orderNumber && (
+        <span aria-hidden className="text-[13px] text-ink-3">
+          #{order.orderNumber.replace(/^#/, '')}
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
 
-/** New orders: not assigned yet. Assign, the one-click "Assign to <last assignee>", Ask Sales and Add helper. */
-export function NewOrders({ orders, client, open, say }: Ctx & { orders: NewOrder[] }) {
+/** One row as its own card: the facts on the left, the actions on the right (under the facts on a phone). */
+function RowCard({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return (
+    <li className={cn(panel, 'flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4')}>
+      <div className="min-w-0 flex-1 space-y-1.5">{children}</div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </li>
+  );
+}
+
+const meta = 'text-[13px] break-words text-ink-2';
+const rows = 'space-y-2';
+
+/** New orders: not assigned yet. One main button (the suggested person, or Assign), Pick someone, and Ask Sales and Add helper in the menu. */
+export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: NewOrder[]; next?: Next }) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const quick = useMutation({
@@ -83,23 +126,49 @@ export function NewOrders({ orders, client, open, say }: Ctx & { orders: NewOrde
   });
   return (
     <section aria-labelledby="desk-new-heading" className="space-y-3">
-      <h2 id="desk-new-heading">New orders</h2>
+      <h2 id="desk-new-heading" className="sr-only">
+        New orders
+      </h2>
       <ErrorLine text={error} />
       {orders.length === 0 ? (
-        <EmptyState text={DESK_TEXT.noNewOrders} />
+        next ? (
+          <EmptyLine text={DESK_TEXT.noNewOrders} next={next} />
+        ) : (
+          <EmptyState text={DESK_TEXT.noNewOrders} />
+        )
       ) : (
-        <ul className={cn(panel, 'divide-y divide-line')}>
+        <ul className={rows}>
           {orders.map((o) => (
-            <li key={o.orderId} className="space-y-2 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <ProjectLink order={o} />
-                {o.risk && (
-                  <span className="flex items-center gap-1.5 text-[13px] text-ink-2">
-                    Risk <Chip tone={o.risk.code === 'LATE' ? 'danger' : 'warn'}>{o.risk.label}</Chip>
-                  </span>
-                )}
-              </div>
-              <p className="text-[13px] break-words text-ink-2">
+            <RowCard
+              key={o.orderId}
+              actions={
+                <>
+                  {o.suggestion ? (
+                    <>
+                      <Button size="sm" disabled={quick.isPending} onClick={() => quick.mutate(o)}>
+                        {o.suggestion.label || `Assign to ${o.suggestion.name}`}
+                      </Button>
+                      <Button size="sm" variant="outline" aria-label={`Pick someone for ${orderTitle(o)}`} onClick={() => open({ kind: 'assign', order: o })}>
+                        Pick someone
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" aria-label={`Assign ${orderTitle(o)}`} onClick={() => open({ kind: 'assign', order: o })}>
+                      Assign
+                    </Button>
+                  )}
+                  <RowMenu
+                    label={`More actions ${orderTitle(o)}`}
+                    items={[
+                      { label: 'Ask Sales', onSelect: () => open({ kind: 'ask', order: o }) },
+                      { label: 'Add helper', onSelect: () => open({ kind: 'helper', order: o }) },
+                    ]}
+                  />
+                </>
+              }
+            >
+              <RowTitle order={o}>{o.risk && <Chip tone={o.risk.code === 'LATE' ? 'danger' : 'warn'}>{o.risk.label}</Chip>}</RowTitle>
+              <p className={meta}>
                 {[o.projectName, o.profileName, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
                 {o.instructionUrl && isWebUrl(o.instructionUrl) && (
                   <>
@@ -111,23 +180,7 @@ export function NewOrders({ orders, client, open, say }: Ctx & { orders: NewOrde
                 )}
               </p>
               <OrderSummary orderId={o.orderId} projectId={o.projectId} summary={o.aiSummary} />
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" aria-label={`Assign ${orderTitle(o)}`} onClick={() => open({ kind: 'assign', order: o })}>
-                  Assign
-                </Button>
-                {o.suggestion && (
-                  <Button size="sm" variant="outline" disabled={quick.isPending} onClick={() => quick.mutate(o)}>
-                    {o.suggestion.label || `Assign to ${o.suggestion.name}`}
-                  </Button>
-                )}
-                <Button size="sm" variant="outline" aria-label={`Ask Sales ${orderTitle(o)}`} onClick={() => open({ kind: 'ask', order: o })}>
-                  Ask Sales
-                </Button>
-                <Button size="sm" variant="ghost" aria-label={`Add helper ${orderTitle(o)}`} onClick={() => open({ kind: 'helper', order: o })}>
-                  Add helper
-                </Button>
-              </div>
-            </li>
+            </RowCard>
           ))}
         </ul>
       )}
@@ -135,21 +188,40 @@ export function NewOrders({ orders, client, open, say }: Ctx & { orders: NewOrde
   );
 }
 
-function OpenTickets({ desk }: { desk: Desk }) {
+/** Open tickets: the ticket and its order, who owns it and how old it is, and Open to answer it in the project. */
+function OpenTickets({ tickets, next }: { tickets: Desk['openTickets']; next?: Next }) {
+  const projectHref = useThreadHref();
   return (
     <section aria-labelledby="desk-tickets-heading" className="space-y-3">
-      <h2 id="desk-tickets-heading">Open tickets</h2>
-      {desk.openTickets.length === 0 ? (
-        <EmptyState text={DESK_TEXT.noTickets} />
+      <h2 id="desk-tickets-heading" className="sr-only">
+        Open tickets
+      </h2>
+      {tickets.length === 0 ? (
+        next ? (
+          <EmptyLine text={DESK_TEXT.noTickets} next={next} />
+        ) : (
+          <EmptyState text={DESK_TEXT.noTickets} />
+        )
       ) : (
-        <ul className={cn(panel, 'divide-y divide-line')}>
-          {desk.openTickets.map((t) => (
-            <li key={t.id} className="px-4 py-3 text-sm">
-              <Link href={projectHref(t.projectId)} className="font-medium text-ink underline-offset-4 hover:underline">
-                {t.name} · {orderTitle(t)}
-              </Link>
-              <p className="text-[13px] break-words text-ink-2">{[t.projectName, t.ownerLine, t.ageText].filter(Boolean).join(' · ')}</p>
-            </li>
+        <ul className={rows}>
+          {tickets.map((t) => (
+            <RowCard
+              key={t.id}
+              actions={
+                <Button asChild size="sm" variant="outline">
+                  <Link href={projectHref(t.projectId)} aria-label={`Open ticket ${t.name}`}>
+                    Open
+                  </Link>
+                </Button>
+              }
+            >
+              <div className="text-sm">
+                <Link href={projectHref(t.projectId)} className="font-medium break-words text-ink underline-offset-4 hover:underline">
+                  {t.name} · {orderTitle(t)}
+                </Link>
+              </div>
+              <p className={meta}>{[t.projectName, t.ownerLine, t.ageText].filter(Boolean).join(' · ')}</p>
+            </RowCard>
           ))}
         </ul>
       )}
@@ -180,7 +252,7 @@ function MoveMenu({ card, onMove, disabled }: { card: BoardCard; onMove: (stage:
         Move
       </Button>
       {shown && (
-        <div role="menu" className="absolute top-full left-0 z-20 mt-1 min-w-44 rounded-lg border border-line bg-paper p-1">
+        <div role="menu" className="absolute top-full left-0 z-20 mt-1 min-w-44 rounded-lg bg-paper shadow-card p-1">
           {BOARD_STAGES.filter((s) => s !== card.stage).map((s) => (
             <button
               key={s}
@@ -201,31 +273,102 @@ function MoveMenu({ card, onMove, disabled }: { card: BoardCard; onMove: (stage:
   );
 }
 
-/** Board: five columns by stage. A card moves with its Move menu; a refused move shows the server's sentence. */
-export function BoardTab({ client, open, say }: Ctx) {
+/**
+ * Where a card may be dropped: any other column of the board except Delivery requested, which only QC pass opens.
+ * The same server rule decides in the end (POST /work/orders/:id/stage); this only keeps a drop that cannot work
+ * from being offered. The Move menu still lists every column, as before.
+ */
+export const canDropOn = (card: Pick<BoardCard, 'stage'>, stage: Stage): boolean => stage !== card.stage && stage !== 'DELIVERY_REQUESTED' && stage !== 'DONE';
+
+const moveCard = (b: Board, orderId: string, to: Stage): Board => {
+  const card = b.columns.flatMap((c) => c.cards).find((c) => c.orderId === orderId);
+  if (!card) return b;
+  const moved = { ...card, stage: to };
+  const columns = b.columns.map((c) => ({ ...c, cards: c.cards.filter((x) => x.orderId !== orderId) }));
+  // A stage with no column yet in the answer still gets the card.
+  if (!columns.some((c) => c.stage === to)) columns.push({ stage: to, label: STAGE_LABEL[to], cards: [] });
+  return { ...b, columns: columns.map((c) => (c.stage === to ? { ...c, cards: [moved, ...c.cards] } : c)) };
+};
+
+/**
+ * Board: five columns by stage. A card moves by dragging it onto another column or with its Move menu (keyboard and
+ * touch); both call the same route. A drop shows at once and goes back, with a toast, when the server refuses.
+ */
+export function BoardTab({ client, open, say, teamId }: Ctx) {
+  const projectHref = useThreadHref();
   const qc = useQueryClient();
-  const board = useQuery({ queryKey: BOARD_KEY, queryFn: () => client.request<Board>('/work/board'), retry: false });
+  const boardList = listOf(BOARD_KEY, '/work/board', teamId);
+  const board = useQuery({ queryKey: boardList.queryKey, queryFn: () => client.request<Board>(boardList.path), retry: false });
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [drag, setDrag] = useState<BoardCard | null>(null);
+  const [over, setOver] = useState<Stage | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
   const move = useMutation({
-    mutationFn: (v: { card: BoardCard; stage: Stage }) => client.request<{ message?: string }>(`/work/orders/${v.card.orderId}/stage`, { method: 'POST', body: { stage: v.stage } }),
+    mutationFn: (v: { card: BoardCard; stage: Stage; dropped?: boolean }) => client.request<{ message?: string }>(`/work/orders/${v.card.orderId}/stage`, { method: 'POST', body: { stage: v.stage } }),
+    onMutate: async (v) => {
+      if (!v.dropped) return { before: undefined };
+      // A drop moves the card at once; the board as it was is kept to put it back.
+      await qc.cancelQueries({ queryKey: boardList.queryKey });
+      const before = qc.getQueryData<Board>(boardList.queryKey);
+      if (before) qc.setQueryData<Board>(boardList.queryKey, moveCard(before, v.card.orderId, v.stage));
+      return { before };
+    },
     onSuccess: (res, v) => {
       setError(null);
       void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
       say(res?.message ?? `Moved to ${STAGE_LABEL[v.stage]}.`);
     },
-    onError: (e) => setError(deskError(e)),
+    onError: (e, v, ctx) => {
+      if (!v.dropped) return setError(deskError(e));
+      if (ctx?.before) qc.setQueryData<Board>(boardList.queryKey, ctx.before);
+      setToast(deskError(e));
+      void qc.invalidateQueries({ queryKey: BOARD_KEY });
+    },
   });
   if (board.isError) return <ErrorState text={loadError(board.error)} onRetry={() => void board.refetch()} />;
   if (!board.data) return <Loading />;
   const cardsOf = (stage: Stage) => board.data.columns.find((c) => c.stage === stage)?.cards ?? [];
+  const endDrag = () => {
+    setDrag(null);
+    setOver(null);
+  };
   return (
     <section aria-label="Board" className="space-y-3">
       <ErrorLine text={error} />
-      <div className="flex flex-col gap-3 lg:flex-row lg:overflow-x-auto lg:pb-2">
+      <div className="flex gap-3 overflow-x-auto pb-2">
         {BOARD_STAGES.map((stage) => {
           const cards = cardsOf(stage);
+          const target = !!drag && !move.isPending && canDropOn(drag, stage);
           return (
-            <section key={stage} aria-label={STAGE_LABEL[stage]} className="min-w-0 rounded-xl border border-line bg-surface-2 p-2 lg:min-w-[210px] lg:flex-1">
+            <section
+              key={stage}
+              aria-label={STAGE_LABEL[stage]}
+              data-drop={target && over === stage ? 'over' : undefined}
+              className={cn('w-[240px] shrink-0 rounded-xl border p-2 lg:w-auto lg:min-w-[210px] lg:flex-1', target && over === stage ? 'border-ink bg-brand-soft' : 'border-line bg-surface-2')}
+              onDragOver={(e) => {
+                // Only a column the card may move to takes the drop; the others stay as they are.
+                if (!target) return;
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                if (over !== stage) setOver(stage);
+              }}
+              onDragLeave={(e) => {
+                if (over === stage && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+              }}
+              onDrop={(e) => {
+                const card = drag;
+                endDrag();
+                if (!card || !target) return;
+                e.preventDefault();
+                setError(null);
+                move.mutate({ card, stage, dropped: true });
+              }}
+            >
               <h3 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold">
                 {STAGE_LABEL[stage]}
                 <span className="text-[13px] font-normal text-ink-2">{cards.length}</span>
@@ -234,37 +377,86 @@ export function BoardTab({ client, open, say }: Ctx) {
                 <p className="px-1 py-3 text-[13px] text-ink-2">{DESK_TEXT.emptyColumn}</p>
               ) : (
                 <ul className="space-y-2">
-                  {cards.map((c) => (
-                    <li key={c.orderId} className={cn(panel, 'space-y-1.5 p-3 text-sm')}>
-                      <Link href={projectHref(c.projectId)} className="block font-medium break-words text-ink underline-offset-4 hover:underline">
-                        {c.client} · {c.assignee?.name ?? DESK_TEXT.notAssigned}
-                      </Link>
-                      <p className="text-[13px] break-words text-ink-2">
-                        {[c.orderNumber ? `#${c.orderNumber.replace(/^#/, '')}` : null, `${c.progress ?? 0}%`, lastLogText(c.minutesSinceLastLog)].filter(Boolean).join(' · ')}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <MoveMenu card={c} disabled={move.isPending} onMove={(s) => move.mutate({ card: c, stage: s })} />
-                        <button type="button" className="text-[13px] text-brand underline underline-offset-4" aria-label={`Add helper ${orderTitle(c)}`} onClick={() => open({ kind: 'helper', order: c })}>
-                          Add helper
-                        </button>
-                      </div>
-                    </li>
-                  ))}
+                  {cards.map((c) => {
+                    const dragging = drag?.orderId === c.orderId;
+                    return (
+                      <li
+                        key={c.orderId}
+                        data-card={c.orderId}
+                        data-dragging={dragging || undefined}
+                        draggable={!move.isPending}
+                        onDragStart={(e) => {
+                          if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', c.orderId);
+                          }
+                          setDrag(c);
+                        }}
+                        onDragEnd={endDrag}
+                        className={cn('cursor-grab space-y-1.5 rounded-xl bg-paper p-3 text-sm active:cursor-grabbing', dragging ? 'border-2 border-ink opacity-60' : 'border border-line')}
+                      >
+                        <Link href={projectHref(c.projectId)} draggable={false} className="block font-medium break-words text-ink underline-offset-4 hover:underline">
+                          {c.client} · {c.assignee?.name ?? DESK_TEXT.notAssigned}
+                        </Link>
+                        <p className="text-[13px] break-words text-ink-2">
+                          {[c.orderNumber ? `#${c.orderNumber.replace(/^#/, '')}` : null, `${c.progress ?? 0}%`, lastLogText(c.minutesSinceLastLog)].filter(Boolean).join(' · ')}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <MoveMenu card={c} disabled={move.isPending} onMove={(s) => move.mutate({ card: c, stage: s })} />
+                          <button type="button" className="text-[13px] text-brand underline underline-offset-4" aria-label={`Add helper ${orderTitle(c)}`} onClick={() => open({ kind: 'helper', order: c })}>
+                            Add helper
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
           );
         })}
       </div>
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center px-4">
+          <p role="alert" data-toast className="rounded-lg bg-toast px-4 py-2 text-sm text-white">
+            {toast}
+          </p>
+        </div>
+      )}
     </section>
   );
 }
 
-const REASON_TONE: Record<string, 'danger' | 'warn'> = { LATE: 'danger', DEADLINE_TODAY: 'warn', NO_LOG_48H: 'warn', SALES_NOT_ANSWERING: 'warn' };
+const REASON_TONE: Record<string, 'danger' | 'warn'> = { LATE: 'danger', DEADLINE_TODAY: 'warn', NO_LOG_48H: 'warn', SALES_NOT_ANSWERING: 'warn', TICKET_UNANSWERED_12H: 'danger', UNASSIGNED_3H: 'warn', QC_WAITING_8H: 'warn' };
 
-/** Needs attention: each order with its reasons, and Reassign, Escalate to Sales Lead and Ask Sales. */
-export function AttentionTab({ client, open, say }: Ctx) {
-  const list = useQuery({ queryKey: ATTENTION_KEY, queryFn: () => client.request<Attention>('/work/needs-attention'), retry: false });
+/** An empty list as one line that points to the next thing to do. */
+type Next = { text: string; onSelect: () => void } | null;
+function EmptyLine({ text, next }: { text: string; next?: Next }) {
+  return (
+    <p data-empty-line className={cn(panel, 'px-4 py-2.5 text-sm text-ink-2')}>
+      {text.replace(/\.$/, '')}
+      {next && (
+        <>
+          {' · '}
+          <button type="button" onClick={next.onSelect} className="rounded font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
+            {next.text} → view
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
+/**
+ * Needs attention: each order with its reasons (late, due today, no log for 48 h, a ticket unanswered for 12 h, nobody
+ * assigned for 3 h, QC waiting for 8 h). Assign or Reassign is the main action, then Escalate (to the Operation
+ * Manager) and Open thread; Escalate to Sales Lead and Ask Sales stay in the menu.
+ */
+export function AttentionTab({ client, open, say, teamId, next }: Ctx & { next?: Next }) {
+  const projectHref = useThreadHref();
+  const qc = useQueryClient();
+  const from = listOf(ATTENTION_KEY, '/work/needs-attention', teamId);
+  const list = useQuery({ queryKey: from.queryKey, queryFn: () => client.request<Attention>(from.path), retry: false });
   const [error, setError] = useState<string | null>(null);
   const escalate = useMutation({
     mutationFn: (o: AttentionOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/escalate-sales`, { method: 'POST' }),
@@ -274,41 +466,76 @@ export function AttentionTab({ client, open, say }: Ctx) {
     },
     onError: (e) => setError(deskError(e)),
   });
+  // ADR 0068 §7: an Escalation ticket to the Operation Manager above the team.
+  const toManager = useMutation({
+    mutationFn: (o: AttentionOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/escalate`, { method: 'POST', body: {} }),
+    onSuccess: (res) => {
+      setError(null);
+      void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
+      say(res?.message ?? DESK_TEXT.escalatedToManager);
+    },
+    onError: (e) => setError(deskError(e)),
+  });
   if (list.isError) return <ErrorState text={loadError(list.error)} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Loading />;
   return (
     <section aria-labelledby="desk-attention-heading" className="space-y-3">
-      <h2 id="desk-attention-heading">Needs attention</h2>
+      <h2 id="desk-attention-heading" className="sr-only">
+        Needs attention
+      </h2>
       <ErrorLine text={error} />
       {list.data.orders.length === 0 ? (
-        <EmptyState text={DESK_TEXT.noAttention} />
+        next ? (
+          <EmptyLine text={DESK_TEXT.noAttention} next={next} />
+        ) : (
+          <EmptyState text={DESK_TEXT.noAttention} />
+        )
       ) : (
-        <ul className={cn(panel, 'divide-y divide-line')}>
+        <ul className={rows}>
           {list.data.orders.map((o) => (
-            <li key={o.orderId} className="space-y-2 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <ProjectLink order={o} />
+            <RowCard
+              key={o.orderId}
+              actions={
+                <>
+                  {o.assignee ? (
+                    <Button size="sm" aria-label={`Reassign ${orderTitle(o)}`} onClick={() => open({ kind: 'reassign', order: o })}>
+                      Reassign
+                    </Button>
+                  ) : (
+                    <Button size="sm" aria-label={`Assign ${orderTitle(o)}`} onClick={() => open({ kind: 'assign', order: o })}>
+                      Assign
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" aria-label={`Escalate ${orderTitle(o)}`} disabled={toManager.isPending} onClick={() => toManager.mutate(o)}>
+                    Escalate
+                  </Button>
+                  <Button asChild size="sm" variant="ghost">
+                    <Link href={projectHref(o.projectId)} aria-label={`Open thread ${orderTitle(o)}`}>
+                      Open thread
+                    </Link>
+                  </Button>
+                  <RowMenu
+                    label={`More actions ${orderTitle(o)}`}
+                    items={[
+                      // One escalation at a time, as the button was while a request was on its way.
+                      { label: 'Escalate to Sales Lead', onSelect: () => !escalate.isPending && escalate.mutate(o) },
+                      { label: 'Ask Sales', onSelect: () => open({ kind: 'ask', order: o }) },
+                    ]}
+                  />
+                </>
+              }
+            >
+              <RowTitle order={o}>
                 {o.reasons.map((r) => (
                   <Chip key={r.code} tone={REASON_TONE[r.code] ?? 'warn'}>
                     {r.label}
                   </Chip>
                 ))}
-              </div>
-              <p className="text-[13px] break-words text-ink-2">
+              </RowTitle>
+              <p className={meta}>
                 {[o.projectName, STAGE_LABEL[o.stage] ?? null, o.assignee?.name ?? DESK_TEXT.notAssigned, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
               </p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" aria-label={`Reassign ${orderTitle(o)}`} onClick={() => open({ kind: 'reassign', order: o })}>
-                  Reassign
-                </Button>
-                <Button size="sm" variant="outline" aria-label={`Escalate to Sales Lead ${orderTitle(o)}`} disabled={escalate.isPending} onClick={() => escalate.mutate(o)}>
-                  Escalate to Sales Lead
-                </Button>
-                <Button size="sm" variant="outline" aria-label={`Ask Sales ${orderTitle(o)}`} onClick={() => open({ kind: 'ask', order: o })}>
-                  Ask Sales
-                </Button>
-              </div>
-            </li>
+            </RowCard>
           ))}
         </ul>
       )}
@@ -332,14 +559,33 @@ function QcRow({ order, client, open, say }: Ctx & { order: QcOrder }) {
     onError: (e) => setError(deskError(e)),
   });
   return (
-    <li className="space-y-2 px-4 py-3">
-      <div className="text-sm">
-        <ProjectLink order={order} />
-      </div>
-      <p className="text-[13px] break-words text-ink-2">{[order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
-      <fieldset aria-label={`Checklist ${orderTitle(order)}`} className="space-y-1">
+    <RowCard
+      actions={
+        <>
+          <Button
+            size="sm"
+            aria-label={`QC pass ${orderTitle(order)}`}
+            disabled={pass.isPending}
+            onClick={() => {
+              // All three ticks are required; the server checks the same rule.
+              if (!QC_ITEMS.every((i) => ticks[i.key])) return setError(DESK_TEXT.tickAll);
+              setError(null);
+              pass.mutate();
+            }}
+          >
+            QC pass
+          </Button>
+          <Button size="sm" variant="outline" aria-label={`Send back ${orderTitle(order)}`} onClick={() => open({ kind: 'send-back', order, assigneeName: order.assignee?.name ?? null })}>
+            Send back
+          </Button>
+        </>
+      }
+    >
+      <RowTitle order={order} />
+      <p className={meta}>{[order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
+      <fieldset aria-label={`Checklist ${orderTitle(order)}`} className="flex flex-col gap-x-5 pt-1 lg:flex-row lg:flex-wrap">
         {QC_ITEMS.map((item) => (
-          <label key={item.key} className="flex min-h-8 items-center gap-2 text-sm text-ink">
+          <label key={item.key} className="flex min-h-8 items-center gap-2 text-[13px] text-ink">
             <input
               type="checkbox"
               className="accent-brand"
@@ -354,40 +600,25 @@ function QcRow({ order, client, open, say }: Ctx & { order: QcOrder }) {
         ))}
       </fieldset>
       <ErrorLine text={error} />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          aria-label={`QC pass ${orderTitle(order)}`}
-          disabled={pass.isPending}
-          onClick={() => {
-            // All three ticks are required; the server checks the same rule.
-            if (!QC_ITEMS.every((i) => ticks[i.key])) return setError(DESK_TEXT.tickAll);
-            setError(null);
-            pass.mutate();
-          }}
-        >
-          QC pass
-        </Button>
-        <Button size="sm" variant="outline" aria-label={`Send back ${orderTitle(order)}`} onClick={() => open({ kind: 'send-back', order, assigneeName: order.assignee?.name ?? null })}>
-          Send back
-        </Button>
-      </div>
-    </li>
+    </RowCard>
   );
 }
 
 /** QC: the orders waiting, each with the three checklist items, QC pass and Send back. */
 export function QcTab(ctx: Ctx) {
-  const list = useQuery({ queryKey: QC_KEY, queryFn: () => ctx.client.request<QcList>('/work/qc'), retry: false });
+  const from = listOf(QC_KEY, '/work/qc', ctx.teamId);
+  const list = useQuery({ queryKey: from.queryKey, queryFn: () => ctx.client.request<QcList>(from.path), retry: false });
   if (list.isError) return <ErrorState text={loadError(list.error)} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Loading />;
   return (
     <section aria-labelledby="desk-qc-heading" className="space-y-3">
-      <h2 id="desk-qc-heading">QC</h2>
+      <h2 id="desk-qc-heading" className="sr-only">
+        QC
+      </h2>
       {list.data.orders.length === 0 ? (
         <EmptyState text={DESK_TEXT.noQc} />
       ) : (
-        <ul className={cn(panel, 'divide-y divide-line')}>
+        <ul className={rows}>
           {list.data.orders.map((o) => (
             <QcRow key={o.orderId} order={o} {...ctx} />
           ))}
@@ -397,36 +628,157 @@ export function QcTab(ctx: Ctx) {
   );
 }
 
-const TABS: { view: View; label: string }[] = [
-  { view: 'board', label: 'Board' },
-  { view: 'attention', label: 'Needs attention' },
-  { view: 'qc', label: 'QC' },
-];
+const SUBTITLE = 'assign new orders, pass QC and answer tickets.';
+
+/**
+ * T-323: who covers the Lead, in one line, with the link to the Team page where it is set (Backup and off today).
+ * Shown for a desk of one team; nothing when the server does not let the person read the backups.
+ */
+function BackupLine({ teamId, client }: { teamId: string; client: ApiClient }) {
+  const list = useQuery({ queryKey: backupsKey(teamId), queryFn: () => client.request<BackupList>(`/ops-teams/${teamId}/backups`), retry: false, refetchOnWindowFocus: false });
+  const d = list.data;
+  if (!d || !Array.isArray(d.items)) return null;
+  const item = d.items.find((i) => i.coversToday) ?? d.items[0] ?? null;
+  const named = item?.backup.name ?? d.deputy?.name ?? null;
+  const who = named ?? 'not set';
+  const away = item ? `${formatDay(item.awayFrom)} to ${formatDay(item.awayTo)}` : 'no dates set';
+  // T-327: with nobody to stand in, the line turns amber: a team with no backup stops when its Lead is away.
+  return (
+    <p
+      data-backup-line
+      data-tone={named ? undefined : 'warn'}
+      className={cn('flex flex-wrap items-baseline gap-x-2 text-[13px]', named ? 'border-t border-line pt-3 text-ink-2' : 'rounded-lg bg-chip-warn-bg px-3 py-2 text-chip-warn-ink')}
+    >
+      <span>
+        Backup: <span className={cn('font-medium', named && 'text-ink')}>{who}</span> · Away: <span className={cn('font-medium', named && 'text-ink')}>{away}</span>
+      </span>
+      <Link href={`/team?unit=${encodeURIComponent(teamId)}`} className={cn('font-medium underline underline-offset-4', named ? 'text-brand' : 'text-chip-warn-ink')}>
+        {item ? 'Change' : 'Set backup'}
+      </Link>
+    </p>
+  );
+}
 
 /** The Ops desk page. The server decides who may see it; anyone else gets one plain sentence. */
-export function OpsDeskScreen({ client = defaultApi }: { client?: ApiClient }) {
-  const desk = useQuery({ queryKey: DESK_KEY, queryFn: () => client.request<Desk>('/work/ops-desk'), retry: false });
-  const [view, setView] = useState<View>('new');
+const VIEWS: View[] = ['new', 'tickets', 'board', 'attention', 'qc', 'mine'];
+
+export function OpsDeskScreen({
+  client = defaultApi,
+  teamName,
+  team: teamParam,
+  tab,
+  withSummary = true,
+  mine = false,
+  title = DESK_TEXT.title,
+  lead = false,
+  onlyTeam = null,
+}: {
+  client?: ApiClient;
+  teamName?: string | null;
+  /** T-322: start on this team's new orders or tickets (?team=). */
+  team?: string;
+  /** T-322: start on this list (?tab=new, ?tab=tickets; T-323: ?tab=mine). The page starts on Open tickets when the link names none. */
+  tab?: string;
+  /** T-322: ask for the team summary; false for someone with no dashboard. */
+  withSummary?: boolean;
+  /** T-323: the person is in an Operation team, so they have projects of their own ("My projects", T-335). */
+  mine?: boolean;
+  /** T-323: "My dashboard", or "Ops desk" for the Super Admin. */
+  title?: string;
+  /** T-327: the Lead's view: four boxes on top (no team block, no Manpower) and the team's "My projects" (T-335). */
+  lead?: boolean;
+  /** T-327: a Manager opened this one team's Lead view: every list is asked for that team only. */
+  onlyTeam?: { teamId: string; teamName: string } | null;
+}) {
+  const only = onlyTeam?.teamId ?? null;
+  const deskList = listOf(DESK_KEY, '/work/ops-desk', only);
+  const desk = useQuery({ queryKey: deskList.queryKey, queryFn: () => client.request<Desk>(deskList.path), retry: false });
+  const [wanted, setView] = useState<View>(VIEWS.includes(tab as View) ? (tab as View) : 'new');
+  // T-335: "My projects" (Running, Maintenance, Delivered). A Lead always has it, for the whole team; so does a
+  // Manager on one team's Lead view. Anyone else only when they are in an Operation team themself.
+  const hasMine = lead || mine;
+  const myProjects = useMyProjects(only, hasMine);
+  const view: View = wanted === 'mine' && !hasMine ? 'new' : wanted;
+  // T-322: the team summary on top. Someone with no dashboard (the backup standing in) sees no summary, and the page does not ask for it.
+  const summary = useTeamDashboard({ client, enabled: withSummary && !lead }).data;
+  const [pickedTeam, setPickedTeam] = useState<string | null>(teamParam || null);
   const [dialog, setDialog] = useState<Open | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const close = useCallback(() => setDialog(null), []);
-  const ctx: Ctx = { client, open: setDialog, say: setNote };
+  const ctx: Ctx = { client, open: setDialog, say: setNote, teamId: only };
   const go = (v: View) => {
     setNote(null);
     setView(v);
   };
 
   const data = desk.data;
-  const cards: { view: View; label: string; count: number }[] = [
-    { view: 'new', label: 'New orders', count: data?.counts.newOrders ?? 0 },
-    { view: 'qc', label: 'QC waiting', count: data?.counts.qcWaiting ?? 0 },
-    { view: 'attention', label: 'At risk', count: data?.counts.atRisk ?? 0 },
-    { view: 'tickets', label: 'Open tickets', count: data?.counts.openTickets ?? 0 },
+  // The team filter narrows New orders and Open tickets, and only to a team this desk covers.
+  const team = pickedTeam && data?.teams.includes(pickedTeam) ? pickedTeam : null;
+  const newOrders = data ? (team ? data.newOrders.filter((o) => o.teamId === team) : data.newOrders) : [];
+  // A ticket belongs to the team when it owns it (Delivered By) or when the project is the team's (what the summary counts).
+  const tickets = data ? (team ? data.openTickets.filter((t) => t.teamId === team || t.projectTeamId === team) : data.openTickets) : [];
+  const teamLabelText = team ? (onlyTeam?.teamName ?? summary?.teams.find((t) => t.teamId === team)?.teamName ?? 'One team') : null;
+  // Unassigned and Open tickets of an Operation team this desk covers open here, in place; everything else follows its link.
+  const onBox: BoxAction = (t, box) => {
+    if (t.side !== 'OPERATION' || !data?.teams.includes(t.teamId) || (box !== 'unassigned' && box !== 'openTickets')) return false;
+    setPickedTeam(t.teamId);
+    go(box === 'unassigned' ? 'new' : 'tickets');
+    return true;
+  };
+  const newCount = team ? newOrders.length : (data?.counts.newOrders ?? 0);
+  const ticketCount = team ? tickets.length : (data?.counts.waitingOnUs ?? data?.counts.openTickets ?? 0);
+  const atRisk = data?.counts.atRisk ?? 0;
+  const late = data?.counts.late ?? 0;
+  const qcWaiting = data?.counts.qcWaiting ?? 0;
+  // The four counts and the old tab row in one place. At risk opens Needs attention, QC waiting opens QC.
+  // T-323: tickets are the main thing on My dashboard, so Open tickets comes first.
+  const pills: { value: View; label: string; count?: number; tone?: 'danger' | 'warn' }[] = lead
+    ? [
+        { value: 'new', label: 'New / Unassigned', count: newCount, tone: 'warn' },
+        { value: 'attention', label: 'Needs attention', count: atRisk, tone: 'danger' },
+        { value: 'qc', label: 'QC waiting', count: qcWaiting },
+        { value: 'board', label: 'Board' },
+        ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
+      ]
+    : [
+        { value: 'tickets', label: 'Open tickets', count: ticketCount, tone: 'warn' },
+        { value: 'new', label: 'New orders', count: newCount },
+        { value: 'qc', label: 'QC waiting', count: qcWaiting },
+        { value: 'attention', label: 'At risk', count: atRisk, tone: 'danger' },
+        { value: 'board', label: 'Board' },
+        ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
+      ];
+  // T-327 (ADR 0068 §8): the Lead's four boxes. Each is a button that shows its list below; every urgent number is here.
+  const boxes: StatBox[] = [
+    { key: 'new', label: 'New / Unassigned', value: newCount, icon: Inbox, tint: STAT_TINT.warn, tone: 'warn', hint: 'Orders nobody has yet', onSelect: () => go('new'), current: view === 'new' },
+    { key: 'attention', label: 'At risk and late', value: atRisk, icon: AlarmClock, tint: STAT_TINT.danger, tone: 'danger', hint: late > 0 ? `${late} late` : 'Needs attention', onSelect: () => go('attention'), current: view === 'attention' },
+    { key: 'qc', label: 'QC waiting', value: qcWaiting, icon: ClipboardCheck, tint: STAT_TINT.ack, tone: 'warn', hint: 'Submitted for QC', onSelect: () => go('qc'), current: view === 'qc' },
   ];
+  // An empty list points to the next list with something in it.
+  const nextFrom = (self: View): Next => {
+    const order: { view: View; n: number; text: string }[] = [
+      { view: 'attention', n: atRisk, text: `${atRisk} ${atRisk === 1 ? 'order needs' : 'orders need'} attention` },
+      { view: 'new', n: newCount, text: `${newCount} new ${newCount === 1 ? 'order' : 'orders'} to assign` },
+      { view: 'qc', n: qcWaiting, text: `${qcWaiting} waiting for QC` },
+    ];
+    const hit = lead ? order.find((o) => o.view !== self && o.n > 0) : undefined;
+    return hit ? { text: hit.text, onSelect: () => go(hit.view) } : null;
+  };
+  // A Manager's desk covers several teams, so their own team's name would be wrong there.
+  const who = onlyTeam ? onlyTeam.teamName : data && data.teams.length > 1 ? `${data.teams.length} teams` : teamName || null;
+  const subtitle = who ? `${who} · ${SUBTITLE}` : SUBTITLE.charAt(0).toUpperCase() + SUBTITLE.slice(1);
 
+  // A project opened from a tab opens its own thread page; Back returns to this tab.
+  const threadFrom = `/ops-desk?tab=${view}${(only ?? teamParam) ? `&team=${encodeURIComponent(only ?? teamParam ?? '')}` : ''}`;
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <h1>{DESK_TEXT.title}</h1>
+    <ThreadFrom.Provider value={threadFrom}>
+    <div className="w-full max-w-6xl space-y-4">
+      {onlyTeam && (
+        <Link href="/ops-desk" data-back-to-teams className="inline-flex text-[13px] font-medium text-brand underline-offset-4 hover:underline">
+          ← All teams
+        </Link>
+      )}
+      <PageHeader title={title} subtitle={subtitle} />
       {desk.isError ? (
         isForbidden(desk.error) ? (
           <p role="alert" className="text-sm text-ink">
@@ -440,63 +792,51 @@ export function OpsDeskScreen({ client = defaultApi }: { client?: ApiClient }) {
       ) : (
         <>
           {data.backupFor.map((b) => (
-            <p key={b.teamId} role="status" className="rounded-lg border border-line bg-surface-2 px-4 py-2 text-[13px] text-ink">
+            <p key={b.teamId} role="status" className="rounded-lg bg-paper shadow-card px-4 py-2 text-[13px] text-ink">
               You are backup for {b.leadName} until {shortDay(b.until)}.
             </p>
           ))}
-          <ul aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {cards.map((c) => (
-              <li key={c.label}>
-                <button
-                  type="button"
-                  aria-pressed={view === c.view}
-                  onClick={() => go(c.view)}
-                  className={cn(
-                    panel,
-                    'flex w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-                    view === c.view && 'border-brand bg-brand-soft hover:bg-brand-soft',
-                  )}
-                >
-                  <span className="text-2xl font-semibold text-ink">{c.count}</span>
-                  <span className="text-[13px] text-ink-2">{c.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div role="tablist" aria-label="Ops desk lists" className="flex gap-1 border-b border-line">
-            {TABS.map((t) => (
-              <button
-                key={t.view}
-                type="button"
-                role="tab"
-                aria-selected={view === t.view}
-                onClick={() => go(t.view)}
-                className={cn(
-                  '-mb-px h-10 border-b-2 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-                  view === t.view ? 'border-brand text-ink' : 'border-transparent text-ink-2 hover:text-ink',
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {lead && <TicketsBlock role={onlyTeam ? 'MANAGER' : 'LEAD'} fixedTeam={only} />}
+          {lead && <StatBoxes boxes={boxes} />}
+          {!lead && summary && summary.teams.length > 0 && (
+            <div className="space-y-2">
+              {/* A Lead reads one team; a Manager reads the totals, then every team under them. */}
+              <h2 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">
+                {summary.teams.length > 1 ? 'Your teams' : 'Your team'}
+                {summary.teams.length > 1 && <span className="font-normal text-ink-3"> · {summary.teams.length}</span>}
+              </h2>
+              <TeamSummary
+                data={summary}
+                onBox={onBox}
+                // The box whose list is on screen: the picked team's, or the only team's.
+                currentTeamId={team ?? (summary.teams.length === 1 && data.teams.includes(summary.teams[0].teamId) ? summary.teams[0].teamId : null)}
+                currentBox={view === 'tickets' ? 'openTickets' : view === 'new' ? 'unassigned' : null}
+                foldAfter={4}
+                boxes={MY_DASHBOARD_BOXES}
+              />
+            </div>
+          )}
+          <FilterPills label="Ops desk lists" options={pills} value={view} onChange={go} />
           {note && (
             <p role="status" className="rounded-lg bg-brand-soft px-4 py-2 text-sm text-ink">
               {note}
             </p>
           )}
-          {view === 'new' && (
-            <>
-              <NewOrders orders={data.newOrders} {...ctx} />
-              {data.members.map((t) => (
-                <OffTodayList key={t.teamId} teamId={t.teamId} members={t.members.map((m) => ({ userId: m.id, name: m.name, position: 'MEMBER' }))} client={client} />
-              ))}
-            </>
+          {(view === 'new' || view === 'tickets') && team && !onlyTeam && (
+            <p className="text-[13px] text-ink-2">
+              {`${view === 'new' ? 'New orders' : 'Open tickets'} of ${teamLabelText} · `}
+              <button type="button" onClick={() => setPickedTeam(null)} className="font-semibold underline">
+                Show all teams
+              </button>
+            </p>
           )}
-          {view === 'tickets' && <OpenTickets desk={data} />}
+          {view === 'new' && <NewOrders orders={newOrders} {...ctx} next={nextFrom('new')} />}
+          {view === 'tickets' && <OpenTickets tickets={tickets} next={nextFrom('tickets')} />}
           {view === 'board' && <BoardTab {...ctx} />}
-          {view === 'attention' && <AttentionTab {...ctx} />}
+          {view === 'attention' && <AttentionTab {...ctx} next={nextFrom('attention')} />}
           {view === 'qc' && <QcTab {...ctx} />}
+          {view === 'mine' && <MyProjects teamId={only} heading={false} />}
+          {data.teams.length === 1 && <BackupLine teamId={data.teams[0]} client={client} />}
         </>
       )}
       {dialog && (dialog.kind === 'assign' || dialog.kind === 'reassign') && <AssignDialog order={target(dialog.order)} reassign={dialog.kind === 'reassign'} client={client} onClose={close} onDone={setNote} />}
@@ -504,5 +844,37 @@ export function OpsDeskScreen({ client = defaultApi }: { client?: ApiClient }) {
       {dialog?.kind === 'send-back' && <SendBackDialog order={target(dialog.order)} assigneeName={dialog.assigneeName} client={client} onClose={close} onDone={setNote} />}
       {dialog?.kind === 'helper' && <HelperDialog projectId={dialog.order.projectId} clientName={dialog.order.client} client={client} onClose={close} />}
     </div>
+    </ThreadFrom.Provider>
   );
+}
+
+/**
+ * My dashboard as the page shows it (T-323, T-327). The access answer picks the view, and each view's own route
+ * checks again:
+ *   a member of an Operation team   their own orders and tickets
+ *   a Lead or the backup today      the Lead's desk of their team
+ *   an Operation Manager            the oversight view of every team under them; a row opens that team's Lead view
+ *   the Super Admin                 the Ops desk with the team summary, as before
+ * Anyone else gets the desk's one plain "not allowed" sentence.
+ */
+export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
+  const { user } = useSession();
+  const access = useAccess();
+  const a = access.data;
+  const admin = a?.systemRole === 'SUPER_ADMIN';
+  const member = !!a && !seesOpsDesk(a) && seesMyTasks(a);
+  const withSummary = seesDashboard(a);
+  // The same answer the Manager view reads; it tells a Manager (teams under a line) from a Lead (their own team).
+  const summary = useTeamDashboard({ enabled: !!a && withSummary && !admin && !member });
+  if (access.isPending) return <Loading />;
+  if (member) return <MyDashboardScreen teamName={user?.teamName} withSummary={withSummary} />;
+  if (admin) return <OpsDeskScreen teamName={user?.teamName} team={team} tab={tab ?? 'tickets'} withSummary={withSummary} mine={seesMyTasks(a)} title={DESK_TEXT.adminTitle} />;
+  if (withSummary && summary.isPending) return <Loading />;
+  if (isOpsManagerView(summary.data)) {
+    const opened = team ? summary.data.oversight.teams.find((t) => t.teamId === team) : undefined;
+    // A team under the Manager opens as its Lead view (read and reassign); any other id falls back to the overview.
+    if (opened) return <OpsDeskScreen key={opened.teamId} lead tab={tab ?? 'attention'} withSummary={false} onlyTeam={{ teamId: opened.teamId, teamName: opened.teamName }} />;
+    return <ManagerDashboard data={summary.data} />;
+  }
+  return <OpsDeskScreen lead teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={false} mine={seesMyTasks(a)} />;
 }

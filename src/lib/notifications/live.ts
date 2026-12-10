@@ -29,11 +29,32 @@ const UPDATES = new Set([
   'UPDATE_WAITING',
 ]);
 
+/** T-327: the urgent notices (late, waiting on the person, escalated). The server keeps the same list (URGENT_TYPES). */
+export const URGENT_TYPES = new Set([
+  'TICKET_REMINDER',
+  'TICKET_ESCALATED',
+  'DEADLINE_24H',
+  'DEADLINE_2H',
+  'WORK_WAITING',
+  'UPDATE_WAITING',
+  'ISSUE_RAISED',
+  'QC_WAITING',
+  'QC_SENT_BACK',
+  'NOBODY_HOLDING',
+  'MEETING_REMINDER',
+  'COMPLAINT_CREATED',
+]);
+export const isUrgentNotice = (n: Pick<AppNotification, 'type'>): boolean => URGENT_TYPES.has(n.type);
+/** T-327: the Activity badge in the menu: unread urgent notices only. */
+export const URGENT_KEY = ['notifications', 'urgent-count'] as const;
+
 /** Whether a row belongs in a list with this filter (the server applies the same rule). */
 export function inFilter(filter: string, n: Pick<AppNotification, 'type' | 'readAt'>): boolean {
   switch (filter) {
     case 'unread':
       return n.readAt === null;
+    case 'urgent':
+      return URGENT_TYPES.has(n.type);
     case 'updates':
       return UPDATES.has(n.type);
     case 'meetings':

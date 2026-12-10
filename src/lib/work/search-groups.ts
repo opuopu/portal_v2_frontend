@@ -40,6 +40,10 @@ export const SEARCH_TEXT = {
   noConnection: 'Could not save. Check your connection and try again.',
   unexpected: 'Something went wrong. Try again. If it keeps happening, tell your Lead.',
   notFound: 'Project not found. Check the link, or search for it.',
+  /** T-334 / ADR 0071 §6: the server's 403 code when a Sales member does not hold the project's profile. */
+  notHeldCode: 'PROFILE_NOT_HELD',
+  notHeldFallback: 'Someone else holds this profile — take the profile to open.',
+  openLiveProfiles: 'Go to Live profiles',
   takeOver: 'Take over',
   takeProfile: 'Take profile',
   needClient: 'Enter the Client User ID',

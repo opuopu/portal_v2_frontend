@@ -98,7 +98,7 @@ export function TicketHours({ client = defaultApi, canEdit }: { client?: ApiClie
         <p className="text-[13px] text-ink-2">Loading…</p>
       ) : (
         <form className="space-y-3" noValidate onSubmit={submit}>
-          <div className="overflow-x-auto rounded-xl border border-line bg-paper">
+          <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-[13px] text-ink-2">

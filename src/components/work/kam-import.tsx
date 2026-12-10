@@ -83,7 +83,7 @@ export function KamCard({
   const blocked = !row.existing && row.missing.length > 0;
   const canCreate = !row.existing && row.profileKnown && !blocked && !busy;
   return (
-    <li aria-label={`${row.profileName} card`} className="rounded-lg border border-line bg-paper p-3">
+    <li aria-label={`${row.profileName} card`} className="rounded-lg bg-paper shadow-card p-3">
       <p className="mb-2 flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
         {row.name}
         {hasNew && <Chip tone="done">{KAM_TEXT.newOrder}</Chip>}
@@ -220,7 +220,10 @@ export function KamImportDialog({
     setBusyKey(k);
     setCardError((m) => ({ ...m, [k]: '' }));
     try {
-      const r = await api.request<KamImportCreate>('/work/kam-import', { method: 'POST', body: { clientUserId: row.clientUserId, profileName: row.profileName } });
+      const r = await api.request<KamImportCreate>('/work/kam-import', {
+        method: 'POST',
+        body: { clientUserId: row.clientUserId, profileName: row.profileName },
+      });
       if (!r.created) {
         // Someone else made it first: show it as already in the portal.
         setRows((l) => (l ?? []).map((x) => (keyOf(x) === k ? { ...x, existing: r.project } : x)));
@@ -247,10 +250,26 @@ export function KamImportDialog({
     setBusyKey(k);
     setCardError((m) => ({ ...m, [k]: '' }));
     try {
-      const body = { clientUserId: row.clientUserId, profileName: row.profileName, ...(news.length === 1 ? { orderNumber: news[0].orderNumber } : {}) };
-      const r = await api.request<KamAddOrder>('/work/kam-import/order', { method: 'POST', body });
+      const body = {
+        clientUserId: row.clientUserId,
+        profileName: row.profileName,
+        ...(news.length === 1 ? { orderNumber: news[0].orderNumber } : {}),
+      };
+      const r = await api.request<KamAddOrder>('/work/kam-import/order', {
+        method: 'POST',
+        body,
+      });
       const added = new Set(r.added.map((a) => a.orderNumber));
-      setRows((l) => (l ?? []).map((x) => (keyOf(x) === k ? { ...x, newOrders: (x.newOrders ?? []).filter((o) => !added.has(o.orderNumber)) } : x)));
+      setRows((l) =>
+        (l ?? []).map((x) =>
+          keyOf(x) === k
+            ? {
+                ...x,
+                newOrders: (x.newOrders ?? []).filter((o) => !added.has(o.orderNumber)),
+              }
+            : x,
+        ),
+      );
       onOrderAdded?.(r.message, r.project);
     } catch (err) {
       setCardError((m) => ({ ...m, [k]: addOrderText(err) }));
@@ -279,7 +298,16 @@ export function KamImportDialog({
       {rows && rows.length > 0 && (
         <ul aria-label="KAM rows" className="mt-3 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
           {rows.map((r) => (
-            <KamCard key={keyOf(r)} row={r} busy={busyKey === keyOf(r)} error={cardError[keyOf(r)] ?? ''} onCreate={() => void create(r)} onOpen={onOpen} canAddOrder={canAddOrder} onAddOrder={() => void addOrder(r)} />
+            <KamCard
+              key={keyOf(r)}
+              row={r}
+              busy={busyKey === keyOf(r)}
+              error={cardError[keyOf(r)] ?? ''}
+              onCreate={() => void create(r)}
+              onOpen={onOpen}
+              canAddOrder={canAddOrder}
+              onAddOrder={() => void addOrder(r)}
+            />
           ))}
         </ul>
       )}
@@ -296,11 +324,20 @@ export function KamImportDialog({
 }
 
 /** "Sync status now" and "Status last synced: 10:42", only for people with canSyncStatus. */
-export function SyncStatusNow({ notify, className }: { notify: (t: { text: string; error?: boolean }) => void; className?: string }) {
+export function SyncStatusNow({ notify, className, compact = false }: { notify: (t: { text: string; error?: boolean }) => void; className?: string; compact?: boolean }) {
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: SYNC_STATUS_QUERY_KEY, queryFn: () => api.request<SyncStatus>('/sync/status'), retry: false, refetchInterval: 60_000 });
+  const status = useQuery({
+    queryKey: SYNC_STATUS_QUERY_KEY,
+    queryFn: () => api.request<SyncStatus>('/sync/status'),
+    retry: false,
+    refetchInterval: 60_000,
+  });
   const run = useMutation({
-    mutationFn: () => api.request<SyncStatusNowResult>('/sync/status-now', { method: 'POST', body: {} }),
+    mutationFn: () =>
+      api.request<SyncStatusNowResult>('/sync/status-now', {
+        method: 'POST',
+        body: {},
+      }),
     onSuccess: (r) => {
       notify({ text: statusDoneText(r.changed) });
       qc.setQueryData<SyncStatus>(SYNC_STATUS_QUERY_KEY, (s) => (s ? { ...s, lastSyncAt: r.syncedAt } : s));
@@ -311,12 +348,22 @@ export function SyncStatusNow({ notify, className }: { notify: (t: { text: strin
   });
   if (!status.data?.canSyncStatus) return null;
   return (
-    <div className={cn('flex flex-wrap items-center gap-2 text-[13px] text-ink-2', className)}>
-      <span>{statusLabel(status.data.lastSyncAt)}</span>
-      <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+    <div className={cn('flex flex-wrap items-center text-[13px] text-ink-2', compact ? 'gap-1.5' : 'gap-2', className)}>
+      {!compact && <span>{statusLabel(status.data.lastSyncAt)}</span>}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={run.isPending}
+        onClick={() => run.mutate()}
+        title={compact ? statusLabel(status.data.lastSyncAt) : undefined}
+        className={compact ? 'h-7 gap-1 px-2 text-[12px]' : undefined}
+      >
         <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', run.isPending && 'animate-spin')} />
         {KAM_TEXT.statusButton}
       </Button>
+      {/* T-320: next to Import from KAM the time is short; the full line is the button's tooltip. */}
+      {compact && <span className="text-[12px] text-ink-3">{statusLabel(status.data.lastSyncAt).replace('Status last synced: ', 'Last ')}</span>}
     </div>
   );
 }

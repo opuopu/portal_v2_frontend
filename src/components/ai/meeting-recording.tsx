@@ -145,7 +145,7 @@ export function MeetingTasksList() {
     <section aria-labelledby="meeting-tasks-heading" className="mt-6 max-w-3xl">
       <h2 id="meeting-tasks-heading">Meeting tasks</h2>
       {error && <AiStatusLine alert>{error}</AiStatusLine>}
-      <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-paper">
+      <ul className="mt-2 divide-y divide-line rounded-xl bg-paper shadow-card">
         {rows.map((t) => (
           <li key={t.id} className="flex items-start gap-3 px-3 py-2">
             <input type="checkbox" className="mt-1 h-4 w-4 accent-brand" checked={t.done} disabled={tick.isPending} aria-label={t.text} onChange={(e) => tick.mutate({ id: t.id, done: e.target.checked })} />

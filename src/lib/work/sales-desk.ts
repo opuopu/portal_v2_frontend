@@ -1,8 +1,9 @@
+import { threadHref } from '@/lib/work/thread-link';
 import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api';
 
-// T-306 (v4 wording 3.14): the Sales desk Home cards (GET /work/sales-desk) and the Project panel's Work stage
-// line (GET /work/projects/{id}/work-stage). Both are read-only; live events refetch them.
+// T-306 (v4 wording 3.14), T-324: the Sales "My dashboard" boxes and lists (GET /work/sales-desk) and the Project
+// panel's Work stage line (GET /work/projects/{id}/work-stage). Both are read-only; live events refetch them.
 
 /** A ticket row of a Home card list. */
 export type DeskTicket = {
@@ -35,7 +36,7 @@ export type DeskMeeting = {
   profileName: string | null;
 };
 
-export type DeskCardKey = 'requestsFromOps' | 'clientUpdatesDue' | 'meetingsToday' | 'readyToDeliver';
+export type DeskCardKey = 'requestsFromOps' | 'readyToDeliver' | 'clientIssues' | 'meetingsToday' | 'clientUpdatesDue';
 
 export type SalesDesk = {
   lead: boolean;
@@ -45,15 +46,9 @@ export type SalesDesk = {
   clientUpdatesDue: DeskTicket[];
   meetingsToday: DeskMeeting[];
   readyToDeliver: DeskTicket[];
+  /** Client issues Sales raised that Operation has not resolved yet. */
+  clientIssues: DeskTicket[];
 };
-
-/** The four cards, in the order of the wording doc. */
-export const DESK_CARDS: { key: DeskCardKey; label: string }[] = [
-  { key: 'requestsFromOps', label: 'Requests from Ops' },
-  { key: 'clientUpdatesDue', label: 'Client updates due' },
-  { key: 'meetingsToday', label: 'Meetings today' },
-  { key: 'readyToDeliver', label: 'Ready to deliver' },
-];
 
 export type WorkStage = {
   orderId: string;
@@ -65,14 +60,57 @@ export type WorkStage = {
   internalDeadlineAt?: string | null;
   assignee: { id: string; name: string } | null;
   line?: string | null;
+  /** T-326: late is derived by the server (ADR 0068 §2); the Lead of the order's team. */
+  late?: boolean;
+  lateDays?: number;
+  lead?: { id: string; name: string } | null;
 };
-export type ProjectWorkStage = { projectId: string; workStage: WorkStage | null; openTickets: number };
+export type ProjectWorkStage = {
+  projectId: string;
+  workStage: WorkStage | null;
+  openTickets: number;
+  /** T-325: the two buckets of the open order, inside the caller's ticket scope. */
+  waitingOnUs?: number;
+  waitingOnSales?: number;
+  orderId?: string | null;
+  /** T-326: the message of the first ticket in each bucket (null: none, or a system ticket with no message). */
+  firstTicketItem?: { waitingOnUs: string | null; waitingOnSales: string | null };
+  canQc?: boolean;
+  canSubmitQc?: boolean;
+  /** T-333 / ADR 0070: whose turn the thread is, and what the caller may do about it. */
+  turn?: ThreadTurn | null;
+};
+
+export type TurnSide = 'OPERATION' | 'SALES';
+
+/** T-333 / ADR 0070: one turn per thread. `line` is the server's finished header line. */
+export type ThreadTurn = {
+  side: TurnSide | null;
+  since: string | null;
+  ageMinutes: number | null;
+  preview: string | null;
+  latestItemId: string | null;
+  cleared: { how: 'REPLY' | 'ACKNOWLEDGED' | 'DONE' | 'CLEARED' | 'SENT_TO_CLIENT'; byName: string; at: string } | null;
+  clientIssue: { ticketId: string; itemId: string | null; text: string; openedAt: string; ageMinutes: number } | null;
+  line: string;
+  /** The caller is the receiver: Acknowledged and Done show (T-339 / ADR 0073). */
+  canAct: boolean;
+  /** Clear shows: either side, on a waiting thread or one marked Acknowledged, Done or Sent to client. */
+  canClear: boolean;
+  /** A Sales receiver: Sent to client shows too. */
+  canSendToClient: boolean;
+  canResolveIssue: boolean;
+  /** Sales, a Client issue closed less than 48 h ago. */
+  reopenable: { ticketId: string; closedAt: string } | null;
+};
 
 export const SALES_DESK_KEY = ['work', 'sales-desk'] as const;
 export const WORK_STAGE_KEY = ['work', 'work-stage'] as const;
 export const workStageKey = (projectId: string) => ['work', 'work-stage', projectId] as const;
 
-export const fetchSalesDesk = () => api.request<SalesDesk>('/work/sales-desk');
+/** `teamId` narrows a Lead's answer to one team they lead; the server refuses any other. */
+export const salesDeskKey = (teamId?: string | null) => [...SALES_DESK_KEY, teamId ?? 'all'] as const;
+export const fetchSalesDesk = (teamId?: string | null) => api.request<SalesDesk>(`/work/sales-desk${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`);
 export const fetchWorkStage = (projectId: string) => api.request<ProjectWorkStage>(`/work/projects/${projectId}/work-stage`);
 
 /** The Home cards and every open Work stage line refetch. */
@@ -91,6 +129,31 @@ export const workStageLine = (s: WorkStage): string => {
 /** The desk is for Sales: a 403 means this person has no cards, which is not an error to show. */
 export const isNotSales = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
-/** Where a row opens: the project, on the item when the row names one. */
-export const deskRowHref = (projectId: string, itemId?: string | null): string =>
-  `/my-work?project=${encodeURIComponent(projectId)}${itemId ? `&item=${encodeURIComponent(itemId)}` : ''}`;
+/** Where a row opens: the project's own thread page, on the item when the row names one; Back returns to My dashboard. */
+export const deskRowHref = (projectId: string, itemId?: string | null): string => threadHref(projectId, { item: itemId, from: '/dashboard' });
+
+const MINUTE = 60_000;
+/** "8 h", "2 h 15 min", "3 d": the time words of a row timer. */
+const spanText = (ms: number): string => {
+  const m = Math.max(1, Math.ceil(ms / MINUTE));
+  if (m >= 48 * 60) return `${Math.floor(m / (24 * 60))} d`;
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest ? `${h} h ${rest} min` : `${h} h`;
+};
+const DUE_WORD: Record<string, string> = { CLIENT_UPDATE_DUE: 'Update', REQUEST_INFO: 'Reply', REQUEST_DELIVERY: 'Delivery' };
+
+/**
+ * T-330: the one timer on a Sales dashboard row. With a due time: "Update due in 8 h", then red "Update overdue by
+ * 2 h". Without one: "Open 3 h".
+ */
+export const deskTimer = (t: { type: string; openedAt: string; dueAt: string | null }, now: number): { text: string; late: boolean } => {
+  const word = DUE_WORD[t.type];
+  if (t.dueAt) {
+    const left = Date.parse(t.dueAt) - now;
+    if (left > 0) return { text: `${word ? `${word} due` : 'Due'} in ${spanText(left)}`, late: false };
+    return { text: `${word ? `${word} overdue` : 'Overdue'} by ${spanText(-left)}`, late: true };
+  }
+  return { text: `Open ${spanText(now - Date.parse(t.openedAt))}`, late: false };
+};

@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
-import { Chip } from '@/components/ui/display';
 import { Field } from '@/components/auth/field';
 import { cn } from '@/lib/utils';
 import { type ApiClient } from '@/lib/api';
@@ -61,7 +60,8 @@ export function AssignDialog({ order, reassign = false, client, onClose, onDone 
   // The server's default: the stored internal deadline, else one day before the KAM deadline.
   const dayValue = day ?? toDayInput(data?.internalDeadlineAt ?? data?.defaultInternalDeadlineAt);
   const priorityValue = priority ?? data?.priority ?? 'MEDIUM';
-  const members = data?.members ?? [];
+  // ADR 0074: the server puts the Manager first ("Me (Manager)"); keep that row on top whatever the order.
+  const members = [...(data?.members ?? [])].sort((a, b) => Number(!!b.self) - Number(!!a.self));
 
   const assign = useMutation({
     mutationFn: (assigneeId: string) => {
@@ -128,8 +128,7 @@ export function AssignDialog({ order, reassign = false, client, onClose, onDone 
                         setUserId(m.id);
                       }}
                     />
-                    <span className="min-w-0 flex-1 break-words">{m.line || `${m.name} · ${m.activeOrders} active orders`}</span>
-                    {m.offToday && <Chip tone="warn">Off today</Chip>}
+                    <span className={cn('min-w-0 flex-1 break-words', m.self && 'font-medium')}>{m.line || `${m.self ? 'Me (Manager)' : m.name} · ${m.activeOrders} active orders`}</span>
                   </label>
                 </li>
               ))}
@@ -263,7 +262,22 @@ export function SendBackDialog({ order, assigneeName, client, onClose, onDone }:
 }
 
 /** Add a helper to a project, and remove one. The dialog stays open so the Lead sees the new list. */
-export function HelperDialog({ projectId, clientName, client, onClose }: { projectId: string; clientName: string; client: ApiClient; onClose: () => void }) {
+export function HelperDialog({
+  projectId,
+  clientName,
+  client,
+  onClose,
+  title,
+  fieldLabel = 'Helper',
+}: {
+  projectId: string;
+  clientName: string;
+  client: ApiClient;
+  onClose: () => void;
+  /** T-335: the Maintenance tab opens the same dialog as "Assign". */
+  title?: string;
+  fieldLabel?: string;
+}) {
   const qc = useQueryClient();
   const key = helpersKey(projectId);
   const list = useQuery({ queryKey: key, queryFn: () => client.request<Helpers>(`/work/projects/${projectId}/helpers`), retry: false, staleTime: 0 });
@@ -290,7 +304,7 @@ export function HelperDialog({ projectId, clientName, client, onClose }: { proje
   });
   const busy = add.isPending || remove.isPending;
   return (
-    <Dialog title={`Add a helper to ${clientName}`} onClose={onClose}>
+    <Dialog title={title ?? `Add a helper to ${clientName}`} onClose={onClose}>
       {list.isError ? (
         <ErrorLine text={deskError(list.error) !== TEXT.unexpected ? deskError(list.error) : TEXT.loadFailed} />
       ) : !list.data ? (
@@ -328,7 +342,7 @@ export function HelperDialog({ projectId, clientName, client, onClose }: { proje
             </ul>
           )}
           <label htmlFor="desk-helper" className="mb-1.5 block text-[13px] font-medium">
-            Helper
+            {fieldLabel}
           </label>
           <Select
             id="desk-helper"

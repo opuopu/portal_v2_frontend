@@ -3,49 +3,104 @@
 import { usePathname } from 'next/navigation';
 import { Bell, CalendarDays, ClipboardList, FolderKanban, ListChecks, MessageCircle, MoreHorizontal, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import type { MenuKey } from '@/lib/auth/access';
-import { useUnreadCount, useWorkBadge, useWorkCounts } from '@/components/notifications/unread';
+import { useUrgentCount, useWorkBadge, useWorkCounts } from '@/components/notifications/unread';
 import { useChatUnread } from '@/lib/realtime/chat-events';
 import { CHAT_ENABLED } from '@/lib/env';
 import { NavItem } from './nav-item';
-import { ListTodo } from 'lucide-react';
 import { LayoutDashboard } from 'lucide-react';
+import { Gauge } from 'lucide-react';
+import type { HomeItem } from '@/lib/work/dashboard';
 
-type Entry = { key: MenuKey | 'meetings' | 'activity' | 'live-profiles' | 'my-tasks' | 'ops-desk'; label: string; href: string; icon: LucideIcon };
+type Entry = { key: MenuKey | 'meetings' | 'activity' | 'live-profiles' | 'ops-desk' | 'dashboard'; label: string; href: string; icon: LucideIcon };
+// T-322: the first item for the Super Admin ("Dashboard") and for a Sales lead or manager with no Ops desk ("Sales desk"); the shell passes `home`.
+const HOME: Record<Exclude<HomeItem, null>, Entry> = {
+  dashboard: { key: 'dashboard', label: 'Dashboard', href: '/dashboard', icon: Gauge },
+  sales: { key: 'dashboard', label: 'Sales desk', href: '/dashboard', icon: Gauge },
+  // T-324: Sales members and Leads: their own "My dashboard", first in the menu like the Operation one.
+  mine: { key: 'dashboard', label: 'My dashboard', href: '/dashboard', icon: LayoutDashboard },
+};
 const ITEMS: Entry[] = [
   // ADR 0043: everyone has an Activity page, above My Work.
   { key: 'activity', label: 'Activity', href: '/activity', icon: Bell },
   { key: 'my-work', label: 'My Work', href: '/my-work', icon: ClipboardList },
-  // T-302: only for people in an Operation team; the shell passes `tasks`.
-  { key: 'my-tasks', label: 'My tasks', href: '/my-tasks', icon: ListTodo },
   { key: 'meetings', label: 'Meetings', href: '/meetings', icon: CalendarDays },
   { key: 'issues', label: 'Issues', href: '/issues', icon: ListChecks },
   { key: 'projects', label: 'Projects', href: '/projects', icon: FolderKanban },
   { key: 'chat', label: 'Chat', href: '/chat', icon: MessageCircle },
   // T-284: only for people who lead a Sales team; the shell passes `live` from the canSeeLiveProfiles flag.
   { key: 'live-profiles', label: 'Live profiles', href: '/live-profiles', icon: UserCheck },
-  // T-303: only for an Ops Lead, the backup standing in and Operation Managers; the shell passes `desk`.
+  // T-303: the Super Admin's "Ops desk". For Operation people it is "My dashboard" and moves to the top (T-323).
   { key: 'ops-desk', label: 'Ops desk', href: '/ops-desk', icon: LayoutDashboard },
   { key: 'team', label: 'Team', href: '/team', icon: Users },
   { key: 'more', label: 'More', href: '/more', icon: MoreHorizontal },
 ];
 
-const GROUP_ONE = ['activity', 'my-work', 'my-tasks', 'meetings', 'issues'];
+// T-323: the first item for everyone on the Operation side (member, Lead, backup, Manager). My tasks lives inside it.
+const MY_DASHBOARD: Entry = { key: 'ops-desk', label: 'My dashboard', href: '/ops-desk', icon: LayoutDashboard };
+
+const GROUP_ONE = ['dashboard', 'activity', 'my-work', 'meetings', 'issues'];
 
 /** The menu. An item the person may not use is left out, not greyed. Two groups with a thin divider; every item is a NavItem. */
-export function Nav({ menu, onNavigate, collapsed = false, live = false, tasks = false, desk = false }: { menu: MenuKey[]; onNavigate?: () => void; collapsed?: boolean; /** Show Live profiles (T-284). */ live?: boolean; /** Show My tasks (T-302). */ tasks?: boolean; /** Show Ops desk (T-303). */ desk?: boolean }) {
+export function Nav({
+  menu,
+  onNavigate,
+  collapsed = false,
+  live = false,
+  desk = false,
+  ops = false,
+  home = null,
+}: {
+  menu: MenuKey[];
+  onNavigate?: () => void;
+  collapsed?: boolean;
+  /** Show Live profiles (T-284). */
+  live?: boolean;
+  /** Show the desk entry (T-303, T-323): "My dashboard" first when `ops`, otherwise "Ops desk" in its old place. */
+  desk?: boolean;
+  /** T-323: an Operation person: the desk is "My dashboard" at the top, and My Work reads "My tickets". */
+  ops?: boolean;
+  /** Show Dashboard, Sales desk or the Sales My dashboard first (T-322, T-324). */
+  home?: HomeItem;
+}) {
   const pathname = usePathname() ?? '';
   const unread = useWorkBadge();
   const chatUnread = useChatUnread();
   const counts = useWorkCounts();
-  const activity = useUnreadCount();
+  // T-327: the Activity badge counts urgent notices only; normal updates are listed on the page, not counted here.
+  const activity = useUrgentCount();
   // ADR 0052: no Chat entry while chat is hidden, whatever the server menu says.
-  const shown = ITEMS.filter(
-    (i) => (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'my-tasks' ? tasks : i.key === 'ops-desk' ? desk : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key))),
-  );
+  const first = desk && ops;
+  // T-330 / ADR 0069 §3: for Sales, My Work is the Requests from Operation box and Issues the Client issues box (the
+  // same server query as My dashboard), so a member who holds no profile sees 0.
+  // T-333 / ADR 0070: requestsFromOps is now the Sales "Waiting on me" thread count.
+  const sales = !ops ? (counts?.sales ?? null) : null;
+  // T-333: My Work reads "My tickets" for Operation and for Sales (a Sales home item, or the Sales counts).
+  const ticketsLabel = ops || home === 'mine' || home === 'sales' || !!sales;
+  const rest = ITEMS.filter(
+    (i) => (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'ops-desk' ? desk && !ops : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key as MenuKey))),
+  ).map((i) => (ticketsLabel && i.key === 'my-work' ? { ...i, label: 'My tickets' } : i));
+  const shown = [...(first ? [MY_DASHBOARD] : []), ...(home ? [HOME[home]] : []), ...rest];
+  const groupOne = first ? [...GROUP_ONE, 'ops-desk'] : GROUP_ONE;
   const countOf = (k: Entry['key']) =>
-    k === 'activity' ? activity : k === 'chat' ? chatUnread : k === 'my-work' ? (counts?.myWork ?? unread) : k === 'meetings' ? (counts?.meetings ?? 0) : k === 'issues' ? (counts?.issues ?? 0) : 0;
+    k === 'activity'
+      ? activity
+      : k === 'chat'
+        ? chatUnread
+        : k === 'my-work'
+          ? ops && typeof counts?.myTickets === 'number'
+            ? counts.myTickets
+            : sales
+              ? sales.requestsFromOps
+              : (counts?.myWork ?? unread)
+          : k === 'meetings'
+            ? (counts?.meetings ?? 0)
+            : k === 'issues'
+              ? sales
+                ? sales.clientIssues
+                : (counts?.issues ?? 0)
+              : 0;
   const labelOf = (k: Entry['key'], n: number) =>
-    k === 'chat' ? `${n} unread messages` : k === 'activity' ? `${n} unread` : k === 'meetings' ? `${n} upcoming` : k === 'issues' ? `${n} open` : `${n} waiting`;
+    k === 'chat' ? `${n} unread messages` : k === 'activity' ? `${n} urgent` : k === 'meetings' ? `${n} upcoming` : k === 'issues' ? `${n} open` : `${n} waiting`;
   const item = (i: Entry) => {
     const n = countOf(i.key);
     return (
@@ -63,12 +118,12 @@ export function Nav({ menu, onNavigate, collapsed = false, live = false, tasks =
       </li>
     );
   };
-  const one = shown.filter((i) => GROUP_ONE.includes(i.key));
-  const two = shown.filter((i) => !GROUP_ONE.includes(i.key));
+  const one = shown.filter((i) => groupOne.includes(i.key));
+  const two = shown.filter((i) => !groupOne.includes(i.key));
   return (
-    <nav aria-label="Main" className="px-3">
+    <nav aria-label="Main" className="px-2">
       <ul className="flex flex-col gap-1">{one.map(item)}</ul>
-      {one.length > 0 && two.length > 0 && <hr className="my-3 border-line" />}
+      {one.length > 0 && two.length > 0 && <hr className="mx-1 my-2 border-line" />}
       <ul className="flex flex-col gap-1">{two.map(item)}</ul>
     </nav>
   );

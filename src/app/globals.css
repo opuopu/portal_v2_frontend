@@ -1,132 +1,232 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Design system tokens (docs/03-design/design-system.md, ADR 0042). Calm work inbox: Inter, indigo brand, cool greys. Light theme only. Shadows only on dialogs, popovers and bubbles. */
+/* Design system tokens (docs/03-design/design-system.md, T-336). Theme "Ink sidebar, warm grey": Plus Jakarta Sans, a dark floating sidebar on a warm grey page, white cards with a soft shadow. Light theme only. Green is for actions, the active menu item and done. This is the one place colours are written; components use the tokens. */
 :root {
-  --paper: #ffffff;
-  --surface: #f7f8fa;
-  --surface-2: #f1f3f5;
-  --subtle: #f1f3f5;
-  --line: #e6e8eb;
-  --ink: #1a1d21;
-  --ink-2: #6b7280;
-  --ink-3: #9ca3af;
-  --muted-text: #6b7280;
-  --brand: #008069;
-  --brand-2: #017561;
-  --brand-pressed: #005c4b;
-  --brand-soft: #e7f8ef;
-  --accent-color: #00a884;
-  --accent-soft: #e7f8ef;
-  --dark-bg: #1a1d21;
-  --dark-text: #f7f8fa;
-  --dark-muted: #9ca3af;
-  --dark-line: #2b2f36;
-  --toast-bg: #1f2937;
+  /* Client theme: surfaces */
+  --page: #f2f1ee;
+  --card: #ffffff;
+  --line: #e4e2dd;
+  --ink: #111312;
+  --muted: #5d6360;
+  /* Sidebar */
+  --side: #111312;
+  --side-text: #ffffff;
+  --side-muted: #a3a9a6;
+  --side-active: #047857;
+  --side-box: #1c1f1e;
+  --side-line: #2a2e2c;
+  /* Actions */
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --primary-pressed: #064e3b;
+  --link: #047857;
+  /* Meanings. The -text shades are for small text on the tint or on white (4.5:1 or better). */
+  --mine: #ea580c;
+  --mine-text: #c2410c;
+  --mine-tint: #ffedd5;
+  --theirs: #2563eb;
+  --theirs-text: #1d4ed8;
+  --theirs-tint: #dbeafe;
+  --late: #dc2626;
+  --late-text: #b91c1c;
+  --late-tint: #fee2e2;
+  --done: #059669;
+  --done-text: #047857;
+  --done-tint: #d1fae5;
+  --warn-text: #92400e;
+  --warn-tint: #fef3c7;
+  /* Shape */
+  --radius-card: 16px;
+  --radius-row: 14px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(17, 19, 18, 0.05), 0 4px 14px rgba(17, 19, 18, 0.05);
+  --shadow-side: 0 10px 30px rgba(17, 19, 18, 0.22);
+
+  /* The older token names, mapped onto the theme so components need no edits. */
+  --paper: var(--card);
+  --surface: var(--page);
+  --surface-2: #ebe9e4;
+  --subtle: #eceae6;
+  --ink-2: var(--muted);
+  --ink-3: #666c69;
+  --muted-text: var(--muted);
+  --icon: var(--muted);
+  --brand: var(--primary);
+  --brand-2: var(--primary-hover);
+  --brand-pressed: var(--primary-pressed);
+  /* The selected tint is neutral: rows and cards are never filled green. */
+  --brand-soft: #eceae6;
+  --accent-color: var(--primary);
+  --accent-soft: #eceae6;
+  --dark-bg: var(--side);
+  --dark-text: var(--side-text);
+  --dark-muted: var(--side-muted);
+  --dark-line: var(--side-line);
+  --toast-bg: var(--ink);
 
   /* Status chips: background and text */
-  --chip-new-bg: #fff4d6;
-  --chip-new-ink: #8a5a00;
-  --chip-ack-bg: #e7f0ff;
-  --chip-ack-ink: #1d4ed8;
-  --chip-done-bg: #e6f6ec;
-  --chip-done-ink: #0f7a3d;
-  --chip-warn-bg: #fff4e5;
-  --chip-warn-ink: #b45309;
-  --chip-danger-bg: #fdeded;
-  --chip-danger-ink: #b91c1c;
+  --chip-new-bg: var(--mine-tint);
+  --chip-new-ink: var(--mine-text);
+  --chip-ack-bg: var(--theirs-tint);
+  --chip-ack-ink: var(--theirs-text);
+  --chip-done-bg: var(--done-tint);
+  --chip-done-ink: var(--done-text);
+  --chip-warn-bg: var(--warn-tint);
+  --chip-warn-ink: var(--warn-text);
+  --chip-danger-bg: var(--late-tint);
+  --chip-danger-ink: var(--late-text);
 
   /* Conversations */
-  --chat-wallpaper: #f7f8fa;
-  --bubble-in: #ffffff;
-  --bubble-out: #d9fdd3;
-  --bubble-meta: #9ca3af;
+  --chat-wallpaper: var(--page);
+  --chat-name-sales: var(--theirs-text);
+  --chat-name-ops: var(--primary-hover);
+  --chat-text: var(--ink);
+  --bubble-in: var(--card);
+  --bubble-out: #e2e0da;
+  --bubble-meta: var(--muted);
   /* ADR 0059: Draft and Delivery work-update bubbles (tint, border, title). */
-  --bubble-draft: #fff6dc;
-  --bubble-draft-line: #f1dfa8;
-  --bubble-draft-ink: #8a5a00;
-  --bubble-delivery: #d7f0e6;
-  --bubble-delivery-line: #a9dcc6;
-  --bubble-delivery-ink: #005c4b;
-  --tick-read: #2b9fd8;
-  --bubble-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --popover-shadow: 0 4px 16px rgba(16, 24, 40, 0.12), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --bubble-draft: #fff7ed;
+  --bubble-draft-line: #fed7aa;
+  --bubble-draft-ink: var(--mine-text);
+  --bubble-delivery: #ecfdf5;
+  --bubble-delivery-line: #a7f3d0;
+  --bubble-delivery-ink: var(--done-text);
+  --tick-read: var(--theirs);
+  --bubble-shadow: 0 1px 2px rgba(17, 19, 18, 0.06);
+  --popover-shadow: 0 4px 16px rgba(17, 19, 18, 0.12), 0 1px 3px rgba(17, 19, 18, 0.08);
   --chat-menu-shadow: var(--popover-shadow);
+  /* Sender name colours in group chats, each 4.5:1 or better on white. */
+  --chat-name-1: #1d4ed8;
+  --chat-name-2: #6d28d9;
+  --chat-name-3: #b45309;
+  --chat-name-4: #be185d;
+  --chat-name-5: #0e7490;
+  --chat-name-6: #15803d;
+  --chat-name-7: #92400e;
+  --chat-name-8: #4338ca;
 
-  --done-text: var(--chip-done-ink);
   --done-bg: var(--chip-done-bg);
   --due-text: var(--chip-warn-ink);
   --due-bg: var(--chip-warn-bg);
-  --late-text: var(--chip-danger-ink);
   --late-bg: var(--chip-danger-bg);
 
-  /* shadcn/ui mapping */
-  /* My Work v2 (T-161): the client brief's colours, which override the design-system tokens on that screen. */
-  --mw-page: #f0f2f5;
-  --mw-history: #eaeef2;
-  --mw-dots: #d9dfe6;
-  --mw-panel: #ffffff;
-  --mw-border: #e4e6eb;
-  --mw-divider: #f0f2f5;
-  --mw-text: #16181d;
-  --mw-text-2: #5b616e;
-  --mw-quiet: #667085;
-  --mw-connector: #c5cdd6;
-  --mw-btn-border: #dadde3;
-  --mw-ops-bubble: #dcf2ea;
-  --mw-ops-ink: #0f6b62;
-  --mw-sales-bubble: #e2eafb;
-  --mw-sales-ink: #1e4aa8;
-  --mw-sales-solid: #2457c5;
-  --mw-new-bg: #fef0c7;
-  --mw-new-ink: #93370d;
-  --mw-ack-bg: #e3eafb;
-  --mw-ack-ink: #1e4aa8;
-  --mw-done-bg: #dcf3e5;
-  --mw-done-ink: #146c43;
-  --mw-badge: #f79009;
-  --mw-badge-late: #d92d20;
-  --mw-wait: #b54708;
-  --mw-wait-late: #b42318;
-  --mw-note-bg: #fff6d6;
-  --mw-note-ink: #6b5a1e;
-  --mw-issue-bg: #fde4e1;
-  --mw-issue-ink: #b42318;
-  --mw-issue-border: #f3c5bf;
-  --mw-meeting-bg: #e3eafb;
-  --mw-meeting-ink: #1e4aa8;
-  --mw-disabled: #a6abb5;
-  --mw-drop-bg: #eef3fd;
-  --mw-toast: #1f2430;
+  /* My Work v2 (T-161) names, mapped onto the theme. */
+  --mw-page: var(--page);
+  --mw-history: var(--page);
+  --mw-dots: #d9d6cf;
+  --mw-panel: var(--card);
+  --mw-border: var(--line);
+  --mw-divider: var(--page);
+  --mw-text: var(--ink);
+  --mw-text-2: var(--muted);
+  --mw-quiet: var(--ink-3);
+  --mw-connector: #c9c6bf;
+  --mw-btn-border: #d6d3cd;
+  --mw-ops-bubble: #e2e0da;
+  --mw-ops-ink: var(--ink);
+  --mw-sales-bubble: var(--theirs-tint);
+  --mw-sales-ink: var(--theirs-text);
+  --mw-sales-solid: var(--theirs);
+  --mw-new-bg: var(--mine-tint);
+  --mw-new-ink: var(--mine-text);
+  --mw-ack-bg: var(--theirs-tint);
+  --mw-ack-ink: var(--theirs-text);
+  --mw-done-bg: var(--done-tint);
+  --mw-done-ink: var(--done-text);
+  --mw-badge: var(--mine);
+  --mw-badge-late: var(--late);
+  --mw-wait: var(--mine-text);
+  --mw-wait-late: var(--late-text);
+  --mw-note-bg: var(--warn-tint);
+  --mw-note-ink: var(--warn-text);
+  --mw-issue-bg: var(--late-tint);
+  --mw-issue-ink: var(--late-text);
+  --mw-issue-border: #fecaca;
+  --mw-meeting-bg: var(--theirs-tint);
+  --mw-meeting-ink: var(--theirs-text);
+  --mw-disabled: #a3a9a6;
+  --mw-drop-bg: var(--theirs-tint);
+  --mw-toast: var(--ink);
   --mw-offline: #fde68a;
 
-  --background: var(--paper);
+  /* shadcn/ui mapping. --card, --primary and --muted are the client's names above; the shadcn muted background is set in @theme. */
+  --background: var(--card);
   --foreground: var(--ink);
-  --card: var(--paper);
   --card-foreground: var(--ink);
-  --popover: var(--paper);
+  --popover: var(--card);
   --popover-foreground: var(--ink);
-  --primary: var(--brand);
   --primary-foreground: #ffffff;
-  --secondary: var(--surface);
+  --secondary: var(--page);
   --secondary-foreground: var(--ink);
-  --muted: var(--surface);
-  --muted-foreground: var(--muted-text);
+  --muted-foreground: var(--muted);
   --accent: var(--accent-soft);
   --accent-foreground: var(--ink);
-  --destructive: #b91c1c;
+  --destructive: var(--late-text);
   --border: var(--line);
   --input: var(--line);
-  --ring: var(--accent-color);
-  --radius: 8px;
+  --ring: var(--primary);
+  --radius: 10px;
+}
+
+/* The dark sidebar: the same token names resolve to the sidebar colours inside it, so the menu, the shift box and the account row need no colour classes of their own. */
+.side-theme {
+  --ink: var(--side-text);
+  --ink-2: var(--side-muted);
+  --ink-3: var(--side-muted);
+  --icon: var(--side-muted);
+  --line: var(--side-line);
+  --surface: var(--side-box);
+  --surface-2: #343937;
+  --subtle: var(--side-box);
+  --paper: var(--side-line);
+  --brand: var(--done-tint);
+  --brand-soft: var(--side-active);
+  --chip-danger-ink: #fca5a5;
+  color: var(--side-text);
+}
+/* A dialog opened from the sidebar is a normal light surface again. */
+.page-theme {
+  --ink: #111312;
+  --ink-2: var(--muted);
+  --ink-3: #666c69;
+  --icon: var(--muted);
+  --line: #e4e2dd;
+  --surface: var(--page);
+  --surface-2: #ebe9e4;
+  --subtle: #eceae6;
+  --paper: var(--card);
+  --brand: var(--primary);
+  --brand-soft: #eceae6;
+  --chip-danger-ink: var(--late-text);
+  color: var(--ink);
 }
 
 @theme inline {
+  --color-page: var(--page);
+  --color-side: var(--side);
+  --color-side-text: var(--side-text);
+  --color-side-muted: var(--side-muted);
+  --color-side-active: var(--side-active);
+  --color-side-box: var(--side-box);
+  --color-link: var(--link);
+  --color-mine: var(--mine);
+  --color-mine-text: var(--mine-text);
+  --color-mine-tint: var(--mine-tint);
+  --color-theirs: var(--theirs);
+  --color-theirs-text: var(--theirs-text);
+  --color-theirs-tint: var(--theirs-tint);
+  --color-late: var(--late);
+  --color-late-tint: var(--late-tint);
+  --color-done: var(--done);
+  --color-done-tint: var(--done-tint);
+
   --color-paper: var(--paper);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-subtle: var(--subtle);
   --color-ink-3: var(--ink-3);
+  --color-icon: var(--icon);
   --color-brand-soft: var(--brand-soft);
   --color-toast: var(--toast-bg);
   --color-chip-new-bg: var(--chip-new-bg);
@@ -147,6 +247,9 @@
   --color-brand-2: var(--brand-2);
   --color-brand-pressed: var(--brand-pressed);
   --color-chat-wallpaper: var(--chat-wallpaper);
+  --color-chat-name-sales: var(--chat-name-sales);
+  --color-chat-name-ops: var(--chat-name-ops);
+  --color-chat-text: var(--chat-text);
   --color-bubble-in: var(--bubble-in);
   --color-bubble-out: var(--bubble-out);
   --color-bubble-meta: var(--bubble-meta);
@@ -178,7 +281,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--subtle);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -187,21 +290,32 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  /* One font: serif utilities resolve to Inter. */
-  --font-serif: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), 'Inter', system-ui, sans-serif;
+  /* One font: serif utilities resolve to the same family. */
+  --font-serif: var(--font-jakarta), 'Inter', system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
-  --radius-full: 999px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: var(--radius-row);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-card);
+  --radius-full: var(--radius-pill);
 
   --shadow-xs: none;
   --shadow-sm: var(--bubble-shadow);
   --shadow-md: var(--popover-shadow);
   --shadow-lg: var(--popover-shadow);
+}
+
+/* The two theme shadows as utilities. They set the same variable Tailwind's own shadows do, so a ring still stacks on top. */
+@utility shadow-card {
+  --tw-shadow: var(--shadow-card);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+@utility shadow-side {
+  --tw-shadow: var(--shadow-side);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 
 @layer base {
@@ -212,18 +326,20 @@
     color-scheme: light;
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-page text-foreground font-sans;
     font-size: 14px;
     line-height: 1.5;
   }
   h1,
   h2,
   h3 {
-    @apply font-sans font-semibold;
+    @apply font-sans font-bold;
   }
   h1 {
-    font-size: 20px;
-    line-height: 1.4;
+    font-size: 24px;
+    line-height: 1.25;
+    font-weight: 800;
+    letter-spacing: -0.02em;
   }
   h2 {
     font-size: 16px;
@@ -250,7 +366,7 @@
   content: none;
 }
 
-/* Smooth, quiet motion everywhere (flat: no shadows). Reduced motion turns it all off. */
+/* Smooth, quiet motion everywhere. Reduced motion turns it all off. */
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -303,4 +419,22 @@
 ::placeholder {
   color: var(--ink-3);
   opacity: 1;
+}
+
+/* T-336: the dot in a stat card's tint chip. Put on the chip's icon, it draws a 9 px dot in the chip's colour instead of the glyph. */
+.stat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.stat-dot > * {
+  display: none;
+}
+
+/* Thread background: the page colour with a faint doodle tile drawn for this app. */
+.wa-wallpaper {
+  background-color: var(--chat-wallpaper);
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23000' stroke-opacity='.045' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M14 18h20a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H22l-6 5v-5h-2a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4z'/><circle cx='88' cy='22' r='7'/><path d='M84 22h8M88 18v8'/><path d='M60 52l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/><path d='M12 78c6-6 12 6 18 0s12 6 18 0'/><rect x='80' y='70' width='22' height='16' rx='3'/><path d='M80 75h22'/><path d='M30 100l8 8M38 100l-8 8'/><circle cx='70' cy='104' r='3'/><path d='M100 104h10M105 99v10'/></svg>");
+  background-size: 240px 240px;
 }

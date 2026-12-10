@@ -37,7 +37,7 @@ export function NotificationBell() {
         onClick={() => setOpen((v) => !v)}
       >
         <Bell aria-hidden className="h-5 w-5" />
-        {unread > 0 && <span className="absolute top-0 right-0 min-w-4 rounded-full bg-accent-bar px-1 text-center text-[10px] leading-4 font-medium text-white">{unread > 99 ? '99+' : unread}</span>}
+        {unread > 0 && <span className="absolute top-0 right-0 min-w-4 rounded-full bg-mine-text px-1 text-center text-[10px] leading-4 font-medium text-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <div role="dialog" aria-label="Notifications" className="fixed top-14 right-2 left-2 z-20 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-paper p-4 shadow-md sm:absolute sm:top-full sm:left-auto sm:mt-2 sm:w-[420px]">

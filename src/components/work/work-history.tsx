@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
-import { DateDivider, LogLine, SystemNote } from '@/components/ui/conversation';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
 import { api } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
-import { ItemTicket } from '@/components/work/ticket-card';
-import { isTicketEvent, ticketLogLine } from '@/lib/work/tickets';
+import { RowMenu, type MenuItem } from '@/components/ui/menu';
+import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
+import { isTicketEvent, threadLine, ticketLogLine } from '@/lib/work/tickets';
 import {
   KIND_LABEL,
   SIDE_NAME,
@@ -24,7 +24,6 @@ import {
   firstName,
   fullLogText,
   initials,
-  logLine,
   otherSide,
   quote,
   type Attachment as AttachmentT,
@@ -35,8 +34,52 @@ import {
   type WorkEvent,
 } from '@/lib/work/v2';
 
-/** Sales and Operation are never told apart by colour: the side is small grey text next to the name. */
-const BUBBLE = { mine: 'bubble-shadow bg-bubble-out', theirs: 'bubble-shadow border border-line bg-bubble-in' } as const;
+/** Mine is green on the right, everyone else white on the left; the sender's side shows in the name colour and its label. */
+const BUBBLE = { mine: 'bubble-shadow bg-bubble-out', theirs: 'bubble-shadow bg-paper' } as const;
+const NAME_INK: Record<Side, string> = { SALES: 'text-chat-name-sales', OPERATION: 'text-chat-name-ops' };
+/** The bubble's shape: 8px corners, and the first of a run loses the top corner on the sender's side. */
+const shape = (mine: boolean, first: boolean) => cn('relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 [overflow-wrap:anywhere]', first && (mine ? 'rounded-tr-none' : 'rounded-tl-none'));
+const ROW = 'flex max-w-[max(65%,260px)] gap-2';
+const TEXT = 'whitespace-pre-wrap text-sm leading-[1.45] text-chat-text';
+/** Room kept at the end of the last line for the copy icon and the time, which sit over it at the bottom right. */
+const META_ROOM = 78;
+const META = 'flex items-center gap-1.5 text-[11px] leading-none whitespace-nowrap text-bubble-meta';
+
+/** The sender's first name in their side's colour, then the side in grey. */
+function SenderName({ item }: { item: Item }) {
+  return (
+    <p className={cn('text-[12.5px] leading-[1.4] font-medium', NAME_INK[item.fromSide])}>
+      {firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {SIDE_NAME[item.fromSide]}</span>
+    </p>
+  );
+}
+
+/** A small centred pill on the wallpaper: the day, or a system note with its icon. */
+function Pill({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-center">
+      <div className="bubble-shadow inline-flex max-w-[85%] items-center gap-1.5 rounded-lg bg-paper/90 px-3 py-1 text-center text-xs text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0">
+        {icon}
+        <span>{children}</span>
+      </div>
+    </div>
+  );
+}
+
+/** T-326: a system event (reminder sent, moved to ..., status changed in KAM) is one small centred line, with no box. */
+function SystemLine({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <p data-system-line className="mx-auto flex max-w-[85%] items-center justify-center gap-1.5 text-center text-[12px] leading-snug text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0">
+      {icon}
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** A grey line under a bubble, dark enough to read on the wallpaper. */
+function LogLine({ children }: { children: React.ReactNode }) {
+  return <div className="text-xs text-ink-2">{children}</div>;
+}
 
 /** ADR 0059: a Draft or Delivery bubble gets a small title and a calm tint, mine or theirs; Update stays as it is. */
 export const TYPED_BUBBLE = {
@@ -81,7 +124,7 @@ const safeLink = (url: string) => /^https?:\/\//i.test(url);
 export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']> }) {
   const joins = meeting.people?.length ? meeting.people.map((p) => p.fullName).join(', ') : (meeting.joins ?? '');
   return (
-    <dl data-meeting-card className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border border-line bg-paper px-3 py-2 text-[13px]">
+    <dl data-meeting-card className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-paper shadow-card px-3 py-2 text-[13px]">
       {meeting.scheduledAt && (
         <>
           <dt className="text-ink-2">Time</dt>
@@ -182,7 +225,7 @@ export function StatusControl({ status, canSet, hint, onSet }: { status: ItemSta
         <ChevronDown aria-hidden className="h-3 w-3" />
       </button>
       {open && (
-        <div role="menu" className="absolute top-full right-0 z-20 mt-1 min-w-36 rounded-lg border border-line bg-paper p-1">
+        <div role="menu" className="absolute top-full right-0 z-20 mt-1 min-w-36 rounded-lg bg-paper shadow-card p-1">
           {(['ACKNOWLEDGED', 'DONE'] as const).map((s) => (
             <button
               key={s}
@@ -231,7 +274,7 @@ function CopyIcon({ onCopy, label = 'Copy' }: { onCopy: () => void; label?: stri
       }}
       className="-m-1 rounded p-1 text-bubble-meta hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
-      {done ? <Check aria-hidden className="h-4 w-4 text-chip-done-ink" /> : <Copy aria-hidden className="h-4 w-4" />}
+      {done ? <Check aria-hidden className="h-3.5 w-3.5 text-chip-done-ink" /> : <Copy aria-hidden className="h-3.5 w-3.5" />}
     </button>
   );
 }
@@ -275,7 +318,7 @@ function Attachment({ a }: { a: AttachmentT }) {
       <button
         type="button"
         onClick={() => void openAttachment(a.key)}
-        className="flex h-10 w-[220px] max-w-full items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        className="flex h-10 w-[220px] max-w-full items-center gap-2 rounded-lg bg-paper shadow-card px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
         <span className="min-w-0">
@@ -289,7 +332,7 @@ function Attachment({ a }: { a: AttachmentT }) {
     <button
       type="button"
       onClick={() => (q.data ? window.open(q.data, '_blank', 'noopener') : void openAttachment(a.key))}
-      className="w-[220px] max-w-full overflow-hidden rounded-lg border border-line bg-paper text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+      className="w-[220px] max-w-full overflow-hidden rounded-lg bg-paper shadow-card text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
       <span className="flex min-h-[110px] items-center justify-center bg-surface text-ink-3">
         {q.data ? (
@@ -319,9 +362,41 @@ export type BubbleActions = {
   onStatus: (item: Item, status: 'ACKNOWLEDGED' | 'DONE', copied?: boolean) => void;
   onTakeOver: (item: Item) => void;
   onCancel: (item: Item) => void;
+  /** T-326: opens the editor of a Daily log (its author, for 15 minutes). Left out, no Edit shows. */
+  onEdit?: (item: Item) => void;
 };
 
-/** One item of the history: the bubble (status chip control, copy icon, time), and under it the grey log lines. */
+/** T-326: kinds that open a ticket; each one keeps its own seen line. */
+const TICKET_ITEM_KINDS: readonly Item['kind'][] = ['CLIENT_ISSUE', 'ASK_FEEDBACK', 'CLIENT_WANTS_UPDATE', 'REQUEST_DELIVERY'];
+
+/**
+ * T-326: which items show their seen line ("Seen by Sales" or "Not opened by Sales yet"): every ticket bubble, and
+ * of the other messages only the latest one each side sent on an order.
+ */
+export const seenLineIds = (items: Item[]): Set<string> => {
+  const out = new Set<string>();
+  const latest = new Map<string, Item>();
+  for (const i of items) {
+    if (i.status === null) continue;
+    if (TICKET_ITEM_KINDS.includes(i.kind)) {
+      out.add(i.id);
+      continue;
+    }
+    const key = `${i.orderId ?? ''}:${i.fromSide}`;
+    const cur = latest.get(key);
+    if (!cur || new Date(i.createdAt).getTime() >= new Date(cur.createdAt).getTime()) latest.set(key, i);
+  }
+  for (const i of latest.values()) out.add(i.id);
+  return out;
+};
+
+/**
+ * T-333 / ADR 0070: the turn buttons (T-339: Acknowledged · Done · Clear · Sent to client), shown under the bubble of the latest
+ * unanswered message. The thread pane provides it, so every history view (plain, by order) shows it in one place.
+ */
+export const TurnSlot = createContext<{ itemId: string; node: ReactNode } | null>(null);
+
+/** One item of the history: the bubble (copy icon, time), and under it the grey lines and the turn buttons. */
 export function ItemBubble({
   item,
   events,
@@ -329,6 +404,7 @@ export function ItemBubble({
   first,
   focused,
   actions,
+  showSeen = true,
 }: {
   item: Item;
   events: WorkEvent[];
@@ -336,6 +412,8 @@ export function ItemBubble({
   first: boolean;
   focused?: boolean;
   actions: BubbleActions;
+  /** T-326: false hides the seen line; only the latest message of a ticket carries it. */
+  showSeen?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   // Soft brand ring for 3 seconds when the item was linked from the queue or a notification.
@@ -346,71 +424,95 @@ export function ItemBubble({
     return () => clearTimeout(t);
   }, [focused]);
   const mine = item.mine;
-  // T-301: the ticket lines (opened, reminder, escalation, closed, moved) sit with the other grey lines.
-  const lines = events.map((e) => (isTicketEvent(e) ? ticketLogLine(e) : logLine(e))).filter((l): l is string => l !== null);
+  const slot = useContext(TurnSlot);
+  const turnHere = slot && slot.itemId === item.id ? slot.node : null;
+  // T-333 / ADR 0070 §9: the only grey lines are "✓ Acknowledged / Done / Cleared by X" (T-339), "Sent to client by X" and a Client issue's "Resolved
+  // by X". Other ticket lines, status moves and take-overs stay in the Full log.
+  const lines = events.map(threadLine).filter((l): l is string => l !== null);
   const visible = lines.length > 3 && !showAll ? lines.slice(-2) : lines;
-  const receiving = mySide !== null && mySide !== item.fromSide;
   const hasStatus = item.status !== null;
-  const ownerFirst = firstName(item.owner);
-  const locked = hasStatus && receiving && !!item.owner && !item.canSetStatus;
-  const notOpened = hasStatus && !item.openedByReceiver;
+  const notOpened = showSeen && hasStatus && !item.openedByReceiver;
+  // The sender sees when the other side opened their latest message.
+  const seen = showSeen && hasStatus && item.openedByReceiver && mine;
+  // T-326: Cancel and Edit live in the bubble's "..." menu.
+  const menu: MenuItem[] = [
+    ...(item.canEdit && actions.onEdit ? [{ label: 'Edit', onSelect: () => actions.onEdit?.(item) }] : []),
+    ...(item.canCancel ? [{ label: 'Cancel', onSelect: () => actions.onCancel(item), danger: true }] : []),
+  ];
   const copyable = item.canSetStatus && mySide === 'SALES' && item.kind === 'WORK_UPDATE';
   // T-308: Request info carries text again; only Client wants update is a bare request.
   const isRequest = item.kind === 'CLIENT_WANTS_UPDATE';
   const typed = item.kind === 'WORK_UPDATE' && (item.updateType === 'DRAFT' || item.updateType === 'DELIVERY') ? TYPED_BUBBLE[item.updateType] : null;
   const byKind = KIND_BUBBLE[item.kind] ?? null;
   // The connector line shows only when something sits under the bubble.
-  const hasBelow = visible.length > 0 || notOpened || item.canTakeOver || item.canCancel;
-  // The chip's tooltip: who set the status and when, or who holds it when this person may not change it.
-  const lastStatus = [...events].reverse().find((e) => e.type === 'STATUS_CHANGED');
-  const hint = locked
-    ? `Handled by ${ownerFirst} · only ${ownerFirst} can change this status`
-    : lastStatus
-      ? (logLine(lastStatus) ?? '')
-      : `Sent by ${firstName(item.createdBy)} · ${clock(item.createdAt)}`;
+  const title = typed ?? byKind;
+  const showBody = !isRequest && !!item.body;
+  const hasBelow = visible.length > 0 || notOpened || seen || item.canTakeOver || !!turnHere;
 
   return (
     <div
       id={`item-${item.id}`}
-      className={cn('flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[3px]')}
+      className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}
     >
-      <div className={cn('flex max-w-[65%] min-w-[240px] gap-2', mine && 'flex-row-reverse')}>
+      <div className={cn(ROW, mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
         <div
           data-update-type={item.updateType ?? 'UPDATE'}
           data-kind={item.kind}
-          className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', typed ? typed.bubble : mine ? BUBBLE.mine : BUBBLE.theirs, byKind?.edge, focused && !faded && 'ring-2 ring-brand/40')}
+          className={cn(shape(mine, first), typed ? typed.bubble : mine ? BUBBLE.mine : BUBBLE.theirs, byKind?.edge, focused && !faded && 'ring-2 ring-brand/40')}
         >
-          {typed && <p className={cn('text-[12px] font-semibold', typed.ink)}>{typed.title}</p>}
-          {first && !mine && (
-            <p className="text-[13px] font-medium text-ink">
-              {firstName(item.createdBy)} <span className="font-normal text-ink-2">· {SIDE_NAME[item.fromSide]}</span>
+          {first && !mine && <SenderName item={item} />}
+          {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
+          {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
+          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0) && (
+            <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
+              {title ? (
+                <span className={cn('text-[12px] font-semibold', title.ink)}>{title.title}</span>
+              ) : item.kind === 'WORK_UPDATE' ? (
+                <span />
+              ) : (
+                <span className="text-[11px] text-bubble-meta">{KIND_LABEL[item.kind]}</span>
+              )}
+              <span className="flex shrink-0 items-center gap-1.5">
+                <ItemTicketState itemId={item.id} events={events} />
+                {/* Always there on a touch screen; on a desktop it shows on hover or keyboard focus. */}
+                {menu.length > 0 && (
+                  <span data-bubble-menu className="-my-1 -mr-1 min-[800px]:opacity-0 min-[800px]:group-hover/bubble:opacity-100 min-[800px]:focus-within:opacity-100">
+                    <RowMenu label="Message actions" items={menu} />
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+          {item.readyToShare && <p className="text-[11px] font-medium text-chip-done-ink">Ready to share with client as-is</p>}
+          {/* T-338 / ADR 0072: a Draft or Delivery held for QC; Sales never gets these items. */}
+          {item.qcState === 'PENDING' && <p className="text-[11px] font-medium text-ink-2">Waiting for QC · Sales sees it after QC pass</p>}
+          {item.qcState === 'FAILED' && (
+            <p className="text-[11px] font-medium text-chip-danger-ink">
+              QC failed{item.qcBy ? ` by ${item.qcBy.fullName}` : ''}{item.qcNote ? `: ${item.qcNote}` : ''}
             </p>
           )}
-          <div className="flex items-center justify-between gap-3">
-            {byKind ? (
-              <span className={cn('text-[12px] font-semibold', byKind.ink)}>{byKind.title}</span>
-            ) : item.kind === 'WORK_UPDATE' ? (
-              // T-308 (v4 wording 3.1): a plain Message has no bubble title, from either side.
-              <span />
-            ) : (
-              <span className="text-[11px] text-ink-2">{KIND_LABEL[item.kind]}</span>
-            )}
-            {item.status && <StatusControl status={item.status} canSet={item.canSetStatus} hint={hint} onSet={(st) => actions.onStatus(item, st)} />}
-          </div>
-          {item.readyToShare && <p className="text-[11px] font-medium text-chip-done-ink">Ready to share with client as-is</p>}
           {item.kind === 'DAILY_LOG' && typeof item.progress === 'number' && <ProgressBar value={item.progress} />}
           {item.kind === 'MEETING' && item.meeting && <MeetingCard meeting={item.meeting} />}
-          {!isRequest && item.body && <p className="mt-1 whitespace-pre-wrap text-sm leading-normal text-ink">{item.body}</p>}
-          <Files item={item} />
-          <ItemTicket itemId={item.id} events={events} />
-          <div className="mt-1 flex items-center justify-between gap-3">
+          {showBody && (
+            <p className={TEXT}>
+              {item.body}
+              <span aria-hidden className="inline-block" style={{ width: META_ROOM }} />
+            </p>
+          )}
+          {/* Files and the ticket card: when there are any, they leave a line under them for the time. */}
+          <div className={cn(showBody && '[&:not(:empty)]:pb-5')}>
+            <Files item={item} />
+            <ItemTicket itemId={item.id} events={events} />
+          </div>
+          {/* The copy icon and the time float at the bottom right, over the end of the last line. */}
+          <div className={cn(META, showBody ? 'absolute right-[9px] bottom-1.5' : 'mt-1.5 justify-end')}>
             {copyable ? (
               <CopyIcon label="Copy for client" onCopy={() => actions.onStatus(item, 'DONE', true)} />
             ) : (
               <CopyIcon onCopy={() => copyText(item.body || KIND_LABEL[item.kind])} />
             )}
-            <span className="text-[11px] whitespace-nowrap text-bubble-meta">{clock(item.createdAt)}</span>
+            <span>{clock(item.createdAt)}</span>
           </div>
         </div>
       </div>
@@ -418,36 +520,33 @@ export function ItemBubble({
       {hasBelow && (
         <div
           className={cn(
-            'relative mt-0 flex max-w-[65%] flex-col gap-1 border-line pb-3 pt-2',
+            'relative mt-0 flex max-w-[65%] flex-col gap-1 border-ink-3/40 pb-3 pt-2',
             mine ? 'mr-[14px] items-end border-r-2 pr-3' : 'ml-[58px] items-start border-l-2 pl-3',
           )}
         >
           <span
             aria-hidden
             className={cn(
-              'absolute bottom-0 h-[10px] w-[10px] border-b-2 border-line',
+              'absolute bottom-0 h-[10px] w-[10px] border-b-2 border-ink-3/40',
               mine ? '-right-[2px] rounded-br-[10px] border-r-2' : '-left-[2px] rounded-bl-[10px] border-l-2',
             )}
           />
+          {turnHere}
           {item.canTakeOver && (
             <button type="button" onClick={() => actions.onTakeOver(item)} className="text-[12px] text-brand underline">
               Take over
-            </button>
-          )}
-          {item.canCancel && (
-            <button type="button" onClick={() => actions.onCancel(item)} className="text-[12px] text-ink-3 underline">
-              Cancel
             </button>
           )}
           {visible.map((l, i) => (
             <LogLine key={i}>{l}</LogLine>
           ))}
           {lines.length > 3 && !showAll && (
-            <button type="button" onClick={() => setShowAll(true)} className="text-xs text-ink-3 underline">
+            <button type="button" onClick={() => setShowAll(true)} className="text-xs text-ink-2 underline">
               Show all {lines.length}
             </button>
           )}
           {notOpened && <LogLine>Not opened by {SIDE_NAME[otherSide(item.fromSide)]} yet</LogLine>}
+          {seen && <LogLine>Seen by {SIDE_NAME[otherSide(item.fromSide)]}</LogLine>}
         </div>
       )}
     </div>
@@ -458,16 +557,17 @@ export function ItemBubble({
 export function PortalBotBubble({ url, at }: { url: string; at: string }) {
   return (
     <div className="mt-3 flex w-full items-start">
-      <div className="flex max-w-[65%] min-w-[240px] gap-2">
+      <div className={ROW}>
         <Avatar name="Portal Bot" letter="P" />
-        <div className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', BUBBLE.theirs)}>
-          <p className="text-sm leading-normal text-ink">
-            <span className="font-medium">Portal Bot</span> · Instruction Sheet:{' '}
+        <div className={cn(shape(false, true), BUBBLE.theirs)}>
+          <p className={TEXT}>
+            <span className="font-medium text-ink-2">Portal Bot</span> · Instruction Sheet:{' '}
             <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
               {url}
             </a>
+            <span aria-hidden className="inline-block" style={{ width: 56 }} />
           </p>
-          <p className="mt-1 text-right text-[11px] whitespace-nowrap text-bubble-meta">{clock(at)}</p>
+          <p className={cn(META, 'absolute right-[9px] bottom-1.5')}>{clock(at)}</p>
         </div>
       </div>
     </div>
@@ -485,20 +585,18 @@ const NOTE_ICON = {
 function QuickBubble({ item, first }: { item: Item; first: boolean }) {
   const mine = item.mine;
   return (
-    <div id={`item-${item.id}`} className={cn('flex w-full', mine ? 'justify-end' : 'justify-start', first ? 'mt-3' : 'mt-0.5')}>
-      <div className={cn('flex max-w-[65%] min-w-[240px] gap-2', mine && 'flex-row-reverse')}>
+    <div id={`item-${item.id}`} className={cn('flex w-full', mine ? 'justify-end' : 'justify-start', first ? 'mt-3' : 'mt-[2px]')}>
+      <div className={cn(ROW, mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
-        <div className={cn('min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]', mine ? BUBBLE.mine : BUBBLE.theirs)}>
-          {first && !mine && (
-            <p className="text-[13px] font-medium text-ink">
-              {firstName(item.createdBy)} <span className="font-normal text-ink-2">· {SIDE_NAME[item.fromSide]}</span>
-            </p>
-          )}
-          <div className="flex items-end justify-between gap-3">
-            <p className="text-sm leading-normal text-ink">
-              {item.body} <span className="ml-1 text-[11px] text-bubble-meta">{clock(item.createdAt)}</span>
-            </p>
+        <div className={cn(shape(mine, first), mine ? BUBBLE.mine : BUBBLE.theirs)}>
+          {first && !mine && <SenderName item={item} />}
+          <p className={TEXT}>
+            {item.body}
+            <span aria-hidden className="inline-block" style={{ width: META_ROOM }} />
+          </p>
+          <div className={cn(META, 'absolute right-[9px] bottom-1.5')}>
             <CopyIcon onCopy={() => copyText(item.body)} />
+            <span>{clock(item.createdAt)}</span>
           </div>
         </div>
       </div>
@@ -512,19 +610,20 @@ export function History({ view, focusId, actions }: { view: ProjectView; focusId
   for (const e of view.events) {
     if (e.itemId) byItem.set(e.itemId, [...(byItem.get(e.itemId) ?? []), e]);
   }
+  const seenIds = seenLineIds(view.items);
   return (
     <>
       {timeline.map((t) => {
         if (t.kind === 'date')
           return (
             <div key={t.key} className="my-3">
-              <DateDivider label={t.label} />
+              <Pill>{t.label}</Pill>
             </div>
           );
         if (t.kind === 'note')
           return (
-            <div key={t.key} className="my-2">
-              <SystemNote icon={NOTE_ICON[t.tone]}>{t.text}</SystemNote>
+            <div key={t.key} className="my-1.5">
+              <SystemLine icon={NOTE_ICON[t.tone]}>{t.text}</SystemLine>
             </div>
           );
         if (t.kind === 'bot') return <PortalBotBubble key={t.key} url={t.url} at={t.at} />;
@@ -538,6 +637,7 @@ export function History({ view, focusId, actions }: { view: ProjectView; focusId
             first={t.first}
             focused={focusId === t.item.id}
             actions={actions}
+            showSeen={seenIds.has(t.item.id)}
           />
         );
       })}
@@ -600,7 +700,7 @@ export function FullLog({ projectId, lastEventId }: { projectId: string; lastEve
       {days.map((d) => (
         <section key={d.key} className="mb-4">
           <h3 className="mb-1 text-[12px] font-semibold text-ink-2">{d.label}</h3>
-          <ul className="overflow-hidden rounded-xl border border-line bg-paper">
+          <ul className="overflow-hidden rounded-xl bg-paper shadow-card">
             {d.rows.map((e) => {
               const it = e.itemId ? items.get(e.itemId) : undefined;
               const qt = quote(it);

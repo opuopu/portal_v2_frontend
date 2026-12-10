@@ -85,7 +85,7 @@ export function ChangeTeamDialog({
     <Dialog title="Change team" onClose={onClose}>
       <label className="flex flex-col gap-1 text-[14px] text-ink">
         Operation team
-        <select aria-label="Team" value={pick} onChange={(e) => setPick(e.target.value)} className="h-10 rounded-lg border border-line bg-white px-3">
+        <select aria-label="Team" value={pick} onChange={(e) => setPick(e.target.value)} className="h-10 rounded-lg border border-line bg-paper px-3">
           <option value="">Pick a team</option>
           {(choices.data ?? []).map((t) => (
             <option key={t.id} value={t.id}>
@@ -100,7 +100,7 @@ export function ChangeTeamDialog({
         </p>
       )}
       <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="h-10 rounded-full border border-line bg-white px-4 text-[14px]">
+        <button type="button" onClick={onClose} className="h-10 rounded-full border border-line bg-paper px-4 text-[14px]">
           Cancel
         </button>
         <button type="button" disabled={busy || !pick || pick === currentId} onClick={() => void save()} className="h-10 rounded-full bg-brand px-4 text-[14px] font-semibold text-white disabled:opacity-50">

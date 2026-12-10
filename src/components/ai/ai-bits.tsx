@@ -21,7 +21,7 @@ export function AiStatusLine({ children, alert = false }: { children: React.Reac
 /** The frame of any AI output, with its "AI draft" label. */
 export function AiDraftBox({ label, children, className = '' }: { label?: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={`rounded-xl border border-line bg-paper p-3 ${className}`} data-ai-draft>
+    <div className={`rounded-xl bg-paper shadow-card p-3 ${className}`} data-ai-draft>
       <p className="mb-1 text-[12px] font-medium text-ink-2">{label || 'AI draft'}</p>
       {children}
     </div>

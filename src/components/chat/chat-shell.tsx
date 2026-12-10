@@ -52,11 +52,11 @@ export function ChatShell({ children }: { children: React.ReactNode }) {
   }, [open, router]);
   return (
     <ChatLayoutCtx.Provider value={{ listHidden, toggleList: () => setListHidden((v) => !v) }}>
-    <div className="chat-ui flex h-[calc(100dvh-3.5rem)] min-h-[480px] overflow-hidden bg-background">
+    <div className="chat-ui flex h-[calc(100dvh-var(--shell-top))] min-h-[480px] overflow-hidden bg-background">
       <aside aria-label="Conversations" className={cn('w-full border-line md:w-[30%] md:min-w-80 md:max-w-[28rem] md:shrink-0 md:border-r', open ? 'hidden' : 'block', listHidden && open ? 'md:hidden' : 'md:block')}>
         <ConversationList onQuickSwitch={() => setSwitching(true)} />
       </aside>
-      <section aria-label="Conversation" className={cn('min-w-0 flex-1 bg-chat-wallpaper', open ? 'flex flex-col' : 'hidden md:flex md:flex-col')}>
+      <section aria-label="Conversation" className={cn('wa-wallpaper min-w-0 flex-1', open ? 'flex flex-col' : 'hidden md:flex md:flex-col')}>
         {children}
       </section>
       {switching && <QuickSwitcher onClose={() => setSwitching(false)} />}

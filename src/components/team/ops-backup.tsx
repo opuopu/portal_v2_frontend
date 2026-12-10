@@ -94,7 +94,7 @@ export function LeadBackup({ teamId, members, client = defaultApi }: { teamId: s
           {items.length === 0 ? (
             <p className="text-[13px] text-ink-2">{OPS_TEXT.noDates}</p>
           ) : (
-            <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+            <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
               {items.map((b) => (
                 <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
                   <div className="min-w-0">
@@ -195,7 +195,7 @@ export function OffTodayList({ teamId, members, client = defaultApi }: { teamId:
         Off today
       </h3>
       <p className="text-[13px] text-ink-2">{OPS_TEXT.offHint}</p>
-      <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+      <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
         {people.map((m) => (
           <li key={m.userId} className="flex items-center justify-between gap-4 px-4 py-2.5">
             <span className="min-w-0 truncate text-sm text-ink">{m.name}</span>

@@ -49,13 +49,13 @@ export function MultiSelect({
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 text-left text-[14px] text-ink"
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 text-left text-[14px] text-ink"
       >
         <span className="truncate">{names.length ? names.join(', ') : allLabel}</span>
         <ChevronDown aria-hidden className={cn('h-4 w-4 shrink-0 text-ink-2', open && 'rotate-180')} />
       </button>
       {open && (
-        <div role="group" aria-label={`${label} list`} className="absolute left-0 top-full z-30 mt-1 max-h-64 w-full min-w-[220px] overflow-y-auto rounded-lg border border-line bg-white p-1">
+        <div role="group" aria-label={`${label} list`} className="absolute left-0 top-full z-30 mt-1 max-h-64 w-full min-w-[220px] overflow-y-auto rounded-lg border border-line bg-paper p-1">
           <label className={row}>
             <input type="checkbox" checked={selected.length === 0} onChange={() => onChange([])} />
             {allLabel}
@@ -112,7 +112,7 @@ export function ProfileFilter({
         <>
           <div className="flex flex-wrap items-center gap-1">
             {chosen.map((p) => (
-              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-white py-[1px] pl-2 pr-1 text-[12px] text-ink">
+              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper py-[1px] pl-2 pr-1 text-[12px] text-ink">
                 {p.name}
                 <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onChange(selected.filter((x) => x !== p.id))} className="flex h-4 w-4 items-center justify-center">
                   <X aria-hidden className="h-3 w-3" />

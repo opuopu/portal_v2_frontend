@@ -83,7 +83,7 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
         <tr className="border-b border-line bg-surface">
           <td colSpan={4} className="space-y-3 px-3 py-3">
       {pending && (
-        <div role="group" aria-label={`Confirm ${COPY[pending].label}`} className="space-y-2 rounded-lg border border-line bg-paper p-3">
+        <div role="group" aria-label={`Confirm ${COPY[pending].label}`} className="space-y-2 rounded-lg bg-paper shadow-card p-3">
           <p className="text-sm">{COPY[pending].confirm(user.name)}</p>
           <div className="flex gap-2">
             <Button

@@ -43,7 +43,7 @@ export function AskThreadPanel({ projectId, viewer = false, projectKey }: { proj
   const items = qc.getQueryData<ProjectView>(projectKey as never)?.items ?? [];
 
   return (
-    <section aria-label="Ask about this thread" className="mx-auto w-full max-w-[820px] px-4 pb-2">
+    <section aria-label="Ask about this thread" className={open || ai.waiting || ok || failed || capped ? 'w-full basis-full' : 'min-w-0 max-w-full'}>
       {capped && !ok ? (
         <AiStatusLine>{PAUSED_TEXT}</AiStatusLine>
       ) : !open ? (
@@ -64,7 +64,7 @@ export function AskThreadPanel({ projectId, viewer = false, projectKey }: { proj
             maxLength={ASK_MAX}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask a question about this project"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-paper px-3 text-[13px] text-ink"
+            className="h-8 min-w-0 flex-1 rounded-lg bg-paper shadow-card px-3 text-[13px] text-ink"
           />
           <Button type="submit" size="sm" disabled={!question.trim() || ai.waiting}>
             Ask

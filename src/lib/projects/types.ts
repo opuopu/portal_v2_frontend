@@ -12,6 +12,15 @@ export const STATUSES = [
 ] as const;
 
 export type ProjectStatus = (typeof STATUSES)[number][0];
+/** T-322: what the status pills can ask for: every status, one status, or `open` (not Delivered, not Cancelled). */
+export type StatusFilter = ProjectStatus | '' | 'open';
+const CLOSED: readonly string[] = ['DELIVERED', 'CANCELLED'];
+/** The filter a link asks for (?status=), or null when it names none. */
+export const statusFilterOf = (v: string | undefined | null): StatusFilter | null =>
+  v === 'open' ? 'open' : STATUSES.some(([k]) => k === v) ? (v as ProjectStatus) : null;
+/** How many projects the Open pill holds: every status but Delivered and Cancelled. */
+export const openCount = (counts: Partial<Record<string, number>>): number =>
+  Object.entries(counts).reduce((n, [k, v]) => (CLOSED.includes(k) ? n : n + (v ?? 0)), 0);
 
 /** The tabs on the Projects list: All, NRA, WIP, Revision, Delivered and Cancelled. */
 export const TAB_STATUSES = STATUSES.filter(([k]) => k !== 'ISSUES');

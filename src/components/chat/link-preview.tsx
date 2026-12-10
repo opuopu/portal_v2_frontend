@@ -72,7 +72,7 @@ export function LinkPreviewCard({ messageId }: { messageId: string }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Link preview: ${p.title}`}
-          className="mb-1 block overflow-hidden rounded-md bg-black/[0.06] text-left focus-visible:outline-2 focus-visible:outline-ring"
+          className="mb-1 block overflow-hidden rounded-md bg-ink/[0.06] text-left focus-visible:outline-2 focus-visible:outline-ring"
         >
           {shape === 'measuring' && img('hidden')}
           {shape === 'large' && img('block max-h-[260px] w-full object-cover')}

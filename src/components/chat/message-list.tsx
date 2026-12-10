@@ -40,10 +40,8 @@ const dayLabel = (iso: string) => {
 /** A small centred label, like the date chips in WhatsApp. */
 function DayChip({ label }: { label: string }) {
   return (
-    <p className="my-3 flex items-center gap-3 text-xs text-ink-2">
-      <span aria-hidden className="h-px flex-1 bg-line" />
-      {label}
-      <span aria-hidden className="h-px flex-1 bg-line" />
+    <p className="my-3 flex justify-center">
+      <span className="bubble-shadow rounded-lg bg-paper px-3 py-1 text-xs text-ink-2">{label}</span>
     </p>
   );
 }
@@ -51,7 +49,7 @@ function DayChip({ label }: { label: string }) {
 /** The full-width "N unread messages" bar. */
 function UnreadBar({ count }: { count: number }) {
   return (
-    <p className="my-3 flex items-center gap-3 text-xs font-medium text-brand"><span aria-hidden className="h-px flex-1 bg-brand/30" />{count > 0 ? `${count} unread ${count === 1 ? 'message' : 'messages'}` : 'Unread messages'}<span aria-hidden className="h-px flex-1 bg-brand/30" /></p>
+    <p className="my-3 flex items-center gap-3 text-xs font-medium text-brand"><span aria-hidden className="h-px flex-1 bg-brand/30" /><span className="bubble-shadow rounded-full bg-paper px-3 py-1">{count > 0 ? `${count} unread ${count === 1 ? 'message' : 'messages'}` : 'Unread messages'}</span><span aria-hidden className="h-px flex-1 bg-brand/30" /></p>
   );
 }
 
@@ -190,7 +188,7 @@ export function MessageList({ rows, myId, isGroup, loaded, hasMoreBefore, loadin
             return (
               <div key={row.pending.clientId} className={startsRun ? 'pt-3' : 'pt-0.5'}>
                 {newDay && <DayChip label={dayLabel(when)} />}
-                <PendingItem pending={row.pending} onRetry={onRetry} onDiscard={onDiscard} />
+                <PendingItem pending={row.pending} startsRun={startsRun} onRetry={onRetry} onDiscard={onDiscard} />
               </div>
             );
           }
@@ -205,7 +203,7 @@ export function MessageList({ rows, myId, isGroup, loaded, hasMoreBefore, loadin
         })}
       </div>
       {hasMoreAfter && (
-        <div className="flex justify-center gap-2 border-t border-line p-2">
+        <div className="flex justify-center gap-2 border-t border-line bg-surface p-2">
           <Button type="button" size="sm" variant="outline" onClick={() => void onLoadNewer?.()}>
             Load newer messages
           </Button>
@@ -224,7 +222,7 @@ export function MessageList({ rows, myId, isGroup, loaded, hasMoreBefore, loadin
           >
             <ChevronDown aria-hidden className="h-5 w-5" />
             {newCount > 0 && (
-              <span aria-hidden className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-bar px-1.5 text-xs font-medium text-white">
+              <span aria-hidden className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-mine-text px-1.5 text-xs font-medium text-white">
                 {newCount > 99 ? '99+' : newCount}
               </span>
             )}

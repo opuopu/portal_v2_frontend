@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Segmented } from '@/components/ui/controls';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
+import { FilterPills, PageHeader } from '@/components/ui/page';
 import { ListFooter } from '@/components/work/list-footer';
 import { activityKey, markAllReadLocally, markReadLocally } from '@/lib/notifications/live';
 import { cn } from '@/lib/utils';
@@ -36,7 +36,7 @@ import {
   type ActivityFilter,
   type ActivityKind,
 } from '@/lib/notifications/activity';
-import { useUnreadCount } from './unread';
+import { useUnreadCount, useUrgentCount } from './unread';
 
 const ICON: Record<ActivityKind, LucideIcon> = {
   message: MessageSquare,
@@ -53,6 +53,7 @@ const ICON: Record<ActivityKind, LucideIcon> = {
 const EMPTY: Record<ActivityFilter, string> = {
   all: 'No activity yet. Messages, meetings and issues on your projects show up here.',
   unread: 'You are all caught up.',
+  urgent: 'Nothing urgent. Normal updates are under All.',
   updates: 'No updates yet.',
   meetings: 'No meeting notifications yet.',
   issues: 'No issue notifications yet.',
@@ -68,6 +69,7 @@ export function ActivityView() {
   const qc = useQueryClient();
   const router = useRouter();
   const unread = useUnreadCount();
+  const urgent = useUrgentCount();
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const list = useInfiniteQuery({
     queryKey: activityKey(filter),
@@ -95,14 +97,17 @@ export function ActivityView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Activity</h1>
-        <Button type="button" variant="outline" size="sm" disabled={(unread === 0 && !rows.some((r) => r.readAt === null)) || markAll.isPending} onClick={() => markAll.mutate()}>
-          Mark all read
-        </Button>
-      </div>
-      <Segmented label="Show" options={ACTIVITY_FILTERS} value={filter} onChange={setFilter} />
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <PageHeader
+        title="Activity"
+        subtitle="Messages, meetings and issues on your projects."
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={(unread === 0 && !rows.some((r) => r.readAt === null)) || markAll.isPending} onClick={() => markAll.mutate()}>
+            Mark all read
+          </Button>
+        }
+      />
+      <FilterPills label="Show" options={ACTIVITY_FILTERS.map((f) => (f.value === 'unread' && unread > 0 ? { ...f, count: unread } : f.value === 'urgent' && urgent > 0 ? { ...f, count: urgent, tone: 'danger' as const } : f))} value={filter} onChange={setFilter} />
 
       {list.isLoading && (
         <div className="space-y-2" aria-label="Loading">
@@ -116,8 +121,8 @@ export function ActivityView() {
 
       {groupByDay(rows).map((g) => (
         <section key={g.label} aria-label={g.label}>
-          <h2 className="mb-1 px-1 text-[13px] font-medium text-ink-2">{g.label}</h2>
-          <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-2">{g.label}</h2>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
             {g.rows.map((n) => {
               const Icon = ICON[activityKind(n.type)];
               const unreadRow = n.readAt === null;
@@ -130,9 +135,9 @@ export function ActivityView() {
                     type="button"
                     data-unread={unreadRow ? 'true' : undefined}
                     onClick={() => open(n)}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:ring-inset"
                   >
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-subtle text-ink-2">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-icon">
                       <Icon aria-hidden className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -151,7 +156,7 @@ export function ActivityView() {
                     <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
                       {n.muted && <BellOff aria-label="Muted project" className="h-3.5 w-3.5" />}
                       <time dateTime={n.createdAt}>{time(n.createdAt)}</time>
-                      {unreadRow && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-accent-bar" />}
+                      {unreadRow && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-mine" />}
                     </span>
                   </button>
                 </li>

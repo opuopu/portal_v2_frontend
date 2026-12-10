@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Toast, TOAST_MS } from '@/components/ui/feedback';
+import { useFeatures } from '@/lib/auth/features';
 import { HandoverNoteDialog } from '@/components/ai/handover-note';
 import type { AiRunStart } from '@/lib/ai/ai';
 import { cn } from '@/lib/utils';
@@ -92,6 +93,8 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<AiRunStart | null>(null);
+  // T-337: no handover note while FEATURE_AI is off.
+  const features = useFeatures();
   const busy = add.isPending || release.isPending || takeOver.isPending || end.isPending;
   const free = data.profiles.filter((p) => !p.holder);
   const held = data.profiles.filter((p) => p.holder && !p.holder.isMe);
@@ -191,7 +194,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
                 setTaking(null);
                 setAdding(false);
                 showShiftNotice(`You now hold ${p.name}.`);
-                if (s?.handoverNote) setNote(s.handoverNote);
+                if (features.ai && s?.handoverNote) setNote(s.handoverNote);
               },
               onError: (e) => {
                 setTaking(null);
@@ -259,7 +262,8 @@ export function ShiftLanding() {
   const before = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!gate.data) return;
+    // Waits for the user too, so the answer is never kept under an empty key.
+    if (!gate.data || !user?.id) return;
     const onShift = !!gate.data.session;
     const land = shouldLandOnStartShift({ eligible: gate.eligible, onShift, path, asked: readAsked(key) });
     try {
@@ -269,19 +273,10 @@ export function ShiftLanding() {
       // Without storage the person is simply asked again after a reload.
     }
     if (land) router.replace('/start-shift');
-  }, [gate.data, gate.eligible, path, key, router]);
+  }, [gate.data, gate.eligible, path, key, router, user?.id]);
 
-  // Logging out forgets the answer, so the next login lands on Start shift again.
-  useEffect(
-    () => () => {
-      try {
-        window.sessionStorage.removeItem(key);
-      } catch {
-        // Nothing to forget.
-      }
-    },
-    [key],
-  );
+  // Logging out forgets the answer (session logout clears it), so the next login lands on Start shift again. Not on
+  // unmount: a reload or React's dev double mount would forget it too and send the person back on every page.
 
   // The shift closed without the person ending it: the 30-minute auto release.
   useEffect(() => {

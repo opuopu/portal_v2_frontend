@@ -34,11 +34,11 @@ const FOCUS = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible
 const LINK = cn('font-medium text-brand underline underline-offset-2', FOCUS);
 
 /** "All" and one chip per order; `value` null is All. Scrolls sideways on a phone. */
-export function OrderChips({ orders, value, onChange }: { orders: OrderRow[]; value: string | null; onChange: (orderId: string | null) => void }) {
+export function OrderChips({ orders, value, onChange, className }: { orders: OrderRow[]; value: string | null; onChange: (orderId: string | null) => void; className?: string }) {
   const chip = (on: boolean) =>
     cn('h-7 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium', on ? 'border-accent-bar bg-chip-done-bg text-chip-done-ink' : 'border-line bg-paper text-ink-2 hover:bg-surface', FOCUS);
   return (
-    <div role="group" aria-label={ORDER_TEXT.heading} className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+    <div role="group" aria-label={ORDER_TEXT.heading} className={cn('mt-2 flex gap-1.5 overflow-x-auto pb-0.5', className)}>
       <button type="button" aria-pressed={value === null} onClick={() => onChange(null)} className={chip(value === null)}>
         {ORDER_TEXT.all}
       </button>
@@ -162,7 +162,7 @@ export function OrderThread({ projectId, order, view, focusId, actions }: { proj
 export function OrdersSection({ data }: { data: OrdersView }) {
   if (data.orders.length === 0) return null;
   return (
-    <details className="mt-2 rounded-lg border border-line bg-paper">
+    <details className="mt-2 rounded-lg bg-paper shadow-card">
       <summary className={cn('cursor-pointer px-3 py-2 font-serif text-[15px] font-semibold text-ink', FOCUS)}>{ORDER_TEXT.heading}</summary>
       <ul className="divide-y divide-line border-t border-line">
         {data.orders.map((o) => (

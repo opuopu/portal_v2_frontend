@@ -25,10 +25,10 @@ import "./org-chart.css";
 const ORDER: Record<Position, number> = { HEAD: 0, DEPUTY: 1, MEMBER: 2 };
 const MIN_ROWS = 6;
 
-type Kid = OrgUnitNode & { kids: Kid[] };
+export type Kid = OrgUnitNode & { kids: Kid[] };
 type Sel = { unitId: string; membershipId: string | null };
 
-function build(units: OrgUnitNode[]): Kid[] {
+export function build(units: OrgUnitNode[]): Kid[] {
   const active = units.filter((u) => u.isActive);
   const make = (parentId: string | null): Kid[] =>
     active
@@ -38,34 +38,34 @@ function build(units: OrgUnitNode[]): Kid[] {
   return make(null);
 }
 
-const people = (n: Kid): number =>
+export const people = (n: Kid): number =>
   n.members.length + n.kids.reduce((t, k) => t + people(k), 0);
-const countType = (ns: Kid[], type: OrgUnitNode["type"]): number =>
+export const countType = (ns: Kid[], type: OrgUnitNode["type"]): number =>
   ns.reduce(
     (t, n) => t + (n.type === type ? 1 : 0) + countType(n.kids, type),
     0,
   );
-const sortMembers = (ms: OrgMember[]) =>
+export const sortMembers = (ms: OrgMember[]) =>
   [...ms].sort(
     (a, b) =>
       ORDER[a.position] - ORDER[b.position] || a.name.localeCompare(b.name),
   );
 
-function memberHit(m: OrgMember, q: string) {
+export function memberHit(m: OrgMember, q: string) {
   return (
     !!q &&
     (m.name.toLowerCase().includes(q) || (m.employeeId ?? '').toLowerCase().includes(q))
   );
 }
-function unitHit(n: Kid, q: string) {
+export function unitHit(n: Kid, q: string) {
   return !!q && n.name.toLowerCase().includes(q);
 }
-function subMatch(n: Kid, q: string): boolean {
+export function subMatch(n: Kid, q: string): boolean {
   if (!q) return false;
   if (n.members.some((m) => memberHit(m, q))) return true;
   return n.kids.some((k) => unitHit(k, q) || subMatch(k, q));
 }
-function leadName(n: Kid): string | null {
+export function leadName(n: Pick<OrgUnitNode, "members">): string | null {
   return n.members.find((m) => m.position === "HEAD")?.name ?? null;
 }
 
@@ -238,14 +238,81 @@ function Node({
   );
 }
 
-/** Super Admin on top, then departments, sub-departments and teams. Each team is a sheet column. Pick a person or heading to edit it in the bar. */
-export function OrgChart({
+/** "3 departments · 5 sub-departments · 12 teams · 80 people" for a built tree. */
+export function treeStats(roots: Kid[]): string {
+  const total = roots.reduce((t, r) => t + people(r), 0);
+  return `${countType(roots, "DEPARTMENT")} departments · ${countType(roots, "SERVICE_LINE")} sub-departments · ${countType(roots, "TEAM")} teams · ${total} people`;
+}
+
+/** Downloads the whole team structure as an Excel file. */
+export function ExcelExport({
   units,
   superAdmins,
 }: {
   units: OrgUnitNode[];
+  superAdmins?: OrgSuperAdmin[];
+}) {
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const download = async () => {
+    setExporting(true);
+    setExportError("");
+    try {
+      await downloadHierarchy(units, superAdmins);
+    } catch {
+      setExportError("Could not make the Excel file. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        title="Download the whole team structure as an Excel file"
+        aria-label="Download the whole team structure as an Excel file"
+        disabled={exporting}
+        onClick={() => void download()}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M5 21h14" />
+        </svg>
+        {exporting ? "Preparing…" : "Excel"}
+      </Button>
+      {exportError && (
+        <p role="alert" className="basis-full text-[13px] text-late-text">
+          {exportError}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Super Admin on top, then departments, sub-departments and teams. Each team is a sheet column. Pick a person or heading to edit it in the bar. */
+export function OrgChart({
+  units,
+  superAdmins,
+  bare,
+}: {
+  units: OrgUnitNode[];
   me?: OrgMe;
   superAdmins?: OrgSuperAdmin[];
+  /** The page toolbar already shows the Excel button and the totals. */
+  bare?: boolean;
 }) {
   const roots = useMemo(() => build(units), [units]);
   const allIds = useMemo(() => {
@@ -262,19 +329,6 @@ export function OrgChart({
   const q = query.trim().toLowerCase();
   const shown = roots;
   const shownPeople = shown.reduce((t, r) => t + people(r), 0);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState("");
-  const download = async () => {
-    setExporting(true);
-    setExportError("");
-    try {
-      await downloadHierarchy(units, superAdmins);
-    } catch {
-      setExportError("Could not make the Excel file. Try again.");
-    } finally {
-      setExporting(false);
-    }
-  };
 
   // Fit to screen: measure the chart at full size and scale it down to the width available. Phones use the list layout, so no scaling there.
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -328,8 +382,7 @@ export function OrgChart({
       onMember={(unitId, membershipId) => setSel({ unitId, membershipId })}
     />
   );
-  const total = roots.reduce((t, r) => t + people(r), 0);
-  const stats = `${countType(roots, "DEPARTMENT")} departments · ${countType(roots, "SERVICE_LINE")} sub-departments · ${countType(roots, "TEAM")} teams · ${total} people`;
+  const stats = treeStats(roots);
 
   return (
     <div className="space-y-3">
@@ -360,42 +413,13 @@ export function OrgChart({
         >
           Collapse all
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          title="Download the whole team structure as an Excel file"
-          aria-label="Download the whole team structure as an Excel file"
-          disabled={exporting}
-          onClick={() => void download()}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M5 21h14" />
-          </svg>
-          {exporting ? "Preparing…" : "Excel"}
-        </Button>
-        <p className="text-[13px] tabular-nums text-ink-2 sm:ml-auto">
-          {stats}
-        </p>
+        {!bare && <ExcelExport units={units} superAdmins={superAdmins} />}
+        {!bare && (
+          <p className="text-[13px] tabular-nums text-ink-2 sm:ml-auto">
+            {stats}
+          </p>
+        )}
       </div>
-
-      {exportError && (
-        <p role="alert" className="text-[13px] text-late-text">
-          {exportError}
-        </p>
-      )}
 
       <div className="relative">
         {!narrow && (

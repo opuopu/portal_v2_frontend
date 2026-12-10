@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Avatar, Chip } from '@/components/ui/display';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
@@ -9,8 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { errorText, useDesignations, type OrgMember, type OrgUnitNode } from '@/lib/org/org';
+import { cn } from '@/lib/utils';
+import { errorText, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
 import { SelectField } from './select-field';
+import { HEAD_LABEL, useMembershipActions } from './unit-actions';
 
 type TempPassword = { temporaryPassword: string; tempPasswordExpiresAt: string };
 
@@ -55,7 +58,7 @@ export function TempPasswordDialog({ name, result, onClose }: { name: string; re
 }
 
 /** Add a new person to a team: name, email, employee ID, optional designation. Shows the password once. */
-export function AddTeamMember({ team }: { team: OrgUnitNode }) {
+export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The main action of the panel: a filled button. */ primary?: boolean }) {
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -83,7 +86,7 @@ export function AddTeamMember({ team }: { team: OrgUnitNode }) {
   const ready = fullName.trim() && email.trim() && employeeId.trim();
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => (add.reset(), setOpen(true))}>
+      <Button type="button" variant={primary ? 'default' : 'outline'} size="sm" onClick={() => (add.reset(), setOpen(true))}>
         Add member
       </Button>
       {open && (
@@ -142,8 +145,8 @@ export function AddTeamMember({ team }: { team: OrgUnitNode }) {
   );
 }
 
-/** Reset password, block or unblock, and permanent delete for one member. */
-function MemberRowActions({ member }: { member: OrgMember }) {
+/** Reset password, block or unblock, and permanent delete for one member, as menu items plus their dialogs. */
+function useAccountActions(member: OrgMember): { items: MenuItem[]; error: string; node: React.ReactNode } {
   const qc = useQueryClient();
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [result, setResult] = useState<TempPassword | null>(null);
@@ -161,83 +164,158 @@ function MemberRowActions({ member }: { member: OrgMember }) {
     mutationFn: () => api.request(`/users/${member.userId}/purge`, { method: 'POST' }),
     onSuccess: () => (setConfirmPurge(false), refresh()),
   });
-  const error = [reset, toggle, purge].find((m) => m.isError);
+  const closePurge = useCallback(() => setConfirmPurge(false), []);
+  const closeResult = useCallback(() => setResult(null), []);
+  const failed = [reset, toggle, purge].find((m) => m.isError);
   const items: MenuItem[] = [
     { label: 'Reset password', onSelect: () => reset.mutate() },
     { label: blocked ? 'Unblock' : 'Block', onSelect: () => toggle.mutate() },
     { label: 'Permanently delete', danger: true, onSelect: () => setConfirmPurge(true) },
   ];
-  return (
-    <span className="inline-flex items-center gap-2">
-      {error && (
-        <span role="alert" className="text-[13px] text-late-text">
-          {errorText(error.error)}
-        </span>
-      )}
-      <RowMenu items={items} label={`Actions for ${member.name}`} />
+  const node = (
+    <>
       {confirmPurge && (
-        <Dialog title="Permanently delete" onClose={() => setConfirmPurge(false)}>
+        <Dialog title="Permanently delete" onClose={closePurge}>
           <div className="space-y-3">
             <p>Permanently delete {member.name}? Their history stays as &lsquo;Deleted user&rsquo;. This can&apos;t be undone.</p>
             <div className="flex gap-2">
               <Button type="button" variant="destructive" disabled={purge.isPending} onClick={() => purge.mutate()}>
                 Delete permanently
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setConfirmPurge(false)}>
+              <Button type="button" variant="ghost" onClick={closePurge}>
                 Keep
               </Button>
             </div>
           </div>
         </Dialog>
       )}
-      {result && <TempPasswordDialog name={member.name} result={result} onClose={() => setResult(null)} />}
+      {result && <TempPasswordDialog name={member.name} result={result} onClose={closeResult} />}
+    </>
+  );
+  return { items, error: failed ? errorText(failed.error) : '', node };
+}
+
+/**
+ * One "⋯" per member: the membership actions (make Leader, move, remove), the link to their access page,
+ * and the account actions (reset password, block, permanent delete). Each group keeps its own permission check.
+ */
+function MemberMenu({ unit, member, me, otherTeams, account }: { unit: OrgUnitNode; member: OrgMember; me?: OrgMe; otherTeams: OrgUnitNode[]; account: boolean }) {
+  const router = useRouter();
+  const ship = useMembershipActions(unit, member, otherTeams);
+  const acct = useAccountActions(member);
+  const safe = ship.items.filter((i) => !i.danger);
+  const danger = ship.items.filter((i) => i.danger);
+  const acctItems = account ? acct.items : [];
+  const items: MenuItem[] = [
+    ...safe,
+    ...(me && (me.canBlock || me.canGrantTools) && member.employeeId ? [{ label: 'Manage access', onSelect: () => router.push(`/users?q=${encodeURIComponent(member.employeeId ?? '')}`) }] : []),
+    ...acctItems.filter((i) => !i.danger),
+    ...danger,
+    ...acctItems.filter((i) => i.danger),
+  ];
+  const error = ship.error || (account ? acct.error : '');
+  if (items.length === 0) return null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {error && (
+        <span role="alert" className="text-[13px] text-late-text">
+          {error}
+        </span>
+      )}
+      <RowMenu items={items} label={`Actions for ${member.name}`} />
+      {ship.node}
+      {account && acct.node}
     </span>
   );
 }
 
-/** The members list of one team. Row actions show only where the server says canManage for that member. */
-export function MembersList({ team }: { team: OrgUnitNode }) {
+const ORDER: Record<Position, number> = { HEAD: 0, DEPUTY: 1, MEMBER: 2 };
+
+/**
+ * The members of one unit: name, designation, role and, where the server sends it, account status and last login.
+ * `account` is true where the caller leads or manages the team; only then do the account actions show, and only for members the server marks canManage.
+ */
+export function MembersTable({
+  unit,
+  me,
+  otherTeams = [],
+  account = false,
+  offToday,
+  focusMember,
+  canAdd,
+}: {
+  unit: OrgUnitNode;
+  me?: OrgMe;
+  otherTeams?: OrgUnitNode[];
+  account?: boolean;
+  /** User ids marked Off today, when the caller may see them. */
+  offToday?: Set<string>;
+  /** A person picked in the search: their row is tinted. */
+  focusMember?: string | null;
+  canAdd?: boolean;
+}) {
+  const members = [...unit.members].sort((a, b) => ORDER[a.position] - ORDER[b.position] || a.name.localeCompare(b.name));
+  const showStatus = account && members.some((m) => m.status !== undefined);
+  const showToday = showStatus || !!offToday;
+  if (members.length === 0) {
+    return <p className="rounded-lg bg-surface px-4 py-6 text-center text-sm text-ink-2">No one here yet.{canAdd ? ' Use Add member to start.' : ''}</p>;
+  }
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="rounded-lg border border-line">
       <Table>
         <thead>
           <tr>
-            <Th>Name</Th>
-            <Th>Status</Th>
-            <Th>Last login</Th>
-            <Th className="w-24">
+            <Th className="rounded-tl-lg">Name</Th>
+            <Th className="hidden lg:table-cell">Designation</Th>
+            <Th>Role</Th>
+            {showToday && <Th>{showStatus ? 'Status' : 'Today'}</Th>}
+            {showStatus && <Th className="hidden lg:table-cell">Last login</Th>}
+            <Th className="w-12 rounded-tr-lg">
               <span className="sr-only">Actions</span>
             </Th>
           </tr>
         </thead>
         <tbody>
-          {team.members.length === 0 && (
-            <Tr>
-              <Td colSpan={4} className="text-ink-2">
-                No members yet.
-              </Td>
-            </Tr>
-          )}
-          {team.members.map((m) => {
+          {members.map((m) => {
             const label = statusLabel(m);
-            const isLead = m.position !== 'MEMBER';
+            const off = offToday?.has(m.userId) === true;
+            const role = m.position === 'HEAD' ? HEAD_LABEL[unit.type] : POSITION_LABEL[m.position];
             return (
-              <Tr key={m.membershipId}>
-                <Td>
-                  <span className="flex items-center gap-2">
-                    <Avatar name={m.name} size="sm" />
-                    <span>
-                      {m.name}
-                      {m.employeeId && <span className="tabular-nums text-xs text-ink-3"> {m.employeeId}</span>}
-                      {isLead && <span className="text-[13px] text-ink-2"> · Lead</span>}
+              <Tr key={m.membershipId} className={cn(focusMember === m.membershipId && 'bg-brand-soft hover:bg-brand-soft')}>
+                <Td className="py-2">
+                  <span className="flex items-center gap-2.5">
+                    <Avatar name={m.name} size="md" />
+                    <span className="min-w-0">
+                      <span className="block text-ink">
+                        {m.name}
+                        {m.employeeId && <span className="tabular-nums text-xs text-ink-3"> {m.employeeId}</span>}
+                      </span>
+                      {(m.designation || showStatus) && (
+                        <span className="block text-xs text-ink-3 lg:hidden">
+                          {[m.designation, showStatus ? `Last login: ${formatLogin(m.lastLoginAt)}` : null].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </Td>
-                <Td>
-                  <Chip tone={label === 'Active' ? 'done' : label === 'Blocked' ? 'danger' : 'warn'}>{label}</Chip>
+                <Td className="hidden text-ink-2 lg:table-cell">{m.designation ?? ''}</Td>
+                <Td>{m.position === 'MEMBER' ? <span className="text-[13px] text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
+                {showToday && (
+                  <Td>
+                    {showStatus && label !== 'Active' ? (
+                      <Chip tone={label === 'Blocked' ? 'danger' : 'warn'}>{label}</Chip>
+                    ) : off || showStatus ? (
+                      <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
+                        <span aria-hidden className={cn('h-2 w-2 rounded-full', off ? 'bg-chip-warn-ink' : 'bg-mine')} />
+                        {off ? 'Off today' : 'Active'}
+                      </span>
+                    ) : null}
+                  </Td>
+                )}
+                {showStatus && <Td className="hidden text-[13px] text-ink-2 lg:table-cell">{formatLogin(m.lastLoginAt)}</Td>}
+                <Td className="text-right">
+                  <MemberMenu unit={unit} member={m} me={me} otherTeams={otherTeams} account={account && m.canManage === true} />
                 </Td>
-                <Td className="text-[13px] text-ink-2">{formatLogin(m.lastLoginAt)}</Td>
-                <Td className="text-right">{m.canManage === true && <MemberRowActions member={m} />}</Td>
               </Tr>
             );
           })}

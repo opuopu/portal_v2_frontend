@@ -82,7 +82,7 @@ export function SheetProblems() {
             key={key}
             type="button"
             aria-pressed={reason === key}
-            className={cn('rounded-full border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-ring', reason === key ? 'border-brand bg-accent-soft' : 'border-line text-ink-2 hover:bg-surface-2')}
+            className={cn('rounded-full border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-ring', reason === key ? 'border-ink bg-accent-soft' : 'border-line text-ink-2 hover:bg-surface-2')}
             onClick={() => (setReason(key), setPage(1))}
           >
             {label}
@@ -104,7 +104,7 @@ export function SheetProblems() {
       )}
 
       {rows.length > 0 && (
-        <div className="overflow-auto rounded-xl border border-line bg-paper">
+        <div className="overflow-auto rounded-xl bg-paper shadow-card">
           <Table>
             <thead>
               <tr>

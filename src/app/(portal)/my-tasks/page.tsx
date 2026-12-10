@@ -1,7 +1,6 @@
-import { MyTasksScreen } from '@/components/work/my-tasks-screen';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'My tasks' };
-
+// T-323: My tasks lives in My dashboard. A member lands on their orders; a Lead on the "My orders" list of the desk.
 export default function MyTasksPage() {
-  return <MyTasksScreen />;
+  redirect('/ops-desk?tab=mine');
 }

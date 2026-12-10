@@ -92,6 +92,12 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
       await disablePush(client).catch(() => undefined);
       await client.request('/auth/logout', { method: 'POST', auth: false });
     } finally {
+      // The next login lands on Start shift again (ShiftLanding asks once per login).
+      try {
+        for (const k of Object.keys(window.sessionStorage)) if (k.startsWith('portal-shift-asked:')) window.sessionStorage.removeItem(k);
+      } catch {
+        // No storage: nothing to forget.
+      }
       clear();
     }
   }, [client, clear]);

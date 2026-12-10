@@ -137,7 +137,13 @@ export function ProfilesPage() {
     mutationFn: (v: { id: string; teamId: string | null }) => api.request(`/profiles/${v.id}/default-ops-team`, { method: 'PATCH', body: { teamId: v.teamId } }),
     onSuccess: () => (setNotice('Saved.'), refresh()),
   });
-  const error = [assign, remove].find((m) => m.isError);
+  // A profile name new in the KAM sheet must exist here before Sales can import its orders.
+  const [newName, setNewName] = useState('');
+  const create = useMutation({
+    mutationFn: (name: string) => api.request<{ name: string }>('/profiles', { method: 'POST', body: { name } }),
+    onSuccess: (p) => (setNotice(`${p.name} added. Give it a team with Add to team.`), setNewName(''), refresh()),
+  });
+  const error = [assign, remove, create].find((m) => m.isError);
 
   if (access.isSuccess && !allowed) return <p className="text-muted-foreground">Only a Super Admin or a Sales Manager can open Profiles.</p>;
 
@@ -180,6 +186,18 @@ export function ProfilesPage() {
           <input type="checkbox" checked={f.noProjects} onChange={(e) => setF((x) => ({ ...x, noProjects: e.target.checked }))} />
           No projects
         </label>
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newName.trim()) create.mutate(newName.trim());
+          }}
+        >
+          <SearchInput aria-label="New profile name" placeholder="New profile name, as in the KAM sheet" value={newName} onChange={(e) => setNewName(e.target.value)} onClear={() => setNewName('')} />
+          <Button type="submit" size="sm" disabled={!newName.trim() || create.isPending}>
+            {create.isPending ? 'Adding…' : 'Add profile'}
+          </Button>
+        </form>
       </div>
 
       {selected.size > 0 && (

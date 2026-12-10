@@ -79,7 +79,8 @@ export const mergeChanges = (view: ProjectView, ch: Changes): ProjectView => {
 };
 
 /** ADR 0054: the reply to the caller's own post - only what the post wrote, no project header. */
-export type PostReply = { itemId: string; reopened: boolean; items: Item[]; events: WorkEvent[] };
+/** T-338: `held` is true when the post went to the Lead for QC first; `message` then says so. */
+export type PostReply = { itemId: string; reopened: boolean; items: Item[]; events: WorkEvent[]; held?: boolean; message?: string };
 
 /**
  * A post reply into the window (ADR 0054). Items and events are merged like `changes`; the header and

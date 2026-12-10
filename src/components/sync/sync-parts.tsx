@@ -60,7 +60,7 @@ export function StatusPanel({ status, onSyncStatus, busy, message }: {
 export function SourceList({ sources }: { sources: SheetSource[] }) {
   if (sources.length === 0) return <p className="text-sm text-muted-foreground">No sheet has been registered yet.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -89,7 +89,7 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
 export function UnmappedList({ items, renderAction }: { items: Unmapped[]; renderAction: (text: string) => React.ReactNode }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Every team name in the sheet is mapped.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -119,7 +119,7 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
 export function IssueRows({ issues }: { issues: SyncIssue[] }) {
   if (issues.length === 0) return <p className="text-sm text-muted-foreground">Nothing is waiting. Every row imported.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -151,7 +151,7 @@ export function IssueRows({ issues }: { issues: SyncIssue[] }) {
 export function AliasList({ aliases, onRemove, busy }: { aliases: Alias[]; onRemove: (id: string) => void; busy?: boolean }) {
   if (aliases.length === 0) return <p className="text-sm text-muted-foreground">No team names are mapped yet.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>

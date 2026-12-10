@@ -63,7 +63,7 @@ export function NotificationList({ heading, onOpen, limit = LIMIT, footer }: { h
         <p className="text-muted-foreground">Nothing needs you right now. When someone assigns you work or sends you an update, it shows up here.</p>
       )}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
               <div className={n.readAt === null ? 'pl-3.5' : 'pl-3.5 text-ink-2'}>

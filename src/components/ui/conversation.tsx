@@ -62,7 +62,7 @@ export function LogLine({ children }: { children: React.ReactNode }) {
 /** Compact file card: icon, name, size. */
 export function FileCard({ name, size }: { name: string; size: string }) {
   return (
-    <button type="button" className="flex h-10 max-w-[240px] items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
+    <button type="button" className="flex h-10 max-w-[240px] items-center gap-2 rounded-lg bg-paper shadow-card px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
       <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
       <span className="min-w-0">
         <span className="block truncate text-[13px] text-ink">{name}</span>

@@ -119,14 +119,51 @@ export const ticketLogLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): st
 };
 
 /** What the bubble's card needs from the item's own events when the ticket is not in the open list any more. */
-export const ticketFromEvents = (events: WorkEvent[]): { openedAt: string | null; closedAt: string | null; remindedAt: string | null; closedMinutes: number | null } => {
+export const ticketFromEvents = (
+  events: WorkEvent[],
+): { openedAt: string | null; closedAt: string | null; remindedAt: string | null; closedMinutes: number | null; /** T-326: closed by the owner's reply, not by Resolve. */ answered: boolean } => {
   const at = (type: string) => events.find((e) => (e.type as string) === type)?.at ?? null;
   const closed = [...events].reverse().find((e) => (e.type as string) === 'TICKET_CLOSED');
-  return { openedAt: at('TICKET_OPENED'), closedAt: closed?.at ?? null, remindedAt: at('TICKET_REMINDER'), closedMinutes: num(closed?.meta?.afterMinutes) };
+  const answered = !!closed && (!!str(closed.meta?.replyItemId) || str(closed.meta?.how).toUpperCase().includes('REPL'));
+  return { openedAt: at('TICKET_OPENED'), closedAt: closed?.at ?? null, remindedAt: at('TICKET_REMINDER'), closedMinutes: num(closed?.meta?.afterMinutes), answered };
 };
 
 /** A message a person can act on; the server's own words for "not the owner" and "already closed". */
 export const resolveError = (e: unknown): string => {
   if (e instanceof ApiError && (e.status === 403 || e.status === 409) && e.message) return e.message;
   return "Couldn't resolve the ticket. Try again.";
+};
+
+// ───────── T-333 / ADR 0070: whose turn ─────────
+
+/** POST /tickets/:id/reopen: Sales reopens a Client issue closed less than 48 h ago, with a reason (3-500 chars). */
+export const reopenTicket = (id: string, reason: string) => api.request<Ticket>(`/tickets/${id}/reopen`, { method: 'POST', body: { reason } });
+
+export const REOPEN_MIN = 3;
+export const REOPEN_MAX = 500;
+
+/**
+ * The grey lines left in the thread body (ADR 0070 §9, ADR 0073): "✓ Acknowledged by X", "✓ Done by X", "✓ Cleared
+ * by X", "Sent to client by X at 3:40 PM" and a Client issue's "Resolved by X" (old threads keep "Noted by X").
+ * Every other ticket line, status move and take-over is hidden (the Full log keeps them).
+ */
+export const threadLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): string | null => {
+  const m = e.meta ?? {};
+  const by = str(m.by) || e.actor?.fullName || 'Someone';
+  const type = e.type as string;
+  if (type === 'TURN_CLEARED') {
+    const line = str(m.line);
+    if (line) return line;
+    const how = str(m.how);
+    if (how === 'SENT_TO_CLIENT') return `Sent to client by ${by}`;
+    // T-339 / ADR 0073: Acknowledged, Done and Clear; an old Noted reads as before.
+    if (how === 'ACKNOWLEDGED') return `✓ Acknowledged by ${by}`;
+    if (how === 'DONE') return `✓ Done by ${by}`;
+    if (how === 'CLEARED') return `✓ Cleared by ${by}`;
+    return `Noted by ${by}`;
+  }
+  if (type === 'TICKET_CLOSED' && str(m.type) === 'CLIENT_ISSUE' && str(m.how).toUpperCase() === 'RESOLVE') return str(m.line) || `Resolved by ${by}`;
+  // T-338 / ADR 0072: QC pass on a message held for QC writes "QC passed by X" on that message.
+  if (type === 'QC_PASSED') return str(m.line) || `QC passed by ${by}`;
+  return null;
 };

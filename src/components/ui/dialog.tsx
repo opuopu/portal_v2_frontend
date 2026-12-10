@@ -21,7 +21,7 @@ export function Dialog({ title, subtitle, onClose, children }: { title: string; 
 
   return (
     <div className="animate-in fade-in duration-150 fixed inset-0 z-30 flex items-start justify-center bg-ink/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className="animate-in fade-in zoom-in-95 duration-150 w-full max-w-[480px] rounded-xl border border-line bg-paper p-6 shadow-md">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className="animate-in fade-in zoom-in-95 duration-150 w-full max-w-[480px] page-theme rounded-xl bg-paper p-6 shadow-md">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2>{title}</h2>

@@ -6,10 +6,12 @@ import { describeNotification } from '@/lib/realtime/notifications';
 // ADR 0047: 20 a page in Activity, the latest 10 in the bell.
 export { ACTIVITY_PAGE, BELL_LIMIT } from './live';
 
-export type ActivityFilter = 'all' | 'unread' | 'updates' | 'meetings' | 'issues';
+export type ActivityFilter = 'all' | 'unread' | 'urgent' | 'updates' | 'meetings' | 'issues';
 export const ACTIVITY_FILTERS: { value: ActivityFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'unread', label: 'Unread' },
+  // T-327: urgent notices apart from normal updates; the menu badge counts the unread ones of these only.
+  { value: 'urgent', label: 'Urgent' },
   { value: 'updates', label: 'Updates' },
   { value: 'meetings', label: 'Meetings' },
   { value: 'issues', label: 'Issues' },

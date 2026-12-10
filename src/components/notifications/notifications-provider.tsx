@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Centrifuge } from 'centrifuge';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth/session';
-import { UNREAD_KEY, UnreadContext, WorkBadgeContext, WorkCountsContext } from './unread';
+import { UNREAD_KEY, URGENT_KEY, UnreadContext, UrgentContext, WorkBadgeContext, WorkCountsContext } from './unread';
 import { COUNTS_KEY, POLL_MS, TAB_COUNTS_KEY, type WorkCounts } from '@/lib/work/v2';
 import { CHAT_ENABLED, WS_URL } from '@/lib/env';
 import { createTokenKeeper } from '@/lib/realtime/token-keeper';
@@ -87,6 +87,24 @@ export function NotificationsProvider({
     // ADR 0043, 0051: resynced every 60 seconds (live +1s can drift), and on reconnect below.
     refetchInterval: POLL_MS,
   });
+
+  // T-327: the Activity badge counts urgent notices only. Its own count route, asked again whenever the unread
+  // count moves (a live notice, a read mark), so it never drifts from the list.
+  const urgent = useQuery({
+    queryKey: URGENT_KEY,
+    queryFn: async () => {
+      const r = await api.request<{ count?: number }>('/notifications/urgent-count');
+      return typeof r?.count === 'number' ? r.count : 0;
+    },
+    refetchInterval: POLL_MS,
+    retry: false,
+  });
+  const unreadNow = count.data;
+  const seenUnread = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (seenUnread.current !== undefined && unreadNow !== undefined && seenUnread.current !== unreadNow) void qc.invalidateQueries({ queryKey: URGENT_KEY });
+    seenUnread.current = unreadNow;
+  }, [unreadNow, qc]);
 
   // ADR 0051: the person's muted projects; a live event for one of them counts but makes no toast or sound.
   const muted = useMutedProjects();
@@ -280,11 +298,13 @@ export function NotificationsProvider({
 
   return (
     <UnreadContext.Provider value={count.data ?? 0}>
+      <UrgentContext.Provider value={Math.min(urgent.data ?? 0, count.data ?? 0)}>
       <WorkBadgeContext.Provider value={count.data ?? 0}>
       <WorkCountsContext.Provider value={counts.data ?? null}>
       <RealtimeContext.Provider value={{ bus, connection, chatUnread: chatUnread.data ?? 0, toast }}>{children}</RealtimeContext.Provider>
       </WorkCountsContext.Provider>
       </WorkBadgeContext.Provider>
+      </UrgentContext.Provider>
       <div aria-live="polite" role="status" className="fixed bottom-6 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => (
           <div key={t.key} className="flex w-full items-start justify-between gap-3 rounded-lg bg-toast px-4 py-2 text-sm text-white shadow-md">

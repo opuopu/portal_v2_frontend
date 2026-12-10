@@ -10,6 +10,7 @@ export const DEEP_LINKS: RegExp[] = [
   new RegExp(`^/meetings(\\?meeting=${UUID})?$`, 'i'),
   new RegExp(`^/issues(\\?projectId=${UUID}(&issue=${UUID})?|\\?issue=${UUID})?$`, 'i'),
   /^\/activity$/,
+  new RegExp(`^/projects(/${UUID})?$`, 'i'),
 ];
 
 export const FALLBACK_LINK = '/activity';

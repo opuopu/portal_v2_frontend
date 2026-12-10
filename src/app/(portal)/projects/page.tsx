@@ -1,5 +1,7 @@
 import { ProjectList } from '@/components/projects/project-list';
 
-export default function ProjectsPage() {
-  return <ProjectList />;
+// T-322: the dashboard links here with ?team= (and ?scope=noteam, ?status=open); the list starts on that filter.
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ team?: string; scope?: string; status?: string }> }) {
+  const { team, scope, status } = await searchParams;
+  return <ProjectList team={team} scope={scope} status={status} />;
 }

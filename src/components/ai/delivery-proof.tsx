@@ -51,7 +51,7 @@ export function DeliveryProofPanel({ projectId, orderId }: { projectId: string; 
   };
 
   return (
-    <section aria-label="Delivery proof" className="mx-auto w-full max-w-[820px] px-4 pb-2">
+    <section aria-label="Delivery proof" className={proof || error || ai.waiting || r?.status === 'FAILED' || r?.status === 'REFUSED' || r?.status === 'CAPPED' || !!ai.startError ? 'w-full basis-full' : 'min-w-0 max-w-full'}>
       {paused && !proof ? (
         <AiStatusLine>{PAUSED_TEXT}</AiStatusLine>
       ) : (

@@ -39,7 +39,7 @@ export function SystemLog() {
       {list.isError && !forbidden && <ErrorState text="Could not load the system log." onRetry={() => void list.refetch()} />}
       {list.isSuccess && rows.length === 0 && <EmptyState text="No system alerts." />}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((n) => (
             <li key={n.id} className="flex items-start justify-between gap-4 px-4 py-3">
               <span className="min-w-0 text-sm text-ink">{systemLine(n)}</span>

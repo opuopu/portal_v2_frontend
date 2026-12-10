@@ -70,12 +70,23 @@ export type Item = {
   canSetStatus: boolean;
   canTakeOver: boolean;
   canCancel: boolean;
+  /** T-326: the author may edit a Daily log until `editUntil` (15 minutes after sending). */
+  canEdit?: boolean;
+  editUntil?: string | null;
+  /**
+   * T-338 / ADR 0072: an Ops member's Draft or Delivery held for QC. PENDING and FAILED reach only Operation (the
+   * server leaves them out for Sales); qcNote is the QC fail note for the member.
+   */
+  qcState?: 'PENDING' | 'PASSED' | 'FAILED' | null;
+  qcNote?: string | null;
+  qcAt?: string | null;
+  qcBy?: Person | null;
 };
 
 export type WorkEvent = {
   id: string;
   itemId: string | null;
-  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED' | 'INSTRUCTION_SHEET' | 'ORDER_ADDED';
+  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED' | 'INSTRUCTION_SHEET' | 'ORDER_ADDED' | 'TURN_CLEARED' | 'STAGE_CHANGED' | 'QC_PASSED' | 'QC_SENT_BACK';
   meta: Record<string, unknown> | null;
   /** ADR 0060: the order it was written on. */
   orderId?: string | null;
@@ -146,7 +157,8 @@ export type ListRow = ProjectHead & {
 /** ADR 0056: a row of the Open tab: every open project, latest activity first, with Close when allowed. */
 export type OpenProjectRow = ListRow & { activityAt: string | null; canClose: boolean };
 
-export type Phrases = Record<Side, string[]>;
+/** T-325: `actions` carries each phrase's action and the stages it fits (lib/work/ops-thread.ts). */
+export type Phrases = Record<Side, string[]> & { actions?: Partial<Record<Side, { index: number; text: string; action: 'MESSAGE' | 'REQUEST_INFO' | 'DAILY_LOG' | 'SUBMIT_QC'; stages: string[] | null }[]>> };
 export type PostInput = {
   kind: Exclude<ItemKind, 'QUICK_UPDATE' | 'REQUEST_DELIVERY'>;
   body?: string;
@@ -157,6 +169,8 @@ export type PostInput = {
   /** Meeting only. */
   meeting?: { scheduledAt: string; link?: string; joinIds?: string[] };
   attachments?: { key: string; name: string; contentType: string; size: number }[];
+  /** T-325: the order the post is about; left out, the project's current order. */
+  orderId?: string;
 };
 
 export const SIDE_NAME: Record<Side, string> = { OPERATION: 'Operation', SALES: 'Sales' };
@@ -182,6 +196,16 @@ export const KAM_LABEL: Record<string, string> = {
   MAINTENANCE: 'Maintenance',
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
+};
+/** T-320: the chip colour of a KAM status, so WIP, Delivered and problems read apart at a glance. */
+export const KAM_TONE: Record<string, 'ack' | 'done' | 'warn' | 'danger' | 'neutral'> = {
+  WIP: 'ack',
+  NRA: 'warn',
+  REVISION: 'warn',
+  ISSUES: 'danger',
+  MAINTENANCE: 'neutral',
+  DELIVERED: 'done',
+  CANCELLED: 'neutral',
 };
 const REASON: Record<string, string> = {
   LONG_NO_UPDATE: 'Long time no update',
@@ -321,6 +345,15 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
       return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
     }
+    // T-338 / ADR 0072: the grey "Submitted for QC" line both sides see while a message is held for QC; the other
+    // stage moves stay in the Full log only.
+    case 'STAGE_CHANGED': {
+      const line = metaStr(e, 'line');
+      return metaStr(e, 'to') === 'QC' && line.startsWith('Submitted for QC') ? { text: `${line} · ${clock(e.at)}`, tone: 'general' } : null;
+    }
+    // A QC pass with no held message (Submit for QC before T-338) keeps its line in the thread too.
+    case 'QC_PASSED':
+      return { text: `${metaStr(e, 'line') || 'QC passed'} · ${clock(e.at)}`, tone: 'resolved' };
     default:
       return null;
   }
@@ -336,6 +369,8 @@ export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
   const note = noteFor(e);
   if (note) return note.text;
   const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
+  // T-326: a Daily log edited by its author inside the 15 minute window.
+  if (e.type === 'POSTED' && e.meta?.edited === true) return `${who(e)} edited a ${kind}`;
   if (e.type === 'POSTED') return `${who(e)} ${FULL_LOG_WHAT.POSTED} a ${kind}`;
   if (e.type === 'CANCELLED') return `${who(e)} ${FULL_LOG_WHAT.CANCELLED} a ${kind}`;
   return (logLine(e) ?? '').replace(/ · \d{1,2}:\d{2} [AP]M$/, '');
@@ -451,7 +486,10 @@ export const teamLabel = (side: Side | null, operationTeam: string | null | unde
   if (side === 'SALES') return salesTeam ?? '';
   return [operationTeam, salesTeam].filter(Boolean).join(' · ');
 };
-export type WorkCounts = { myWork: number; meetings: number; issues: number };
+/** T-325: myTickets (= waitingOnUs) and waitingOnSales are the one ticket count; null for someone outside Operation. */
+/** T-330: the Sales side of the one count (the Sales My dashboard boxes); null for someone outside Sales. */
+export type SalesCounts = { requestsFromOps: number; clientUpdatesDue: number; readyToDeliver: number; clientIssues: number };
+export type WorkCounts = { myWork: number; meetings: number; issues: number; myTickets?: number | null; waitingOnUs?: number | null; waitingOnSales?: number | null; sales?: SalesCounts | null };
 
 export const COUNTS_KEY = ['work', 'counts'] as const;
 export const ISSUE_REASONS: { value: IssueReason; label: string }[] = [

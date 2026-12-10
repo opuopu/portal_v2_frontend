@@ -3,21 +3,21 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-// Primary (default), secondary (outline), ghost and danger. 36px, 32px small. One primary button per area.
+// Primary (default), secondary (outline), ghost and danger. Pills: 36px, 40px large, 32px small. Secondary is white with a soft shadow, never an outline. One primary button per area.
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[color,background-color,border-color,transform] duration-150 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-[color,background-color,border-color,transform] duration-150 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
   {
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-brand-2 active:bg-brand-pressed',
-        outline: 'border border-line bg-paper text-ink hover:bg-surface',
-        destructive: 'border border-chip-danger-ink bg-paper text-chip-danger-ink hover:bg-chip-danger-bg',
+        outline: 'bg-paper text-ink shadow-card hover:bg-surface-2',
+        destructive: 'bg-paper text-chip-danger-ink shadow-card hover:bg-chip-danger-bg',
         ghost: 'bg-transparent text-ink-2 hover:bg-subtle hover:text-ink',
-        link: 'text-brand underline-offset-4 hover:text-brand-2 hover:underline',
+        link: 'text-link underline-offset-4 hover:text-brand-2 hover:underline',
       },
       size: {
         default: 'h-9 px-4',
-        lg: 'h-9 px-4',
+        lg: 'h-10 px-5',
         sm: 'h-8 px-3 text-[13px]',
       },
     },
