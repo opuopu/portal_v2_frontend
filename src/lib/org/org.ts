@@ -36,6 +36,8 @@ export type OrgUnitNode = {
   canEdit?: boolean;
   canAppointHead?: boolean;
   canRemoveMembers?: boolean;
+  /** ADR 0077: the viewer leads this team and may remove its plain members. */
+  canRemoveTeamMembers?: boolean;
   /** The caller may change this team's Lead (Managers and Super Admin). */
   canChangeLead?: boolean;
   /** Sales team: the caller may move profiles into it (Super Admin or Sales Manager). */

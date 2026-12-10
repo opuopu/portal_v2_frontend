@@ -55,9 +55,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Sales opens on My tickets; the Maintenance list is behind "More list actions" > Show Maintenance.
 const openForm = async (side: 'SALES' | 'OPERATION' | null) => {
   wrap(<MyWorkScreen side={side} />);
-  fireEvent.click(await screen.findByRole('tab', { name: /Maintenance/ }));
+  if (side === 'SALES') {
+    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show Maintenance' }));
+  } else fireEvent.click(await screen.findByRole('tab', { name: /Maintenance/ }));
 };
 const fill = async () => {
   await screen.findByRole('option', { name: 'Alpha' });

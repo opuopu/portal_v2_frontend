@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+vi.mock('../src/lib/auth/features', () => ({ useFeatures: () => ({ clientUpdates: true, ai: true, dailyLog: true }), featuresOf: () => ({ clientUpdates: true, ai: true, dailyLog: true }) }));
 
 import { ItemBubble } from '../src/components/work/work-history';
 import { PostPanel } from '../src/components/work/work-composer';
@@ -36,13 +37,13 @@ const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
 const bubbleOf = (c: HTMLElement) => c.querySelector('[data-update-type]') as HTMLElement;
 
 describe('work update type choice', () => {
-  it('starts on Message and offers Operation no Draft or Delivery (ADR 0068)', async () => {
+  it('starts on Message; Operation also gets Draft and Delivery for QC', async () => {
     const onPost = vi.fn(async () => {});
     render(<PostPanel side="OPERATION" order="ORD-1" onClose={() => {}} onPost={onPost} />);
     const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLButtonElement;
     expect(radio('Message').getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByRole('radio', { name: 'Draft' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'Delivery' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Draft' })).not.toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Delivery' })).not.toBeNull();
     fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Homepage v1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(expect.objectContaining({ kind: 'WORK_UPDATE', updateType: 'UPDATE' })));

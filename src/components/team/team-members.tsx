@@ -12,6 +12,8 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errorText, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
+import { FilterPills } from '@/components/ui/page';
+import { AddMember } from './add-member';
 import { SelectField } from './select-field';
 import { HEAD_LABEL, useMembershipActions } from './unit-actions';
 
@@ -84,13 +86,28 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
     },
   });
   const ready = fullName.trim() && email.trim() && employeeId.trim();
+  const [mode, setMode] = useState<'new' | 'existing'>('new');
   return (
     <>
-      <Button type="button" variant={primary ? 'default' : 'outline'} size="sm" onClick={() => (add.reset(), setOpen(true))}>
+      <Button type="button" variant={primary ? 'default' : 'outline'} size="sm" onClick={() => (add.reset(), setMode('new'), setOpen(true))}>
         Add member
       </Button>
       {open && (
         <Dialog title={`Add member to ${team.name}`} onClose={() => setOpen(false)}>
+          {/* ADR 0077: a Lead adds a new person, or someone already in the portal who is in no team yet. */}
+          <FilterPills
+            label="Who to add"
+            options={[
+              { value: 'new', label: 'New person' },
+              { value: 'existing', label: 'Already in the portal' },
+            ]}
+            value={mode}
+            onChange={setMode}
+            className="mb-3"
+          />
+          {mode === 'existing' ? (
+            <AddMember startOpen onClose={() => setOpen(false)} unitId={team.id} unitName={team.name} />
+          ) : (
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -138,6 +155,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
               </Button>
             </div>
           </form>
+          )}
         </Dialog>
       )}
       {result && <TempPasswordDialog name={result.name} result={result.value} onClose={() => setResult(null)} />}

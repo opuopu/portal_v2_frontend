@@ -191,7 +191,8 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
   const error = [appoint, remove, move].find((m) => m.isError);
   const canMove = unit.type === 'TEAM' && member.position === 'MEMBER' && otherTeams.length > 0;
   const canAppoint = !!unit.canAppointHead && member.position === 'MEMBER' && unit.type !== 'DEPARTMENT';
-  if (!canAppoint && !unit.canRemoveMembers) return null;
+  const canRemove = !!unit.canRemoveMembers || (!!unit.canRemoveTeamMembers && member.position === 'MEMBER');
+  if (!canAppoint && !canRemove) return null;
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
       {canAppoint && (
@@ -214,7 +215,7 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
           Move
         </Button>
       )}
-      {unit.canRemoveMembers &&
+      {canRemove &&
         (confirming ? (
           <span className="flex items-center gap-2">
             <span>Remove {member.name}?</span>
@@ -263,7 +264,7 @@ export function useMembershipActions(unit: OrgUnitNode, member: OrgMember, other
   const items: MenuItem[] = [];
   if (canAppoint) items.push({ label: `Make ${headLabel}`, onSelect: () => appoint.mutate() });
   if (unit.canRemoveMembers && canMove) items.push({ label: 'Move to another team', onSelect: () => (move.reset(), setMode('move')) });
-  if (unit.canRemoveMembers) items.push({ label: `Remove from ${UNIT_LABEL[unit.type].toLowerCase()}`, danger: true, onSelect: () => (remove.reset(), setMode('remove')) });
+  if (unit.canRemoveMembers || (unit.canRemoveTeamMembers && member.position === 'MEMBER')) items.push({ label: `Remove from ${UNIT_LABEL[unit.type].toLowerCase()}`, danger: true, onSelect: () => (remove.reset(), setMode('remove')) });
   const node = (
     <>
       {mode === 'move' && (
