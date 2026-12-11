@@ -266,7 +266,7 @@ export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: 
   const urgent = o.totals.late + o.totals.atRisk;
   const noTeam = noTeamBox(useQuery({ queryKey: ['projects', 'counts', 'no-ops-team'], queryFn: () => api.request<StatusCounts>('/projects/counts?operationTeam=none') }).data);
   return (
-    <div className="flex w-full max-w-6xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader title={DESK_TEXT.title} subtitle={`${where} · Watch the teams and step in on escalations. Leads assign and pass QC.`} />
       <TicketsBlock role="MANAGER" />
       <StatBoxes boxes={noTeam ? [...managerBoxes(o), noTeam] : managerBoxes(o)} />

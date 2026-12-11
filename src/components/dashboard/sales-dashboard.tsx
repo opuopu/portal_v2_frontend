@@ -35,7 +35,7 @@ export function DashboardHome({ team, box }: { team?: string | null; box?: strin
   const access = useAccess();
   if (access.isPending) {
     return (
-      <section className="mx-auto max-w-6xl space-y-5">
+      <section className="w-full space-y-5">
         <TeamSummarySkeleton />
       </section>
     );

@@ -4,7 +4,7 @@ import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, BellOff, Bot, Calendar, ChevronDown, Flag, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { useProjectMute } from '@/lib/work/mutes';
@@ -30,9 +30,7 @@ import { invalidateTickets } from '@/lib/work/tickets';
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
 import { OpenTickets, TicketsProvider } from '@/components/work/ticket-card';
 import { WorkStageChip } from '@/components/work/sales-desk';
-import { ClientUpdatePanel } from '@/components/work/client-update-panel';
-import { AskThreadPanel } from '@/components/ai/ask-thread';
-import { DeliveryProofPanel } from '@/components/ai/delivery-proof';
+import { ThreadBot } from '@/components/ai/thread-bot';
 import { useFeatures } from '@/lib/auth/features';
 import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
@@ -122,8 +120,6 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | null>(null);
   // T-320: Orders and Open tickets sit behind "Details", closed by default, so the messages keep the room.
   const [details, setDetails] = useState(false);
-  // T-321: AI help opens from the bot button in the footer.
-  const [aiOpen, setAiOpen] = useState(false);
   const features = useFeatures();
   const scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef<string | null>(null);
@@ -144,7 +140,6 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
     setPageState({ dir: null, failed: null });
     setPickedOrder(null);
     setDetails(false);
-    setAiOpen(false);
   }
 
   // A different project: its counted messages and scroll state start clean too.
@@ -749,6 +744,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       {/* T-285: a team project this person does not hold says who holds it. */}
       {mySide === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
+      {/* ADR 0078: the bot floats at the bottom right of the thread, outside the scrolling list. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} onScroll={onScroll} className="wa-wallpaper relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <TurnSlot.Provider value={turnSlot}>
           {mode === 'log' ? (
@@ -784,6 +781,21 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
               {unseen} new {unseen === 1 ? 'message' : 'messages'}
             </button>
           </div>
+        )}
+      </div>
+        {features.ai && (
+          <ThreadBot
+            projectId={projectId}
+            side={mySide}
+            canWrite={!!mySide && !view.archived}
+            currentOrderId={currentOrderId}
+            lead={!!stageQ.data?.canQc}
+            projectKey={key}
+            onUseDraft={(text) => {
+              setPanelInit({ type: 'MESSAGE', text });
+              setPanel([]);
+            }}
+          />
         )}
       </div>
 
@@ -830,9 +842,15 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       )}
       {dialog === 'meeting' && <MeetingForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog('Meeting scheduled')} />}
 
-      {mySide && (
+      {mySide && view.archived && (
+        // ADR 0078: read-only 14 days after delivery; reading and meetings stay.
+        <p role="status" className="shrink-0 border-t border-line bg-paper px-4 py-3 text-center text-[13px] text-ink-2">
+          This thread is read-only. The project was delivered more than 14 days ago.
+        </p>
+      )}
+      {mySide && !view.archived && (
         // T-320: one footer the width of the chat, same side padding as the messages, one divider line.
-        <div className="shrink-0 border-t border-line bg-paper px-4 py-2">
+        <div className="shrink-0 border-t border-line bg-paper px-4 py-3.5">
           {panel ? (
             <PostPanel
               key={panelInit ? `${panelInit.type}:${panelInit.text}` : 'plain'}
@@ -852,45 +870,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
               loadPeople={loadPeople}
             />
           ) : (
-            <div className="group/ai flex flex-col gap-2">
-              {/* T-321: the AI tools sit behind one bot button. The panels stay mounted while closed, so a draft or an answer is kept. */}
-              {/* T-337: no AI help panel or bot button while FEATURE_AI is off. */}
-              {features.ai && (
-              <div id="ai-help-panel" aria-label="AI help" role="group" className={cn('flex-wrap items-center gap-2 rounded-lg bg-surface p-2', aiOpen ? 'flex' : 'hidden')}>
-                <span aria-hidden className="inline-flex shrink-0 items-center gap-1 pr-1 text-[12px] font-medium text-brand">
-                  <Bot className="h-4 w-4" />
-                  AI help
-                </span>
-                {mySide === 'SALES' && <ClientUpdatePanel projectId={projectId} />}
-                {mySide === 'SALES' && !view.readOnly && currentOrderId && <DeliveryProofPanel projectId={projectId} orderId={currentOrderId} />}
-                <AskThreadPanel projectId={projectId} viewer={view.readOnly} projectKey={key} />
-                <button
-                  type="button"
-                  aria-label="Close AI help"
-                  onClick={() => setAiOpen(false)}
-                  className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-icon hover:bg-subtle hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              )}
+            <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
-                {features.ai && (
-                <button
-                  type="button"
-                  aria-label="AI help"
-                  aria-expanded={aiOpen}
-                  aria-controls="ai-help-panel"
-                  title="AI help: draft a client update, check delivery, ask about this thread"
-                  onClick={() => setAiOpen((v) => !v)}
-                  className={cn(
-                    'hidden h-8 w-8 shrink-0 items-center justify-center self-start rounded-full group-has-[section]/ai:inline-flex',
-                    aiOpen ? 'bg-brand-soft text-brand' : 'text-icon hover:bg-subtle hover:text-ink',
-                  )}
-                >
-                  <Bot className="h-5 w-5" />
-                </button>
-                )}
                 <div className="min-w-0 flex-1">
               <BottomBar
                 side={mySide}

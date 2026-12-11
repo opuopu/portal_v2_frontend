@@ -174,7 +174,7 @@ export function MeetingsView() {
   };
   return (
     <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         <PageHeader title="Meetings" subtitle="Client calls on your projects, soonest first." />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <FilterPills

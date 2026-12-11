@@ -58,7 +58,7 @@ export function SalesMemberDashboard({ box: firstBox = null }: { /** `?box=`: th
   if (refused) return <p className="text-sm text-ink-2">Going to My Work…</p>;
   if (gate.loading) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4" aria-busy="true">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4" aria-busy="true">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
@@ -66,7 +66,7 @@ export function SalesMemberDashboard({ box: firstBox = null }: { /** `?box=`: th
   }
   if (offShift && gate.data) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6" data-shift="off">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6" data-shift="off">
         <PageHeader title="My dashboard" subtitle="Start your shift to see your work." />
         <StartShiftCard data={gate.data} onStarted={setReport} />
       </div>
@@ -128,7 +128,7 @@ function OnShift({
   const grid = boxes.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2';
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6" data-shift="on">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6" data-shift="on">
       <PageHeader
         title="My dashboard"
         subtitle="Everything on the profiles you hold now."

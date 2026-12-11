@@ -27,7 +27,7 @@ export function Dashboard({ client }: { client?: ApiClient } = {}) {
   // Until the answer is in, the title is the neutral one; an Operation lead opening this page keeps it too.
   const title = !data || company || data.teams.some((t) => t.side !== 'SALES') ? 'Dashboard' : 'Sales desk';
   return (
-    <section className="w-full max-w-6xl space-y-5">
+    <section className="w-full space-y-5">
       <PageHeader title={title} subtitle={data ? (company ? 'The whole company, team by team.' : scopeLine(data)) : 'Your teams at a glance.'} />
       {forbidden ? (
         <p className="text-sm text-ink-2">Going to My Work…</p>

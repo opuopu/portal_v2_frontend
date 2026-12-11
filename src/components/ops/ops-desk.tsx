@@ -772,7 +772,7 @@ export function OpsDeskScreen({
   const threadFrom = `/ops-desk?tab=${view}${(only ?? teamParam) ? `&team=${encodeURIComponent(only ?? teamParam ?? '')}` : ''}`;
   return (
     <ThreadFrom.Provider value={threadFrom}>
-    <div className="w-full max-w-6xl space-y-4">
+    <div className="w-full space-y-4">
       {onlyTeam && (
         <Link href="/ops-desk" data-back-to-teams className="inline-flex text-[13px] font-medium text-brand underline-offset-4 hover:underline">
           ← All teams

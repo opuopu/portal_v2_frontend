@@ -98,6 +98,9 @@ export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
   readOnly: boolean;
+  /** ADR 0078: read-only because the project was delivered more than 14 days ago. */
+  archived?: boolean;
+  lockAt?: string | null;
   issueOpen: boolean;
   nextMeeting: { id: string; scheduledAt: string } | null;
   lastEventId: string;

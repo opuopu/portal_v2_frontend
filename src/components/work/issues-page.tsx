@@ -130,7 +130,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
   ];
   return (
     <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         <PageHeader
           title="Issues"
           subtitle={projectId ? 'Problems raised on this project.' : 'Problems raised on your projects.'}

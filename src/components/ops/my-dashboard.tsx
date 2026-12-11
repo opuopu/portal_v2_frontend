@@ -76,7 +76,7 @@ export function MyDashboardScreen({ teamName, withSummary = false }: { teamName?
   const data = q.data;
   const subtitle = `${teamName ? `${teamName} · ` : ''}Your projects and tickets, the most urgent first.`;
   return (
-    <div className="flex w-full max-w-6xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader title={DESK_TEXT.title} subtitle={subtitle} />
       {q.isError && !data ? (
         <ErrorState text={tasksLoadError(q.error)} onRetry={() => void q.refetch()} />

@@ -235,7 +235,7 @@ export function BottomBar({
               type="button"
               disabled={busy}
               onClick={() => onQuick(phrases.indexOf(p))}
-              className="h-8 max-w-full truncate rounded-full bg-subtle px-3 text-[13px] text-ink hover:bg-line disabled:opacity-60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+              className="h-10 max-w-full truncate rounded-full bg-subtle px-3 text-[13px] text-ink hover:bg-line disabled:opacity-60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
             >
               {p}
             </button>
@@ -244,7 +244,7 @@ export function BottomBar({
             <button
               type="button"
               onClick={() => setMore((m) => !m)}
-              className="h-8 rounded-full px-2 text-[13px] font-medium text-ink-2 underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+              className="h-10 rounded-full px-2 text-[13px] font-medium text-ink-2 underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
             >
               {more ? 'Less' : 'More'}
             </button>
@@ -252,11 +252,11 @@ export function BottomBar({
         </div>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRequest}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onRequest}>
           <Bell aria-hidden className="h-4 w-4" />
           {side === 'OPERATION' ? 'Ask for feedback' : 'Client wants update'}
         </Button>
-        <Button type="button" size="sm" onClick={onOpenPanel}>
+        <Button type="button" onClick={onOpenPanel}>
           <Plus aria-hidden className="h-4 w-4" />
           {side === 'OPERATION' ? 'Post work update' : 'Add client message'}
         </Button>

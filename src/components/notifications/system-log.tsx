@@ -32,7 +32,7 @@ export function SystemLog() {
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const forbidden = (list.error as { status?: number } | null)?.status === 403;
   return (
-    <section className="mx-auto w-full max-w-3xl space-y-4">
+    <section className="mx-auto w-full max-w-5xl space-y-4">
       <h1>System log</h1>
       <p className="text-[13px] text-ink-2">Technical alerts for Super Admins: failed background jobs and failed sheet syncs. Nobody else sees them.</p>
       {forbidden && <p className="text-sm text-ink-2">Only a Super Admin can see the system log.</p>}

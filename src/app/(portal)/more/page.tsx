@@ -53,7 +53,7 @@ export default function MorePage() {
   const hours = useTicketHours(undefined, !!data && !settingsByFlag);
   const show = (m: Module) => (m.href === '/more/settings' ? settingsByFlag || hours.isSuccess : !m.show || m.show(data));
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <PageHeader title="More" subtitle="Tools, logs and settings you may use." />
       <ul className="divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
         {MODULES.filter(show).map((m) => (
