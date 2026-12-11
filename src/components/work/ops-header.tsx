@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/dialog';
 import { useFeatures } from '@/lib/auth/features';
 import { cn } from '@/lib/utils';
-import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, stageLabel, stageTone, type TurnAction } from '@/lib/work/ops-thread';
+import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, type TurnAction } from '@/lib/work/ops-thread';
 import { fetchWorkStage, workStageKey, type ProjectWorkStage, type ThreadTurn } from '@/lib/work/sales-desk';
 import { REOPEN_MAX, REOPEN_MIN, reopenTicket, resolveError, resolveTicket } from '@/lib/work/tickets';
 import { dayMonth, type ProjectHead, type ProjectView } from '@/lib/work/v2';
@@ -64,7 +63,6 @@ function CountButton({ label, n, onClick }: { label: string; n: number; onClick:
  */
 export function OpsThreadHeader({
   projectId,
-  project,
   holding,
   onJump,
 }: {
@@ -82,55 +80,68 @@ export function OpsThreadHeader({
   const us = q.data?.waitingOnUs ?? 0;
   const sales = q.data?.waitingOnSales ?? 0;
   const first = q.data?.firstTicketItem;
-  const orderLine = [project.clientName, project.profileName, s?.orderNumber ?? project.orderNumber].filter(Boolean).join(' | ');
   if (!s && !h) return null;
-  return (
-    <div data-ops-header className="mt-1.5 flex flex-col gap-1 text-[12px] text-ink-2">
-      {s && (
-        <div data-ops-order className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0 max-w-full truncate font-medium text-ink" title={orderLine}>
-            {orderLine}
+  // 2026-12-11: one quiet line, most important first: progress, deadline (late in red), who works on it, who holds
+  // the profile. The full wording stays in each part's tooltip.
+  const parts: React.ReactNode[] = [];
+  if (s) {
+    parts.push(
+      <span key="progress" className="tabular-nums text-ink">
+        {Math.round(s.progress ?? 0)}%
+      </span>,
+      <span key="deadline" title={deadline ? `Internal deadline ${dayMonth(deadline)}` : 'No internal deadline'}>
+        {deadline ? `Internal ${dayMonth(deadline)}` : 'No internal deadline'}
+        {lateDays > 0 && (
+          <span data-late className="ml-1.5 font-semibold text-chip-danger-ink">
+            {lateByText(lateDays)}
           </span>
-          <Chip tone={stageTone(s.stage)} className="h-6">
-            <span title="Work stage of the current order">{stageLabel(s.stage, s.stageLabel)}</span>
-          </Chip>
-          <span className="tabular-nums">{Math.round(s.progress ?? 0)}%</span>
-          <span>{deadline ? `Internal deadline ${dayMonth(deadline)}` : 'No internal deadline'}</span>
-          {lateDays > 0 && (
-            <span data-late className="font-semibold text-chip-danger-ink">
-              {lateByText(lateDays)}
+        )}
+      </span>,
+      <span key="people" data-people>
+        <span className={s.assignee ? 'text-ink' : 'font-medium text-chip-warn-ink'} title="Assigned">
+          {s.assignee?.name ?? 'Nobody assigned'}
+        </span>
+        {s.lead && <span title="Team Lead"> (Lead: {s.lead.name})</span>}
+      </span>,
+    );
+    if (!q.data?.turn && (us > 0 || sales > 0)) {
+      parts.push(
+        <span key="counts" data-ticket-counts className="inline-flex items-center gap-1.5">
+          <CountButton label="Waiting on us" n={us} onClick={() => onJump(first?.waitingOnUs ?? null)} />
+          <span aria-hidden>·</span>
+          <CountButton label="Waiting on Sales" n={sales} onClick={() => onJump(first?.waitingOnSales ?? null)} />
+        </span>,
+      );
+    }
+  }
+  // A Client issue keeps its turn line, for Resolve and Reopen; the plain "Waiting on …" line is not shown.
+  if (q.data?.turn && hasIssueAction(q.data.turn)) parts.push(<TurnLine key="issue" projectId={projectId} turn={q.data.turn} onJump={onJump} />);
+  if (h) {
+    parts.push(
+      <span
+        key="holder"
+        role="status"
+        data-holder
+        title={h.holder ? `Sales: ${h.holder.name}` : NOBODY_HOLDING}
+        className={cn('inline-flex items-center gap-1.5', h.holder ? 'text-ink' : 'font-medium text-chip-danger-ink')}
+      >
+        <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-danger-ink')} />
+        {h.holder ? `Sales: ${h.holder.name}` : 'No Sales holder'}
+      </span>,
+    );
+  }
+  return (
+    <div data-ops-header data-ops-order className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-2">
+      {parts.map((part, n) => (
+        <span key={n} className="inline-flex items-center gap-2">
+          {n > 0 && (
+            <span aria-hidden className="text-ink-3">
+              ·
             </span>
           )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {h && (
-          <span role="status" data-holder className={cn('inline-flex items-center gap-1.5', h.holder ? 'text-ink' : 'font-medium text-chip-danger-ink')}>
-            <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-danger-ink')} />
-            {h.holder ? `Sales: ${h.holder.name}` : NOBODY_HOLDING}
-          </span>
-        )}
-        {/* T-333 / ADR 0070: one turn line in place of the two ticket counts. */}
-        {q.data?.turn && <TurnLine projectId={projectId} turn={q.data.turn} onJump={onJump} />}
-        {s && !q.data?.turn && (
-          <span data-ticket-counts className="inline-flex items-center gap-1.5">
-            <CountButton label="Waiting on us" n={us} onClick={() => onJump(first?.waitingOnUs ?? null)} />
-            <span aria-hidden>·</span>
-            <CountButton label="Waiting on Sales" n={sales} onClick={() => onJump(first?.waitingOnSales ?? null)} />
-          </span>
-        )}
-        {s && (
-          <span data-people>
-            Assigned: <span className={s.assignee ? 'text-ink' : 'font-medium text-chip-warn-ink'}>{s.assignee?.name ?? 'nobody yet'}</span>
-            {s.lead && (
-              <>
-                {' '}
-                · Lead: <span className="text-ink">{s.lead.name}</span>
-              </>
-            )}
-          </span>
-        )}
-      </div>
+          {part}
+        </span>
+      ))}
     </div>
   );
 }
@@ -252,9 +263,12 @@ export function TurnLine({ projectId, turn, onJump }: { projectId: string; turn:
 }
 
 /** The Sales thread header's turn line (Operation reads it inside OpsThreadHeader). Quiet until the server sends one. */
+/** A Client issue that is open, or closed and reopenable: its turn line carries Resolve or Reopen. */
+export const hasIssueAction = (t: ThreadTurn): boolean => !!t.clientIssue || !!t.reopenable;
+
 export function ThreadTurnLine({ projectId, onJump }: { projectId: string; onJump?: (itemId: string | null) => void }) {
   const turn = useWorkStage(projectId).data?.turn;
-  if (!turn) return null;
+  if (!turn || !hasIssueAction(turn)) return null;
   return (
     <div className="mt-1.5 text-[12px]">
       <TurnLine projectId={projectId} turn={turn} onJump={onJump} />

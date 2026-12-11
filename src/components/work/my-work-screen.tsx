@@ -448,7 +448,8 @@ export function MyWorkScreen({
             }}
             search={search}
             onSearch={setSearch}
-            onRefresh={refreshAll}
+            // 2026-12-11: My tickets updates live and shows "N updated · Refresh"; it has no refresh button of its own.
+            onRefresh={ticketView ? undefined : refreshAll}
             hasNews={updates.count > 0}
             refreshing={(openTab.isFetching && !openTab.isFetchingNextPage) || (list.isFetching && !list.isFetchingNextPage)}
             // T-326: My tickets has one sync indicator, the refresh icon; the last sync time is its tooltip.

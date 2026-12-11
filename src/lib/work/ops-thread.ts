@@ -157,11 +157,15 @@ export type MyTicketList = {
   counts: { waitingOnMe: number; waitingOnThem?: number; clear: number };
   teams: { id: string; name: string }[];
   remindersToday: number;
+  /** ADR 0079: the page of rows (30 by default); the counts above are for the whole list. */
+  page?: number;
+  total?: number;
+  hasMore?: boolean;
   rows: MyTicketRow[];
 };
 
 /** `mine`: an Ops Lead's own threads. `team`: a Sales Lead's whole team (Mine is their default). `q`: client, project, profile. */
-export type TicketQuery = { mine?: boolean; team?: boolean; q?: string };
+export type TicketQuery = { mine?: boolean; team?: boolean; q?: string; page?: number };
 
 export const MY_TICKET_LIST_KEY = ['work', 'my-tickets'] as const;
 export const myTicketListKey = (filter: TicketFilter, teamId: string | null, mine = false, o: Omit<TicketQuery, 'mine'> = {}) =>
@@ -172,7 +176,17 @@ export const myTicketListPath = (filter: TicketFilter, teamId: string | null, mi
   if (mine) sp.set('mine', '1');
   if (o.team) sp.set('team', '1');
   if (o.q) sp.set('q', o.q);
+  if (o.page && o.page > 1) sp.set('page', String(o.page));
   return `/work/my-tickets?${sp.toString()}`;
+};
+/** The pages of the My tickets list as one list: counts, teams and reminders from the first, rows from all, each once. */
+export const joinTicketPages = (pages: MyTicketList[]): MyTicketList | undefined => {
+  const first = pages[0];
+  if (!first || typeof first !== 'object' || !first.counts || !Array.isArray(first.rows)) return undefined;
+  const seen = new Set<string>();
+  const rows = pages.flatMap((p) => (Array.isArray(p?.rows) ? p.rows : [])).filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
+  const last = pages[pages.length - 1];
+  return { ...first, rows, hasMore: !!last?.hasMore, total: first.total ?? rows.length };
 };
 export const fetchMyTicketList = (filter: TicketFilter, teamId: string | null, mine = false, o: Omit<TicketQuery, 'mine'> = {}) =>
   api.request<MyTicketList>(myTicketListPath(filter, teamId, mine, o));

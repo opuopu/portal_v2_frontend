@@ -70,6 +70,8 @@ export type Item = {
   canSetStatus: boolean;
   canTakeOver: boolean;
   canCancel: boolean;
+  /** ADR 0079: set when its author edited it. */
+  editedAt?: string | null;
   /** T-326: the author may edit a Daily log until `editUntil` (15 minutes after sending). */
   canEdit?: boolean;
   editUntil?: string | null;

@@ -1,3 +1,5 @@
+import { RefreshCw } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { RowMenu } from '@/components/ui/menu';
 import { Button } from '@/components/ui/button';
@@ -48,7 +50,8 @@ export function StatusPanel({ status, onSyncStatus, busy, message }: {
       {status.canSyncStatus && status.registered && (
         <div className="flex items-center gap-3">
           <Button variant="outline" onClick={onSyncStatus} disabled={busy}>
-            Sync status now
+            <RefreshCw aria-hidden className={cn('h-4 w-4', busy && 'animate-spin')} />
+            {busy ? 'Syncing…' : 'Sync status now'}
           </Button>
           {message && <span role="status" className="text-[13px] text-ink-2">{message}</span>}
         </div>

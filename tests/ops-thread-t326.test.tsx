@@ -176,12 +176,12 @@ describe('composer types for Operation', () => {
 });
 
 describe('calmer bubbles', () => {
-  it('keeps Cancel in the bubble menu', () => {
+  it('keeps Delete in the bubble menu (ADR 0079)', () => {
     const onCancel = vi.fn();
     render(<ItemBubble item={item({ canCancel: true })} events={[]} mySide="OPERATION" first actions={{ onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel }} />);
-    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Message actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -190,7 +190,7 @@ describe('calmer bubbles', () => {
     const log = item({ kind: 'DAILY_LOG', progress: 40, canEdit: true, canCancel: false });
     render(<ItemBubble item={log} events={[]} mySide="OPERATION" first actions={{ onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn(), onEdit }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Message actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     expect(onEdit).toHaveBeenCalledWith(log);
   });
@@ -248,19 +248,18 @@ describe('thread header', () => {
   });
   const holding = (holder: { id: string; name: string } | null) => ({ profileId: 'pr', profileName: 'Logo', holder, youHold: false, canTakeOver: false, canTakeProfile: false });
 
-  it('shows the order line, the stage, progress, deadline, Late by X d, the holder, the counts and the people', async () => {
+  it('shows one line: progress, deadline, Late by X d, the people, the counts and the holder', async () => {
     request.mockImplementation(async (path: string) => (path.endsWith('/work-stage') ? stage() : { holding: holding({ id: 's1', name: 'Rina' }) }));
     const { container } = wrap(<OpsThreadHeader projectId="p1" project={project} holding={holding({ id: 's1', name: 'Rina' })} onJump={() => {}} />);
-    await waitFor(() => expect(container.querySelector('[data-ops-order]')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('[data-people]')).toBeTruthy());
     const order = container.querySelector('[data-ops-order]') as HTMLElement;
-    expect(within(order).getByText('Maria99 | Logo | FO123')).toBeTruthy();
-    expect(within(order).getByText('QC failed')).toBeTruthy();
     expect(within(order).getByText('60%')).toBeTruthy();
-    expect(order.textContent).toContain('Internal deadline');
+    expect(order.textContent).toContain('Internal ');
+    expect(order.textContent).not.toContain('Maria99 | Logo | FO123');
     expect(container.querySelector('[data-late]')?.textContent).toBe('Late by 3 d');
     expect(container.querySelector('[data-late]')?.className).toContain('text-chip-danger-ink');
     expect(container.querySelector('[data-holder]')?.textContent).toBe('Sales: Rina');
-    expect(container.querySelector('[data-people]')?.textContent).toBe('Assigned: Rakib Hasan · Lead: Imran Khan');
+    expect(container.querySelector('[data-people]')?.textContent).toBe('Rakib Hasan (Lead: Imran Khan)');
     expect(screen.getByRole('button', { name: 'Waiting on us 2' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Waiting on Sales 1' })).toBeTruthy();
   });
@@ -268,13 +267,12 @@ describe('thread header', () => {
   it('turns the holder red when nobody holds, and has no Late on time', async () => {
     request.mockImplementation(async (path: string) => (path.endsWith('/work-stage') ? stage({ late: false, lateDays: 0, stage: 'DONE', stageLabel: 'Done' }) : { holding: holding(null) }));
     const { container } = wrap(<OpsThreadHeader projectId="p1" project={project} holding={holding(null)} onJump={() => {}} />);
-    await waitFor(() => expect(container.querySelector('[data-ops-order]')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('[data-holder]')).toBeTruthy());
     const h = container.querySelector('[data-holder]') as HTMLElement;
-    expect(h.textContent).toBe('Sales: nobody holding — Sales Lead notified');
+    expect(h.textContent).toBe('No Sales holder');
+    expect(h.getAttribute('title')).toBe('Sales: nobody holding — Sales Lead notified');
     expect(h.className).toContain('text-chip-danger-ink');
     expect(container.querySelector('[data-late]')).toBeNull();
-    // DONE reads Archived.
-    expect(screen.getByText('Archived')).toBeTruthy();
   });
 
   it('jumps to the first ticket of the pressed count, and a zero count does nothing', async () => {
@@ -431,7 +429,7 @@ describe('whose turn (T-333)', () => {
   });
   const project: ProjectHead = { id: 'p1', orderNumber: 'FO100', clientName: 'Maria99', profileName: 'Logo', status: 'WIP', dueAt: null, operationTeam: 'Code Crafters', salesTeam: 'Sales A' };
 
-  it('shows one turn line in the header in place of the counts, and resolves an open Client issue', async () => {
+  it('shows the turn line in the header only for a Client issue, in place of the counts, and resolves it', async () => {
     const t = turn({ clientIssue: { ticketId: 'tk9', itemId: 'i5', text: 'Wrong colour', openedAt: hoursAgo(2), ageMinutes: 120 }, line: 'Client issue open · 2h — Wrong colour', canResolveIssue: true });
     request.mockImplementation(async (path: string) => (path.endsWith('/work-stage') ? { projectId: 'p1', workStage: null, openTickets: 1, waitingOnUs: 1, waitingOnSales: 0, turn: t } : path === '/tickets/tk9/resolve' ? {} : { holding: null }));
     const onJump = vi.fn();

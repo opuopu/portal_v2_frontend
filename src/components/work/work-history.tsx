@@ -434,10 +434,10 @@ export function ItemBubble({
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
   const seen = showSeen && hasStatus && item.openedByReceiver && mine;
-  // T-326: Cancel and Edit live in the bubble's "..." menu.
+  // T-326, ADR 0079: Edit and Delete live in the bubble's "..." menu.
   const menu: MenuItem[] = [
     ...(item.canEdit && actions.onEdit ? [{ label: 'Edit', onSelect: () => actions.onEdit?.(item) }] : []),
-    ...(item.canCancel ? [{ label: 'Cancel', onSelect: () => actions.onCancel(item), danger: true }] : []),
+    ...(item.canCancel ? [{ label: 'Delete', onSelect: () => actions.onCancel(item), danger: true }] : []),
   ];
   const copyable = item.canSetStatus && mySide === 'SALES' && item.kind === 'WORK_UPDATE';
   // T-308: Request info carries text again; only Client wants update is a bare request.
@@ -497,7 +497,7 @@ export function ItemBubble({
           {showBody && (
             <p className={TEXT}>
               {item.body}
-              <span aria-hidden className="inline-block" style={{ width: META_ROOM }} />
+              <span aria-hidden className="inline-block" style={{ width: item.editedAt ? META_ROOM + 44 : META_ROOM }} />
             </p>
           )}
           {/* Files and the ticket card: when there are any, they leave a line under them for the time. */}
@@ -512,6 +512,7 @@ export function ItemBubble({
             ) : (
               <CopyIcon onCopy={() => copyText(item.body || KIND_LABEL[item.kind])} />
             )}
+            {item.editedAt && <span title={`Edited ${clock(item.editedAt)}`}>Edited</span>}
             <span>{clock(item.createdAt)}</span>
           </div>
         </div>
@@ -592,10 +593,11 @@ function QuickBubble({ item, first }: { item: Item; first: boolean }) {
           {first && !mine && <SenderName item={item} />}
           <p className={TEXT}>
             {item.body}
-            <span aria-hidden className="inline-block" style={{ width: META_ROOM }} />
+            <span aria-hidden className="inline-block" style={{ width: item.editedAt ? META_ROOM + 44 : META_ROOM }} />
           </p>
           <div className={cn(META, 'absolute right-[9px] bottom-1.5')}>
             <CopyIcon onCopy={() => copyText(item.body)} />
+            {item.editedAt && <span title={`Edited ${clock(item.editedAt)}`}>Edited</span>}
             <span>{clock(item.createdAt)}</span>
           </div>
         </div>
@@ -659,6 +661,35 @@ export function PageButton({ label, loading, failed, onClick }: { label: string;
       >
         {loading ? 'Loading…' : failed ? "Couldn't load · Retry" : label}
       </button>
+    </div>
+  );
+}
+
+/**
+ * ADR 0079: the page button that also loads by itself when it scrolls into view inside `root` (the thread's
+ * scroller), like a chat: scroll up and the earlier messages come in, the place kept. The button stays for a
+ * retry and for browsers without IntersectionObserver.
+ */
+export function AutoPageButton({ root, ...p }: { label: string; loading: boolean; failed: boolean; onClick: () => void; root: React.RefObject<HTMLElement | null> }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const load = useRef(p.onClick);
+  useEffect(() => {
+    load.current = p.onClick;
+  });
+  const { loading, failed } = p;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || loading || failed || typeof IntersectionObserver === 'undefined') return;
+    // A new observer after each load: it reports at once if the button is still in view (a short page).
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) load.current();
+    }, { root: root.current, rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loading, failed, root]);
+  return (
+    <div ref={ref}>
+      <PageButton {...p} />
     </div>
   );
 }

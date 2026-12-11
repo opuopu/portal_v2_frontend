@@ -5,19 +5,25 @@ import { useEffect, useRef } from 'react';
 // 480px modal with a popover shadow. Escape closes it, focus moves in and returns on close.
 export function Dialog({ title, subtitle, onClose, children }: { title: string; /** A grey line under the title, e.g. the project name. */ subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  // Latest onClose, so an inline handler does not re-run the focus effect on every render.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
 
+  // Runs once on open: focus moves in, Escape closes, focus returns on close.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     panel.current?.querySelector<HTMLElement>('input, button, select, textarea')?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close.current();
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       before?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="animate-in fade-in duration-150 fixed inset-0 z-30 flex items-start justify-center bg-ink/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

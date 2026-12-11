@@ -83,11 +83,15 @@ describe('sync timer', () => {
   });
 
   // ADR 0058: Refresh all only reloads the saved lists, so it has no 30-second wait.
-  it('Refresh all stays available, with no 30s cooldown', async () => {
+  it('My tickets has no Refresh button (it updates live) and no 30s cooldown; the other lists keep Refresh all', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
+    await screen.findByRole('button', { name: 'More list actions' });
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
     expect(screen.queryByText('Sync again in 30s')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
     expect(screen.getByRole('button', { name: 'Refresh all' })).toBeTruthy();
   });
 });

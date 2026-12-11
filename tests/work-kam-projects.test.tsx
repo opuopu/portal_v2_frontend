@@ -139,11 +139,12 @@ describe('Refresh all', () => {
     expect(urls()).not.toContain('/work/sync');
   });
 
-  it('T-326: My tickets has one sync indicator, the refresh icon, with the sync time as its tooltip', async () => {
+  it('My tickets updates live: no refresh icon, no sync line, no Sync status now (2026-12-11)', async () => {
     serve({});
     syncStatus = { lastSuccessAt: new Date().toISOString() };
     wrap(<MyWorkScreen side="OPERATION" />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh all' }).getAttribute('title')).toBe('Synced just now'));
+    await waitFor(() => expect(screen.getByText('My tickets')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
     expect(screen.queryByText('Synced just now')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
   });

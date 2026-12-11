@@ -110,11 +110,7 @@ export function ThreadBot({
   const list = useRef<HTMLDivElement>(null);
   const next = useRef(1);
 
-  // A new project starts a new chat.
-  useEffect(() => {
-    setMsgs([]);
-    setQuestion('');
-  }, [projectId]);
+  // A new project starts a new chat: the thread mounts the bot with key={projectId}.
   useEffect(() => {
     const el = list.current;
     if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight });

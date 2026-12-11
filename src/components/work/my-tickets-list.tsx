@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { ListFooter } from '@/components/work/list-footer';
 import { useNow } from '@/components/work/ticket-card';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ import {
   scopeHint,
   groupHeading,
   groupRows,
+  joinTicketPages,
   myTicketListKey,
   remindersText,
   rowPreview,
@@ -179,9 +181,12 @@ export function useTicketList({ side = null, q = '', enabled = true }: { side?: 
   const [known, setKnown] = useState<{ role: TicketScopeRole; side: TicketSide | null } | null>(null);
   const scope = picked ?? defaultScope(known?.role);
   const { mine, team } = scopeFlags(scope, known?.role, known?.side ?? side);
-  const query = useQuery({
-    queryKey: myTicketListKey(filter, teamId, mine, { team, q }),
-    queryFn: () => fetchMyTicketList(filter, teamId, mine, { team, q }),
+  // ADR 0079: 30 threads a page; the next page loads when the end of the list scrolls into view.
+  const query = useInfiniteQuery({
+    queryKey: [...myTicketListKey(filter, teamId, mine, { team, q }), 'pages'],
+    queryFn: ({ pageParam }) => fetchMyTicketList(filter, teamId, mine, { team, q, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) => (last && typeof last === 'object' && last.hasMore ? all.length + 1 : undefined),
     enabled,
     staleTime: 30_000,
     refetchInterval: 60_000,
@@ -199,8 +204,7 @@ export function useTicketList({ side = null, q = '', enabled = true }: { side?: 
     };
   }, [qc]);
   // An answer in another shape (an older server) reads as not loaded.
-  const raw = query.data as MyTicketList | undefined;
-  const data = raw && typeof raw === 'object' && raw.counts && Array.isArray(raw.rows) ? raw : undefined;
+  const data = query.data ? joinTicketPages(query.data.pages as MyTicketList[]) : undefined;
   // Adjusted during render (own state only): the scope flags follow the role once it is known.
   if (data && (known?.role !== data.role || known?.side !== (data.side ?? null))) setKnown({ role: data.role, side: data.side ?? null });
   const countOf = (f: TicketFilter): number | undefined => {
@@ -305,7 +309,7 @@ export function MyTicketsList({
           <div key={g.group} data-ticket-group={g.group} className="flex flex-col gap-2">
             <h3 className={cn('flex items-center gap-2 text-[11px] font-semibold', HEAD_INK[g.group])}>
               <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', DOT[g.group])} />
-              {groupHeading(g.group, g.rows.length, who)}
+              {groupHeading(g.group, data?.total ?? g.rows.length, who)}
             </h3>
             <ul className="flex flex-col gap-2">
               {g.rows.map((r) => (
@@ -314,6 +318,14 @@ export function MyTicketsList({
             </ul>
           </div>
         ))
+      )}
+      {data && (
+        <ListFooter
+          hasMore={!!query.hasNextPage}
+          loading={query.isFetchingNextPage}
+          failed={query.isFetchNextPageError}
+          onMore={() => void query.fetchNextPage()}
+        />
       )}
       {data && (
         <div data-reminders className="rounded-lg border border-dashed border-ink-3/40 px-3 py-2 text-[12px] text-ink-2">

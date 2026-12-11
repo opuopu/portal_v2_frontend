@@ -4,7 +4,7 @@ import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { useProjectMute } from '@/lib/work/mutes';
@@ -17,9 +17,9 @@ import { api, ApiError } from '@/lib/api';
 import { HeldByLine, HolderChip } from '@/components/work/search-groups';
 import { SEARCH_TEXT } from '@/lib/work/search-groups';
 import { cn } from '@/lib/utils';
-import { Avatar, FullLog, History, PageButton, TurnSlot, type BubbleActions } from '@/components/work/work-history';
+import { AutoPageButton, Avatar, FullLog, History, PageButton, TurnSlot, type BubbleActions } from '@/components/work/work-history';
 import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Changes, type HistoryPage, type PostReply } from '@/lib/work/history';
-import { KAM_TEXT, type KamFillResult } from '@/lib/work/kam-import';
+import { KAM_TEXT, dhakaTime, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
 import { OpsThreadHeader, ThreadTurnLine, TurnButtons, useWorkStage } from '@/components/work/ops-header';
@@ -104,6 +104,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   // T-326: a quick reply with the Request info action opens the panel on that type with its text.
   const [panelInit, setPanelInit] = useState<{ type: PickerType; text: string } | null>(null);
   // T-326: the Daily log being edited by its author (15 minutes after sending).
+  const [deleting, setDeleting] = useState<Item | null>(null);
   const [editing, setEditing] = useState<{ item: Item; text: string; progress: number; saving: boolean; error: string | null } | null>(null);
   // The order's stage, ticket counts and what this person may do; shared with the header (one request).
   const stageQ = useWorkStage(projectId, !!view);
@@ -149,8 +150,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   }, [projectId]);
 
   const apply = useCallback(
-    (next: ProjectView) => {
-      qc.setQueryData(key, mergeOwn(qc.getQueryData<ProjectView>(key), next));
+    (next: ProjectView, removedIds?: string[]) => {
+      qc.setQueryData(key, mergeOwn(qc.getQueryData<ProjectView>(key), next, removedIds));
     },
     [qc, key],
   );
@@ -334,12 +335,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
         notify({ text: 'Taken over' });
       }, fail);
     },
-    onCancel: (item) => {
-      void post<ProjectView>(`/work/items/${item.id}/cancel`).then((v) => {
-        apply(v);
-        notify({ text: 'Cancelled' });
-      }, fail);
-    },
+    // ADR 0079: Delete asks first; it also closes the tickets the message opened.
+    onCancel: (item) => setDeleting(item),
     onEdit: (item) => setEditing({ item, text: item.body, progress: typeof item.progress === 'number' ? item.progress : 0, saving: false, error: null }),
   };
 
@@ -357,7 +354,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
     try {
       apply(await post<ProjectView>(`/work/items/${editing.item.id}/edit`, { body: editing.text.trim(), progress: editing.progress }));
       setEditing(null);
-      notify({ text: 'Daily log updated' });
+      notify({ text: editing.item.kind === 'DAILY_LOG' ? 'Daily log updated' : 'Message updated' });
       void qc.invalidateQueries({ queryKey: WORK_STAGE_KEY });
     } catch (e) {
       const text = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't save. Try again.";
@@ -508,10 +505,12 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
 
   // ADR 0058: fill empty fields (mainly the Operation team) from the KAM sheet. The reply's message is shown as-is.
   const [kamFilling, setKamFilling] = useState(false);
+  const [kamSyncedAt, setKamSyncedAt] = useState<string | null>(null);
   const kamFill = async () => {
     setKamFilling(true);
     try {
       const r = await post<KamFillResult>(`/work/projects/${projectId}/kam-fill`);
+      setKamSyncedAt(new Date().toISOString());
       notify({ text: r.message });
       if (r.filled.length > 0) {
         await pull(false).catch(() => undefined);
@@ -578,14 +577,14 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const chips = orders.length > 1;
   const picked = chips ? (orders.find((o) => o.id === pickedOrder) ?? null) : null;
   const title = orderTitle(p, ordersData?.orders, projectName(p));
-  const meta = [p.profileName, p.dueAt ? `Due ${shortDate(p.dueAt)}` : null].filter(Boolean).join(' · ');
+  const meta = [p.dueAt ? `Due ${shortDate(p.dueAt)}` : null, kamFilling ? 'Syncing from KAM…' : kamSyncedAt ? `KAM synced ${dhakaTime(kamSyncedAt)}` : null].filter(Boolean).join(' · ');
   const empty = view.items.length === 0 && view.events.length === 0;
   // T-320: Sync from KAM, Close and Mute live in the "More actions" menu. A press while one is running is ignored.
   const moreItems: MenuItem[] = [
     ...(view.canKamFill
       ? [
           {
-            label: KAM_TEXT.projectButton,
+            label: kamFilling ? 'Syncing from KAM…' : KAM_TEXT.projectButton,
             onSelect: () => void (kamFilling || kamFill()),
           },
         ]
@@ -718,7 +717,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
           </div>
         </div>
         {mySide === 'OPERATION' && <OpsThreadHeader projectId={projectId} project={p} holding={view.holding} onJump={jumpToTicket} />}
-        {/* T-333 / ADR 0070: Sales reads the same one turn line as Operation. */}
+        {/* Sales sees the turn line only for a Client issue (Resolve, Reopen). */}
         {mySide === 'SALES' && <ThreadTurnLine projectId={projectId} onJump={jumpToTicket} />}
         {p.amountMissing && mySide === 'SALES' && (
           <p className="mt-2 text-xs text-ink-2">
@@ -759,7 +758,13 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
           ) : (
             <>
               {view.hasOlder && (
-                <PageButton label="Load earlier messages" loading={pageState.dir === 'older'} failed={pageState.failed === 'older'} onClick={() => void loadPage('older')} />
+                <AutoPageButton
+                  root={scroller}
+                  label="Load earlier messages"
+                  loading={pageState.dir === 'older'}
+                  failed={pageState.failed === 'older'}
+                  onClick={() => void loadPage('older')}
+                />
               )}
               <TicketsProvider projectId={projectId}>
                 {chips ? <OrderedHistory view={view} orders={orders} focusId={focusId} actions={actions} /> : <History view={view} focusId={focusId} actions={actions} />}
@@ -785,6 +790,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       </div>
         {features.ai && (
           <ThreadBot
+            key={projectId}
             projectId={projectId}
             side={mySide}
             canWrite={!!mySide && !view.archived}
@@ -812,13 +818,43 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
           }}
         />
       )}
+      {deleting && (
+        <Dialog title="Delete message?" subtitle="Removed for everyone. Its open ticket closes." onClose={() => setDeleting(null)}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeleting(null)}>
+              Keep it
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                const item = deleting;
+                setDeleting(null);
+                void post<ProjectView>(`/work/items/${item.id}/cancel`).then((v) => {
+                  apply(v, [item.id]);
+                  refreshTickets();
+                  notify({ text: 'Message deleted' });
+                }, fail);
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {editing && (
-        <Dialog title="Edit Daily log" subtitle="You can edit a Daily log for 15 minutes after sending it." onClose={() => setEditing(null)}>
-          <ProgressSlider value={editing.progress} onChange={(n) => setEditing((cur) => (cur ? { ...cur, progress: n } : cur))} />
+        <Dialog
+          title={editing.item.kind === 'DAILY_LOG' ? 'Edit Daily log' : 'Edit message'}
+          subtitle={editing.item.kind === 'DAILY_LOG' ? 'You can edit a Daily log for 15 minutes after sending it.' : 'You can edit a message for 24 hours after sending it.'}
+          onClose={() => setEditing(null)}
+        >
+          {editing.item.kind === 'DAILY_LOG' && (
+            <ProgressSlider value={editing.progress} onChange={(n) => setEditing((cur) => (cur ? { ...cur, progress: n } : cur))} />
+          )}
           <textarea
-            rows={2}
+            rows={editing.item.kind === 'DAILY_LOG' ? 2 : 4}
             value={editing.text}
-            aria-label="Daily log text"
+            aria-label={editing.item.kind === 'DAILY_LOG' ? 'Daily log text' : 'Message text'}
             onChange={(e) => setEditing((cur) => (cur ? { ...cur, text: e.target.value } : cur))}
             className="w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
           />
@@ -831,7 +867,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
             <Button type="button" variant="outline" onClick={() => setEditing(null)}>
               Close
             </Button>
-            <Button type="button" disabled={editing.saving || editing.text.trim().length < 3} onClick={() => void saveEdit()}>
+            <Button type="button" disabled={editing.saving || editing.text.trim().length < (editing.item.kind === 'DAILY_LOG' ? 3 : 1)} onClick={() => void saveEdit()}>
               {editing.saving ? 'Saving…' : 'Save'}
             </Button>
           </div>

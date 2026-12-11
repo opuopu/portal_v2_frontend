@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
+import { dhakaTime } from '@/lib/work/kam-import';
 import { ApiError, api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { X } from 'lucide-react';
@@ -183,12 +184,17 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
           )}
           {noOps && !team && (
             <Button type="button" size="sm" variant="outline" disabled={fillAll.isPending} onClick={() => fillAll.mutate()}>
+              <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', fillAll.isPending && 'animate-spin')} />
               {fillAll.isPending ? 'Syncing…' : 'Sync all from KAM'}
             </Button>
           )}
           {noOps && !team && (fillAll.data || fillAll.isError) && (
             <p role="status" className={cn('text-[13px]', fillAll.isError ? 'text-late-text' : 'text-ink-2')}>
-              {fillAll.isError ? (fillAll.error instanceof ApiError && fillAll.error.message ? fillAll.error.message : "Couldn't sync. Try again.") : fillAll.data?.message}
+              {fillAll.isError
+                ? fillAll.error instanceof ApiError && fillAll.error.message
+                  ? fillAll.error.message
+                  : "Couldn't sync. Try again."
+                : `${fillAll.data?.message ?? ''} · Synced ${dhakaTime(new Date(fillAll.submittedAt).toISOString())}`}
             </p>
           )}
         </div>

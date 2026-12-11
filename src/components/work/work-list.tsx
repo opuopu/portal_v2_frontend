@@ -71,7 +71,8 @@ export function ListHeader({
   tabCounts?: Record<TabKey, number | null>;
   search: string;
   onSearch: (s: string) => void;
-  onRefresh: () => void;
+  /** Left out: no refresh button (the list updates live). */
+  onRefresh?: () => void;
   refreshing: boolean;
   /** Other projects changed since the list loaded: a small dot on the Refresh icon. */
   hasNews?: boolean;
@@ -104,7 +105,7 @@ export function ListHeader({
         <div className="flex shrink-0 items-center gap-2">
           {titleExtra}
           {syncedText && <span className="text-[12px] text-ink-3">{syncedText}</span>}
-          {cooldown > 0 ? (
+          {!onRefresh ? null : cooldown > 0 ? (
             <span role="status" className="flex h-10 items-center rounded-full bg-subtle px-3 text-[12px] text-ink-3">
               Sync again in {cooldown}s
             </span>

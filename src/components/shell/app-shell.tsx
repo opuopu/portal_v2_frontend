@@ -60,9 +60,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const ops = isOperationUser(data);
   // T-322: the first menu item follows the canSeeDashboard flag (the dashboard route's own check).
   const home = homeItem(data);
-  // Chat and My Work use the whole window, like WhatsApp Web. The menu column can be switched off on a desktop.
+  // Chat, My Work and a dashboard's thread page use the whole window, like WhatsApp Web. The menu column can be switched off on a desktop.
   const path = usePathname() ?? '';
-  const wide = path.startsWith('/chat') || path.startsWith('/my-work');
+  const wide = path.startsWith('/chat') || path.startsWith('/my-work') || path.startsWith('/thread');
   const key = navKey(user?.id);
   const pref = useSyncExternalStore(
     subscribeNav,
