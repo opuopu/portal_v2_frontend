@@ -20,7 +20,7 @@ vi.mock('../src/lib/api', () => ({
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me' } }) }));
 
 import { ApiError } from '../src/lib/api';
-import { ItemTicket, MyTicketCount, OpenTickets, TicketCard, TicketsProvider, ownsTicket } from '../src/components/work/ticket-card';
+import { ItemTicket, ItemTicketState, MyTicketCount, OpenTickets, TicketCard, TicketsProvider, ownsTicket } from '../src/components/work/ticket-card';
 import { durationText, resolveError, ticketLogLine, ticketState, type Ticket } from '../src/lib/work/tickets';
 import { invalidateHolderChange, invalidateTicketChange, isTicketLive } from '../src/lib/realtime/holder-events';
 import type { WorkEvent } from '../src/lib/work/v2';
@@ -111,32 +111,37 @@ describe('Resolve', () => {
       throw new Error(`unexpected ${path}`);
     });
 
-  it('the owner presses Resolve: POST /tickets/{id}/resolve, then the card reads Closed', async () => {
+  it('the owner presses Resolve: POST /tickets/{id}/resolve, then the chip reads Closed', async () => {
     serve([ticket()]);
     wrap(
       <TicketsProvider projectId="p1">
+        <ItemTicketState itemId="i1" events={[]} />
         <ItemTicket itemId="i1" events={[]} />
       </TicketsProvider>,
     );
     const button = await waitFor(() => screen.getByRole('button', { name: 'Resolve' }));
-    expect(screen.getByText('Open · 12 min · 2 h 48 min left')).toBeTruthy();
-    expect(screen.getByText('Owner: Nadia')).toBeTruthy();
+    // ADR 0079: one chip; the full state and the owner on hover, no second card.
+    const chip = screen.getByText('Open · 12 min');
+    expect(chip.getAttribute('title')).toBe('Open · 12 min · 2 h 48 min left\nOwner: Nadia');
+    expect(screen.queryByText('Owner: Nadia')).toBeNull();
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByText('Closed · 25 min')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Closed')).toBeTruthy());
     expect(request).toHaveBeenCalledWith('/tickets/t1/resolve', { method: 'POST' });
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
   });
 
-  it('someone else sees the card without Resolve; /tickets/mine can still name the owner', async () => {
+  it('someone else sees only the chip, without Resolve; /tickets/mine can still name the owner', async () => {
     const theirs = ticket({ owner: { userId: 'u2', name: 'Rakib', via: 'HOLDER' }, ownerLine: 'Owner: Rakib' });
     serve([theirs]);
     wrap(
       <TicketsProvider projectId="p1">
+        <ItemTicketState itemId="i1" events={[]} />
         <ItemTicket itemId="i1" events={[]} />
       </TicketsProvider>,
     );
-    await waitFor(() => screen.getByText('Owner: Rakib'));
+    await waitFor(() => expect(screen.getByText('Open · 12 min').getAttribute('title')).toContain('Owner: Rakib'));
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
+    expect(document.querySelector('[data-ticket-card]')).toBeNull();
     cleanup();
 
     const noOwner = ticket({ owner: null, ownerLine: null });
@@ -166,8 +171,14 @@ describe('Resolve', () => {
   });
 
   it('a closed ticket reads from the item events, with no list at all', () => {
-    render(<ItemTicket itemId="i1" events={[ev('TICKET_OPENED', {}), ev('TICKET_CLOSED', { afterMinutes: 25 }, { at: iso(T0 + 25 * MIN + 20_000) })]} />);
-    expect(screen.getByText('Closed · 25 min')).toBeTruthy();
+    const events = [ev('TICKET_OPENED', {}), ev('TICKET_CLOSED', { afterMinutes: 25 }, { at: iso(T0 + 25 * MIN + 20_000) })];
+    render(
+      <>
+        <ItemTicketState itemId="i1" events={events} />
+        <ItemTicket itemId="i1" events={events} />
+      </>,
+    );
+    expect(screen.getByText('Closed').getAttribute('title')).toBe('Closed after 25 min');
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
   });
 });

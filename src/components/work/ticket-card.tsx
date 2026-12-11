@@ -154,22 +154,25 @@ export function ItemTicket({ itemId, events }: { itemId: string; events: WorkEve
   const ev = ticketFromEvents(events);
   const done = ctx?.closed.get(itemId);
   const open = ctx?.byItem.get(itemId);
-  if (ev.closedAt || done) {
-    const openedAt = done?.openedAt ?? open?.openedAt ?? ev.openedAt;
-    const closedAt = ev.closedAt ?? done?.closedAt ?? null;
-    if (!openedAt || !closedAt) return null;
-    return <TicketCard timing={{ openedAt, dueAt: null, closedAt }} closedText={ev.closedMinutes !== null ? `Closed · ${durationText(ev.closedMinutes)}` : undefined} />;
-  }
-  if (!open || !ctx) return null;
+  // ADR 0079: the header chip carries the state, the time and (on hover) the owner. Under the text only what
+  // someone can do is left: Resolve for the owner, and its error.
+  if (ev.closedAt || done || !open || !ctx) return null;
+  const error = ctx.errors[open.id] || null;
+  if (!ctx.canResolve(open) && !error) return null;
+  const busy = ctx.busyId === open.id;
   return (
-    <TicketCard
-      timing={{ openedAt: open.openedAt, dueAt: open.dueAt, remindedAt: ev.remindedAt }}
-      ownerLine={open.ownerLine}
-      canResolve={ctx.canResolve(open)}
-      busy={ctx.busyId === open.id}
-      error={ctx.errors[open.id] || null}
-      onResolve={() => ctx.resolve(open)}
-    />
+    <div data-ticket-card className="mt-2 flex flex-wrap items-center justify-end gap-2">
+      {error && (
+        <p role="alert" className="mr-auto text-[12px] text-chip-danger-ink">
+          {error}
+        </p>
+      )}
+      {ctx.canResolve(open) && (
+        <button type="button" disabled={busy} onClick={() => ctx.resolve(open)} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+          {busy ? 'Resolving…' : 'Resolve'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -186,18 +189,26 @@ export function ItemTicketState({ itemId, events }: { itemId: string; events: Wo
   const chip = 'inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-[12px] font-medium whitespace-nowrap';
   if (ev.closedAt || done) {
     const answered = ev.answered && !done;
+    const took = ev.closedMinutes !== null ? `Closed after ${durationText(ev.closedMinutes)}` : undefined;
     return (
-      <span data-ticket-chip={answered ? 'answered' : 'closed'} className={cn(chip, answered ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-subtle text-ink-2')}>
+      <span data-ticket-chip={answered ? 'answered' : 'closed'} title={took} className={cn(chip, answered ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-subtle text-ink-2')}>
         {answered ? 'Answered' : 'Closed'}
       </span>
     );
   }
   const openedAt = open?.openedAt ?? ev.openedAt;
   if (!openedAt) return null;
-  const red = ageIsRed(openedAt, now);
+  // ADR 0079: one chip instead of a second card: "Late" once past the reminder time; the full line and the owner on hover.
+  const s = ticketState({ openedAt, dueAt: open?.dueAt ?? null, remindedAt: ev.remindedAt }, now);
+  const red = s.late || ageIsRed(openedAt, now);
   return (
-    <span data-ticket-chip="open" className={cn(chip, red ? 'bg-chip-danger-bg text-chip-danger-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}>
-      Open · {ageText(openedAt, now)}
+    <span
+      data-ticket-chip="open"
+      data-ticket-state={s.late ? 'late' : 'open'}
+      title={[s.text, open?.ownerLine].filter(Boolean).join('\n')}
+      className={cn(chip, red ? 'bg-chip-danger-bg text-chip-danger-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}
+    >
+      {s.late ? 'Late' : 'Open'} · {ageText(openedAt, now)}
     </span>
   );
 }

@@ -22,7 +22,7 @@ import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Cha
 import { KAM_TEXT, dhakaTime, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
-import { OpsThreadHeader, ThreadTurnLine, TurnButtons, useWorkStage } from '@/components/work/ops-header';
+import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnButtons, useWorkStage } from '@/components/work/ops-header';
 import { Dialog } from '@/components/ui/dialog';
 import { MY_TICKET_LIST_KEY, phrasesFor, type QuickPhrase } from '@/lib/work/ops-thread';
 import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
@@ -105,6 +105,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const [panelInit, setPanelInit] = useState<{ type: PickerType; text: string } | null>(null);
   // T-326: the Daily log being edited by its author (15 minutes after sending).
   const [deleting, setDeleting] = useState<Item | null>(null);
+  const [reopening, setReopening] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ item: Item; text: string; progress: number; saving: boolean; error: string | null } | null>(null);
   // The order's stage, ticket counts and what this person may do; shared with the header (one request).
   const stageQ = useWorkStage(projectId, !!view);
@@ -590,6 +591,10 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
         ]
       : []),
     ...(view.canClose ? [{ label: 'Close', onSelect: () => void (closing || closeIt()) }] : []),
+    // A resolved Client issue leaves the header; reopening it lives here (ADR 0079).
+    ...(stageQ.data?.turn?.reopenable && !stageQ.data.turn.clientIssue
+      ? [{ label: 'Reopen client issue', onSelect: () => setReopening(stageQ.data?.turn?.reopenable?.ticketId ?? null) }]
+      : []),
     ...(mute.ready
       ? [
           {
@@ -818,6 +823,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
           }}
         />
       )}
+      {reopening && <ReopenDialog projectId={projectId} ticketId={reopening} onClose={() => setReopening(null)} />}
       {deleting && (
         <Dialog title="Delete message?" subtitle="Removed for everyone. Its open ticket closes." onClose={() => setDeleting(null)}>
           <div className="mt-4 flex justify-end gap-2">

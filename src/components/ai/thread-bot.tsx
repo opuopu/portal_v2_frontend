@@ -82,6 +82,8 @@ type Msg =
 type DistOmit<T> = T extends unknown ? Omit<T, 'id'> : never;
 type NewMsg = DistOmit<Msg>;
 
+const LIFT_KEY = 'portal-bot-lift';
+
 export function ThreadBot({
   projectId,
   side,
@@ -109,6 +111,18 @@ export function ThreadBot({
   const file = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const next = useRef(1);
+  // The closed button can be dragged up or down, so it never sits on a message; the place is kept on this device.
+  const wrap = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState(0);
+  const drag = useRef<{ y: number; from: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const maxLift = () => Math.max(0, (wrap.current?.clientHeight ?? 0) - 56);
+  useEffect(() => {
+    const saved = Number(window.localStorage?.getItem(LIFT_KEY));
+    // Read once on mount: localStorage is not there during the server render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Number.isFinite(saved) && saved > 0) setLift(Math.min(saved, maxLift() || saved));
+  }, []);
 
   // A new project starts a new chat: the thread mounts the bot with key={projectId}.
   useEffect(() => {
@@ -195,7 +209,7 @@ export function ThreadBot({
   };
 
   return (
-    <div className="pointer-events-none absolute top-3 right-3 bottom-3 z-20 flex flex-col items-end justify-end gap-3">
+    <div ref={wrap} className="pointer-events-none absolute top-3 right-3 bottom-3 z-20 flex flex-col items-end justify-end gap-3">
       {open && (
         <section
           role="dialog"
@@ -321,9 +335,36 @@ export function ThreadBot({
         type="button"
         aria-label={open ? 'Close Portal Bot' : 'Open Portal Bot'}
         aria-expanded={open}
-        title="Portal Bot"
-        onClick={() => setOpen((v) => !v)}
-        className="pointer-events-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-dark-bg text-dark-text shadow-side hover:bg-side-box focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        title={open ? 'Portal Bot' : 'Portal Bot · drag up or down to move'}
+        style={open ? undefined : { marginBottom: lift }}
+        onPointerDown={(e) => {
+          if (open) return;
+          drag.current = { y: e.clientY, from: lift, moved: false };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dy = d.y - e.clientY;
+          if (!d.moved && Math.abs(dy) < 5) return;
+          d.moved = true;
+          setLift(Math.min(maxLift(), Math.max(0, d.from + dy)));
+        }}
+        onPointerUp={() => {
+          const d = drag.current;
+          drag.current = null;
+          dragged.current = !!d?.moved;
+          if (d?.moved) window.localStorage?.setItem(LIFT_KEY, String(Math.round(lift)));
+        }}
+        onClick={() => {
+          // The click that ends a drag does not open the bot.
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          setOpen((v) => !v);
+        }}
+        className="pointer-events-auto inline-flex h-12 w-12 touch-none items-center justify-center rounded-full bg-dark-bg text-dark-text shadow-side hover:bg-side-box focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         {open ? <X className="h-5 w-5" /> : <Bot className="h-6 w-6" />}
       </button>

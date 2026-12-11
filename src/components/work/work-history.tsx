@@ -366,6 +366,12 @@ export type BubbleActions = {
   onEdit?: (item: Item) => void;
 };
 
+/** T-326, ADR 0079: Edit and Delete of one's own message live in the bubble's "..." menu. */
+const ownMenu = (item: Item, actions: BubbleActions): MenuItem[] => [
+  ...(item.canEdit && actions.onEdit ? [{ label: 'Edit', onSelect: () => actions.onEdit?.(item) }] : []),
+  ...(item.canCancel ? [{ label: 'Delete', onSelect: () => actions.onCancel(item), danger: true }] : []),
+];
+
 /** T-326: kinds that open a ticket; each one keeps its own seen line. */
 const TICKET_ITEM_KINDS: readonly Item['kind'][] = ['CLIENT_ISSUE', 'ASK_FEEDBACK', 'CLIENT_WANTS_UPDATE', 'REQUEST_DELIVERY'];
 
@@ -434,11 +440,7 @@ export function ItemBubble({
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
   const seen = showSeen && hasStatus && item.openedByReceiver && mine;
-  // T-326, ADR 0079: Edit and Delete live in the bubble's "..." menu.
-  const menu: MenuItem[] = [
-    ...(item.canEdit && actions.onEdit ? [{ label: 'Edit', onSelect: () => actions.onEdit?.(item) }] : []),
-    ...(item.canCancel ? [{ label: 'Delete', onSelect: () => actions.onCancel(item), danger: true }] : []),
-  ];
+  const menu = ownMenu(item, actions);
   const copyable = item.canSetStatus && mySide === 'SALES' && item.kind === 'WORK_UPDATE';
   // T-308: Request info carries text again; only Client wants update is a bare request.
   const isRequest = item.kind === 'CLIENT_WANTS_UPDATE';
@@ -583,19 +585,26 @@ const NOTE_ICON = {
 } as const;
 
 /** A quick update is one compact line with no header; it groups like any message. */
-function QuickBubble({ item, first }: { item: Item; first: boolean }) {
+function QuickBubble({ item, first, actions }: { item: Item; first: boolean; actions: BubbleActions }) {
   const mine = item.mine;
+  const menu = ownMenu(item, actions);
   return (
-    <div id={`item-${item.id}`} className={cn('flex w-full', mine ? 'justify-end' : 'justify-start', first ? 'mt-3' : 'mt-[2px]')}>
+    <div id={`item-${item.id}`} className={cn('group/bubble flex w-full', mine ? 'justify-end' : 'justify-start', first ? 'mt-3' : 'mt-[2px]')}>
       <div className={cn(ROW, mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
         <div className={cn(shape(mine, first), mine ? BUBBLE.mine : BUBBLE.theirs)}>
           {first && !mine && <SenderName item={item} />}
           <p className={TEXT}>
             {item.body}
-            <span aria-hidden className="inline-block" style={{ width: item.editedAt ? META_ROOM + 44 : META_ROOM }} />
+            <span aria-hidden className="inline-block" style={{ width: (item.editedAt ? META_ROOM + 44 : META_ROOM) + (menu.length ? 28 : 0) }} />
           </p>
           <div className={cn(META, 'absolute right-[9px] bottom-1.5')}>
+            {/* ADR 0079: Edit and Delete for the author; always there on a touch screen, on hover on a desktop. */}
+            {menu.length > 0 && (
+              <span data-bubble-menu className="-my-1 min-[800px]:opacity-0 min-[800px]:group-hover/bubble:opacity-100 min-[800px]:focus-within:opacity-100">
+                <RowMenu label="Message actions" items={menu} />
+              </span>
+            )}
             <CopyIcon onCopy={() => copyText(item.body)} />
             {item.editedAt && <span title={`Edited ${clock(item.editedAt)}`}>Edited</span>}
             <span>{clock(item.createdAt)}</span>
@@ -629,7 +638,7 @@ export function History({ view, focusId, actions }: { view: ProjectView; focusId
             </div>
           );
         if (t.kind === 'bot') return <PortalBotBubble key={t.key} url={t.url} at={t.at} />;
-        if (t.item.kind === 'QUICK_UPDATE') return <QuickBubble key={t.key} item={t.item} first={t.first} />;
+        if (t.item.kind === 'QUICK_UPDATE') return <QuickBubble key={t.key} item={t.item} first={t.first} actions={actions} />;
         return (
           <ItemBubble
             key={t.key}

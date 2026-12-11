@@ -125,7 +125,11 @@ export function OpsThreadHeader({
         title={h.holder ? `Sales: ${h.holder.name}` : NOBODY_HOLDING}
         className={cn('inline-flex items-center gap-1.5', h.holder ? 'text-ink' : 'font-medium text-chip-danger-ink')}
       >
-        <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-danger-ink')} />
+        {/* A live dot: a soft ring pings out of it; still for people who ask for less motion. */}
+        <span aria-hidden data-live-dot className="relative inline-flex h-2 w-2 shrink-0">
+          <span className={cn('absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:animate-none', h.holder ? 'bg-accent' : 'bg-chip-danger-ink')} />
+          <span className={cn('relative h-2 w-2 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-danger-ink')} />
+        </span>
         {h.holder ? `Sales: ${h.holder.name}` : 'No Sales holder'}
       </span>,
     );
@@ -263,8 +267,8 @@ export function TurnLine({ projectId, turn, onJump }: { projectId: string; turn:
 }
 
 /** The Sales thread header's turn line (Operation reads it inside OpsThreadHeader). Quiet until the server sends one. */
-/** A Client issue that is open, or closed and reopenable: its turn line carries Resolve or Reopen. */
-export const hasIssueAction = (t: ThreadTurn): boolean => !!t.clientIssue || !!t.reopenable;
+/** ADR 0079: the turn line shows only while a Client issue is open (Resolve); Reopen moved to the thread's menu. */
+export const hasIssueAction = (t: ThreadTurn): boolean => !!t.clientIssue;
 
 export function ThreadTurnLine({ projectId, onJump }: { projectId: string; onJump?: (itemId: string | null) => void }) {
   const turn = useWorkStage(projectId).data?.turn;
