@@ -163,7 +163,7 @@ describe('deep links and login return (T-209)', () => {
     for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/login?next=/x', '']) expect(safeNextPath(bad)).toBeNull();
     expect(loginTarget(`/issues?projectId=${P}&issue=${I}`, true)).toBe(`/issues?projectId=${P}&issue=${I}`);
     expect(loginTarget(null, true)).toBe('/activity');
-    expect(loginTarget('//evil.example', false)).toBe('/my-work');
+    expect(loginTarget('//evil.example', false)).toBe('/');
   });
 });
 

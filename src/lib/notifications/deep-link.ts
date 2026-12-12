@@ -37,7 +37,10 @@ export function safeNextPath(raw: string | null | undefined): string | null {
   }
 }
 
-/** Where login goes: the waiting deep link, else Activity when the person asked for it, else My Work. */
+/**
+ * Where login goes: the waiting deep link, else Activity when the person asked for it, else "/", which opens the
+ * person's own dashboard by role (landingPath), the same page as the first menu item.
+ */
 export function loginTarget(next: string | null | undefined, openActivityOnLogin: boolean): string {
-  return safeNextPath(next) ?? (openActivityOnLogin ? '/activity' : '/my-work');
+  return safeNextPath(next) ?? (openActivityOnLogin ? '/activity' : '/');
 }
