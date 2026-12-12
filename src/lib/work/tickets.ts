@@ -121,7 +121,13 @@ export const ticketLogLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): st
 /** What the bubble's card needs from the item's own events when the ticket is not in the open list any more. */
 export const ticketFromEvents = (
   events: WorkEvent[],
-): { openedAt: string | null; closedAt: string | null; remindedAt: string | null; closedMinutes: number | null; /** T-326: closed by the owner's reply, not by Resolve. */ answered: boolean } => {
+): {
+  openedAt: string | null;
+  closedAt: string | null;
+  remindedAt: string | null;
+  closedMinutes: number | null;
+  /** T-326: closed by the owner's reply, not by Resolve. */ answered: boolean;
+} => {
   const at = (type: string) => events.find((e) => (e.type as string) === type)?.at ?? null;
   const closed = [...events].reverse().find((e) => (e.type as string) === 'TICKET_CLOSED');
   const answered = !!closed && (!!str(closed.meta?.replyItemId) || str(closed.meta?.how).toUpperCase().includes('REPL'));
@@ -147,6 +153,25 @@ export const REOPEN_MAX = 500;
  * by X", "Sent to client by X at 3:40 PM" and a Client issue's "Resolved by X" (old threads keep "Noted by X").
  * Every other ticket line, status move and take-over is hidden (the Full log keeps them).
  */
+export type ReplyHow = 'ACKNOWLEDGED' | 'DONE' | 'SENT_TO_CLIENT';
+const REPLY_HOWS: readonly string[] = ['ACKNOWLEDGED', 'DONE', 'SENT_TO_CLIENT'];
+
+/**
+ * The other side's latest answer on one message (Acknowledged, Done or Sent to client), for the coloured chip on
+ * the bubble; null when there is none. Clear is not an answer here: it keeps its grey line.
+ */
+export const replyOf = (events: Pick<WorkEvent, 'type' | 'meta' | 'actor' | 'at'>[]): { how: ReplyHow; by: string; at: string } | null => {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    const how = str(e.meta?.how);
+    if (e.type === 'TURN_CLEARED' && REPLY_HOWS.includes(how)) return { how: how as ReplyHow, by: str(e.meta?.by) || e.actor?.fullName || 'Someone', at: e.at };
+  }
+  return null;
+};
+
+/** True for the grey line the reply chip already shows. */
+export const isReplyEvent = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean => e.type === 'TURN_CLEARED' && REPLY_HOWS.includes(str(e.meta?.how));
+
 export const threadLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): string | null => {
   const m = e.meta ?? {};
   const by = str(m.by) || e.actor?.fullName || 'Someone';

@@ -11,7 +11,7 @@ import { openAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
-import { isTicketEvent, threadLine, ticketLogLine } from '@/lib/work/tickets';
+import { isReplyEvent, isTicketEvent, replyOf, threadLine, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
 import {
   KIND_LABEL,
   SIDE_NAME,
@@ -38,7 +38,8 @@ import {
 const BUBBLE = { mine: 'bubble-shadow bg-bubble-out', theirs: 'bubble-shadow bg-paper' } as const;
 const NAME_INK: Record<Side, string> = { SALES: 'text-chat-name-sales', OPERATION: 'text-chat-name-ops' };
 /** The bubble's shape: 8px corners, and the first of a run loses the top corner on the sender's side. */
-const shape = (mine: boolean, first: boolean) => cn('relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 [overflow-wrap:anywhere]', first && (mine ? 'rounded-tr-none' : 'rounded-tl-none'));
+const shape = (mine: boolean, first: boolean) =>
+  cn('relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 [overflow-wrap:anywhere]', first && (mine ? 'rounded-tr-none' : 'rounded-tl-none'));
 const ROW = 'flex max-w-[max(65%,260px)] gap-2';
 const TEXT = 'whitespace-pre-wrap text-sm leading-[1.45] text-chat-text';
 /** Room kept at the end of the last line for the copy icon and the time, which sit over it at the bottom right. */
@@ -69,7 +70,10 @@ function Pill({ icon, children }: { icon?: React.ReactNode; children: React.Reac
 /** T-326: a system event (reminder sent, moved to ..., status changed in KAM) is one small centred line, with no box. */
 function SystemLine({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <p data-system-line className="mx-auto flex max-w-[85%] items-center justify-center gap-1.5 text-center text-[12px] leading-snug text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0">
+    <p
+      data-system-line
+      className="mx-auto flex max-w-[85%] items-center justify-center gap-1.5 text-center text-[12px] leading-snug text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
+    >
       {icon}
       <span>{children}</span>
     </p>
@@ -158,6 +162,27 @@ export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']>
   );
 }
 
+const REPLY: Record<ReplyHow, { label: string; tone: string }> = {
+  ACKNOWLEDGED: { label: 'Acknowledged', tone: 'bg-chip-ack-bg text-chip-ack-ink' },
+  DONE: { label: 'Done', tone: 'bg-chip-done-bg text-chip-done-ink' },
+  SENT_TO_CLIENT: { label: 'Sent to client', tone: 'bg-chip-done-bg text-chip-done-ink' },
+};
+
+/** The other side's answer on a message, in colour, so both sides see at a glance that it was handled. */
+function ReplyChip({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
+  const r = REPLY[how];
+  return (
+    <span
+      data-reply={how}
+      title={`${r.label} by ${by} · ${clock(at)}`}
+      className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium whitespace-nowrap', r.tone)}
+    >
+      {how === 'ACKNOWLEDGED' ? <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" /> : <Check aria-hidden className="h-3 w-3" />}
+      {r.label} · {by.split(' ')[0]}
+    </span>
+  );
+}
+
 export function StatusChip({ status }: { status: ItemStatus }) {
   const tone = status === 'NEW' ? 'new' : status === 'ACKNOWLEDGED' ? 'ack' : 'done';
   return (
@@ -238,11 +263,7 @@ export function StatusControl({ status, canSet, hint, onSet }: { status: ItemSta
               }}
               className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink hover:bg-surface"
             >
-              {s === 'DONE' ? (
-                <Check aria-hidden className="h-3.5 w-3.5 text-chip-done-ink" />
-              ) : (
-                <span aria-hidden className="mx-[3px] h-2 w-2 rounded-full bg-chip-ack-ink" />
-              )}
+              {s === 'DONE' ? <Check aria-hidden className="h-3.5 w-3.5 text-chip-done-ink" /> : <span aria-hidden className="mx-[3px] h-2 w-2 rounded-full bg-chip-ack-ink" />}
               {STATUS_LABEL[s]}
             </button>
           ))}
@@ -285,7 +306,17 @@ const copyText = (text: string) => {
 };
 
 /** Initials (or one letter) on a soft neutral tint. */
-export function Avatar({ name, className, size = 30, letter }: { name: string; className?: string; size?: number; /** Shown instead of the initials of `name`. */ letter?: string }) {
+export function Avatar({
+  name,
+  className,
+  size = 30,
+  letter,
+}: {
+  name: string;
+  className?: string;
+  size?: number;
+  /** Shown instead of the initials of `name`. */ letter?: string;
+}) {
   return (
     <span
       aria-hidden
@@ -434,7 +465,12 @@ export function ItemBubble({
   const turnHere = slot && slot.itemId === item.id ? slot.node : null;
   // T-333 / ADR 0070 §9: the only grey lines are "✓ Acknowledged / Done / Cleared by X" (T-339), "Sent to client by X" and a Client issue's "Resolved
   // by X". Other ticket lines, status moves and take-overs stay in the Full log.
-  const lines = events.map(threadLine).filter((l): l is string => l !== null);
+  // The other side's answer (Acknowledged, Done, Sent to client) is a coloured chip in the header; its grey line goes.
+  const reply = replyOf(events);
+  const lines = events
+    .filter((e) => !isReplyEvent(e))
+    .map(threadLine)
+    .filter((l): l is string => l !== null);
   const visible = lines.length > 3 && !showAll ? lines.slice(-2) : lines;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
@@ -452,10 +488,7 @@ export function ItemBubble({
   const hasBelow = visible.length > 0 || notOpened || seen || item.canTakeOver || !!turnHere;
 
   return (
-    <div
-      id={`item-${item.id}`}
-      className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}
-    >
+    <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
       <div className={cn(ROW, mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
         <div
@@ -466,7 +499,7 @@ export function ItemBubble({
           {first && !mine && <SenderName item={item} />}
           {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
           {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
-          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0) && (
+          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || reply) && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
                 <span className={cn('text-[12px] font-semibold', title.ink)}>{title.title}</span>
@@ -476,6 +509,7 @@ export function ItemBubble({
                 <span className="text-[11px] text-bubble-meta">{KIND_LABEL[item.kind]}</span>
               )}
               <span className="flex shrink-0 items-center gap-1.5">
+                {reply && <ReplyChip {...reply} />}
                 <ItemTicketState itemId={item.id} events={events} />
                 {/* Always there on a touch screen; on a desktop it shows on hover or keyboard focus. */}
                 {menu.length > 0 && (
@@ -491,7 +525,8 @@ export function ItemBubble({
           {item.qcState === 'PENDING' && <p className="text-[11px] font-medium text-ink-2">Waiting for QC · Sales sees it after QC pass</p>}
           {item.qcState === 'FAILED' && (
             <p className="text-[11px] font-medium text-chip-danger-ink">
-              QC failed{item.qcBy ? ` by ${item.qcBy.fullName}` : ''}{item.qcNote ? `: ${item.qcNote}` : ''}
+              QC failed{item.qcBy ? ` by ${item.qcBy.fullName}` : ''}
+              {item.qcNote ? `: ${item.qcNote}` : ''}
             </p>
           )}
           {item.kind === 'DAILY_LOG' && typeof item.progress === 'number' && <ProgressBar value={item.progress} />}
@@ -662,12 +697,7 @@ type LogPage = { events: WorkEvent[]; items: Item[]; nextCursor: string | null }
 export function PageButton({ label, loading, failed, onClick }: { label: string; loading: boolean; failed: boolean; onClick: () => void }) {
   return (
     <div className="flex justify-center py-3">
-      <button
-        type="button"
-        disabled={loading}
-        onClick={onClick}
-        className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'rounded-full')}
-      >
+      <button type="button" disabled={loading} onClick={onClick} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'rounded-full')}>
         {loading ? 'Loading…' : failed ? "Couldn't load · Retry" : label}
       </button>
     </div>
@@ -690,9 +720,12 @@ export function AutoPageButton({ root, ...p }: { label: string; loading: boolean
     const el = ref.current;
     if (!el || loading || failed || typeof IntersectionObserver === 'undefined') return;
     // A new observer after each load: it reports at once if the button is still in view (a short page).
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) load.current();
-    }, { root: root.current, rootMargin: '300px 0px' });
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) load.current();
+      },
+      { root: root.current, rootMargin: '300px 0px' },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, [loading, failed, root]);
@@ -708,7 +741,9 @@ export function FullLog({ projectId, lastEventId }: { projectId: string; lastEve
   const q = useInfiniteQuery({
     queryKey: ['work', 'log', projectId, lastEventId],
     queryFn: async ({ pageParam }): Promise<LogPage> => {
-      const { data, meta } = await api.requestFull<{ events: WorkEvent[]; items: Item[] }, { nextCursor: string | null }>(withParam(`/work/projects/${projectId}/log`, 'cursor', pageParam));
+      const { data, meta } = await api.requestFull<{ events: WorkEvent[]; items: Item[] }, { nextCursor: string | null }>(
+        withParam(`/work/projects/${projectId}/log`, 'cursor', pageParam),
+      );
       return { ...data, nextCursor: meta?.nextCursor ?? null };
     },
     initialPageParam: null as string | null,

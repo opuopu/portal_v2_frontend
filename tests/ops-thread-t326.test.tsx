@@ -153,7 +153,9 @@ describe('composer types for Operation', () => {
     for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
     expect(pass.disabled).toBe(false);
     fireEvent.click(pass);
-    await waitFor(() => expect(onAction).toHaveBeenCalledWith({ type: 'QC_PASS', checklist: { matchesInstructionSheet: true, meetingActionItemsDone: true, filesAttached: true } }));
+    await waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith({ type: 'QC_PASS', checklist: { matchesInstructionSheet: true, meetingActionItemsDone: true, filesAttached: true } }),
+    );
     cleanup();
 
     const onFail = vi.fn<(a: QcAction) => Promise<void>>(async () => {});
@@ -226,10 +228,18 @@ describe('calmer bubbles', () => {
     const ask = item({ kind: 'ASK_FEEDBACK', body: 'Which logo?' });
     const ev = (type: string, meta: Record<string, unknown>, id: string) => ({ id, itemId: 'i1', type, meta, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;
     const { container, rerender } = render(
-      <ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, replyItemId: 'i2', by: 'Nadia' }, '2')]} mySide="OPERATION" first actions={actions} />,
+      <ItemBubble
+        item={ask}
+        events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, replyItemId: 'i2', by: 'Nadia' }, '2')]}
+        mySide="OPERATION"
+        first
+        actions={actions}
+      />,
     );
     expect(container.querySelector('[data-ticket-chip]')?.textContent).toBe('Answered');
-    rerender(<ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, by: 'Nadia' }, '2')]} mySide="OPERATION" first actions={actions} />);
+    rerender(
+      <ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, by: 'Nadia' }, '2')]} mySide="OPERATION" first actions={actions} />,
+    );
     expect(container.querySelector('[data-ticket-chip]')?.textContent).toBe('Closed');
     rerender(<ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1')]} mySide="OPERATION" first actions={actions} />);
     expect(container.querySelector('[data-ticket-chip="open"]')?.textContent).toMatch(/^Open · /);
@@ -237,14 +247,38 @@ describe('calmer bubbles', () => {
 });
 
 describe('thread header', () => {
-  const project: ProjectHead = { id: 'p1', orderNumber: 'FO100', clientName: 'Maria99', profileName: 'Logo', status: 'WIP', dueAt: null, operationTeam: 'Code Crafters', salesTeam: 'Sales A' };
+  const project: ProjectHead = {
+    id: 'p1',
+    orderNumber: 'FO100',
+    clientName: 'Maria99',
+    profileName: 'Logo',
+    status: 'WIP',
+    dueAt: null,
+    operationTeam: 'Code Crafters',
+    salesTeam: 'Sales A',
+  };
   const stage = (over: Record<string, unknown> = {}, top: Record<string, unknown> = {}) => ({
     projectId: 'p1',
     workStage: {
-      orderId: 'o1', orderNumber: 'FO123', stage: 'QC_FAILED', stageLabel: 'QC failed', progress: 60, deadlineAt: '2026-12-01T10:00:00.000Z', internalDeadlineAt: '2026-12-01T10:00:00.000Z',
-      late: true, lateDays: 3, assignee: { id: 'u-op', name: 'Rakib Hasan' }, lead: { id: 'u-l', name: 'Imran Khan' }, ...over,
+      orderId: 'o1',
+      orderNumber: 'FO123',
+      stage: 'QC_FAILED',
+      stageLabel: 'QC failed',
+      progress: 60,
+      deadlineAt: '2026-12-01T10:00:00.000Z',
+      internalDeadlineAt: '2026-12-01T10:00:00.000Z',
+      late: true,
+      lateDays: 3,
+      assignee: { id: 'u-op', name: 'Rakib Hasan' },
+      lead: { id: 'u-l', name: 'Imran Khan' },
+      ...over,
     },
-    openTickets: 3, waitingOnUs: 2, waitingOnSales: 1, orderId: 'o1', firstTicketItem: { waitingOnUs: 'i7', waitingOnSales: null }, ...top,
+    openTickets: 3,
+    waitingOnUs: 2,
+    waitingOnSales: 1,
+    orderId: 'o1',
+    firstTicketItem: { waitingOnUs: 'i7', waitingOnSales: null },
+    ...top,
   });
   const holding = (holder: { id: string; name: string } | null) => ({ profileId: 'pr', profileName: 'Logo', holder, youHold: false, canTakeOver: false, canTakeProfile: false });
 
@@ -265,7 +299,9 @@ describe('thread header', () => {
   });
 
   it('turns the holder red when nobody holds, and has no Late on time', async () => {
-    request.mockImplementation(async (path: string) => (path.endsWith('/work-stage') ? stage({ late: false, lateDays: 0, stage: 'DONE', stageLabel: 'Done' }) : { holding: holding(null) }));
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/work-stage') ? stage({ late: false, lateDays: 0, stage: 'DONE', stageLabel: 'Done' }) : { holding: holding(null) },
+    );
     const { container } = wrap(<OpsThreadHeader projectId="p1" project={project} holding={holding(null)} onJump={() => {}} />);
     await waitFor(() => expect(container.querySelector('[data-holder]')).toBeTruthy());
     const h = container.querySelector('[data-holder]') as HTMLElement;
@@ -287,16 +323,41 @@ describe('thread header', () => {
 
 describe('My tickets list (T-333: one list of threads)', () => {
   const row = (over: Partial<MyTicketRow> = {}): MyTicketRow => ({
-    id: 'p1', type: 'THREAD', name: 'Thread', group: 'WAITING_ON_ME', bucket: 'WAITING_ON_US', waitingOn: 'OPERATION', openedAt: hoursAgo(2), ageMinutes: 120, lastActivityAt: hoursAgo(2),
-    projectId: 'p1', orderId: 'o1', itemId: 'i7', orderNumber: 'FO123', client: 'Maria99', projectName: 'Maria99 | Logo | $250', profileName: 'Logo',
-    stage: 'IN_PROGRESS', stageLabel: 'In progress', progress: 40, deadlineAt: null, late: false,
-    assignee: { id: 'u-op', name: 'Rakib Hasan' }, team: { id: 'team1', name: 'Code Crafters' },
+    id: 'p1',
+    type: 'THREAD',
+    name: 'Thread',
+    group: 'WAITING_ON_ME',
+    bucket: 'WAITING_ON_US',
+    waitingOn: 'OPERATION',
+    openedAt: hoursAgo(2),
+    ageMinutes: 120,
+    lastActivityAt: hoursAgo(2),
+    projectId: 'p1',
+    orderId: 'o1',
+    itemId: 'i7',
+    orderNumber: 'FO123',
+    client: 'Maria99',
+    projectName: 'Maria99 | Logo | $250',
+    profileName: 'Logo',
+    stage: 'IN_PROGRESS',
+    stageLabel: 'In progress',
+    progress: 40,
+    deadlineAt: null,
+    late: false,
+    assignee: { id: 'u-op', name: 'Rakib Hasan' },
+    team: { id: 'team1', name: 'Code Crafters' },
     lastMessage: { text: 'Any update for the client?', byId: 'n', byName: 'Nadia Rahman', at: hoursAgo(2), fromSide: 'SALES' },
-    clientIssue: null, turn: { side: 'OPERATION', since: hoursAgo(2) },
+    clientIssue: null,
+    turn: { side: 'OPERATION', since: hoursAgo(2) },
     ...over,
   });
   const answer = (over: Partial<MyTicketList> = {}): MyTicketList => ({
-    role: 'MEMBER', side: 'OPERATION', filter: 'WAITING_ON_ME', counts: { waitingOnMe: 3, clear: 1 }, teams: [], remindersToday: 2,
+    role: 'MEMBER',
+    side: 'OPERATION',
+    filter: 'WAITING_ON_ME',
+    counts: { waitingOnMe: 3, clear: 1 },
+    teams: [],
+    remindersToday: 2,
     rows: [
       row({ late: true }),
       row({ id: 'p2', projectId: 'p2', client: 'sokoexpress', clientIssue: { ticketId: 'tk1', text: 'Wants a darker header', openedAt: hoursAgo(1) } }),
@@ -337,7 +398,11 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(urls()[0]).toBe('/work/my-tickets?filter=WAITING_ON_ME&q=maria');
     expect(container.querySelector('[data-reminders]')?.textContent).toContain('1 client update due today.');
     request.mockResolvedValue(
-      answer({ side: 'SALES', filter: 'CLEAR', rows: [row({ id: 'c1', projectId: 'c1', client: 'cleared-client', group: 'ALL_CLEAR', name: 'Cleared', cleared: { byId: 'u-op', byName: 'Rafi', at: hoursAgo(3.5) } })] }),
+      answer({
+        side: 'SALES',
+        filter: 'CLEAR',
+        rows: [row({ id: 'c1', projectId: 'c1', client: 'cleared-client', group: 'ALL_CLEAR', name: 'Cleared', cleared: { byId: 'u-op', byName: 'Rafi', at: hoursAgo(3.5) } })],
+      }),
     );
     fireEvent.click(screen.getByRole('radio', { name: /^Clear/ }));
     await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=CLEAR&q=maria'));
@@ -392,7 +457,15 @@ describe('My tickets list (T-333: one list of threads)', () => {
     cleanup();
 
     request.mockReset();
-    request.mockResolvedValue(answer({ role: 'MANAGER', teams: [{ id: 'team1', name: 'Code Crafters' }, { id: 'team2', name: 'Pixel' }] }));
+    request.mockResolvedValue(
+      answer({
+        role: 'MANAGER',
+        teams: [
+          { id: 'team1', name: 'Code Crafters' },
+          { id: 'team2', name: 'Pixel' },
+        ],
+      }),
+    );
     const mgr = wrap(<MyTicketsList selected={null} onOpen={() => {}} />);
     await screen.findByText('Maria99');
     // T-339: an Ops Manager has Mine | Team too, starting on Team (the whole line); Mine sends mine=1.
@@ -424,16 +497,54 @@ describe('My tickets list (T-333: one list of threads)', () => {
 
 describe('whose turn (T-333)', () => {
   const turn = (over: Partial<ThreadTurn> = {}): ThreadTurn => ({
-    side: 'OPERATION', since: hoursAgo(1), ageMinutes: 6, preview: 'Need the logo', latestItemId: 'i1', cleared: null, clientIssue: null,
-    line: 'Waiting on Ops · 6m — Need the logo', canAct: true, canClear: true, canSendToClient: false, canResolveIssue: false, reopenable: null, ...over,
+    side: 'OPERATION',
+    since: hoursAgo(1),
+    ageMinutes: 6,
+    preview: 'Need the logo',
+    latestItemId: 'i1',
+    cleared: null,
+    clientIssue: null,
+    line: 'Waiting on Ops · 6m — Need the logo',
+    canAct: true,
+    canClear: true,
+    canSendToClient: false,
+    canResolveIssue: false,
+    reopenable: null,
+    ...over,
   });
-  const project: ProjectHead = { id: 'p1', orderNumber: 'FO100', clientName: 'Maria99', profileName: 'Logo', status: 'WIP', dueAt: null, operationTeam: 'Code Crafters', salesTeam: 'Sales A' };
+  const project: ProjectHead = {
+    id: 'p1',
+    orderNumber: 'FO100',
+    clientName: 'Maria99',
+    profileName: 'Logo',
+    status: 'WIP',
+    dueAt: null,
+    operationTeam: 'Code Crafters',
+    salesTeam: 'Sales A',
+  };
 
   it('shows the turn line in the header only for a Client issue, in place of the counts, and resolves it', async () => {
-    const t = turn({ clientIssue: { ticketId: 'tk9', itemId: 'i5', text: 'Wrong colour', openedAt: hoursAgo(2), ageMinutes: 120 }, line: 'Client issue open · 2h — Wrong colour', canResolveIssue: true });
-    request.mockImplementation(async (path: string) => (path.endsWith('/work-stage') ? { projectId: 'p1', workStage: null, openTickets: 1, waitingOnUs: 1, waitingOnSales: 0, turn: t } : path === '/tickets/tk9/resolve' ? {} : { holding: null }));
+    const t = turn({
+      clientIssue: { ticketId: 'tk9', itemId: 'i5', text: 'Wrong colour', openedAt: hoursAgo(2), ageMinutes: 120 },
+      line: 'Client issue open · 2h — Wrong colour',
+      canResolveIssue: true,
+    });
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/work-stage')
+        ? { projectId: 'p1', workStage: null, openTickets: 1, waitingOnUs: 1, waitingOnSales: 0, turn: t }
+        : path === '/tickets/tk9/resolve'
+          ? {}
+          : { holding: null },
+    );
     const onJump = vi.fn();
-    const { container } = wrap(<OpsThreadHeader projectId="p1" project={project} holding={{ profileId: 'pr', profileName: 'Logo', holder: { id: 's1', name: 'Rina' }, youHold: false, canTakeOver: false, canTakeProfile: false }} onJump={onJump} />);
+    const { container } = wrap(
+      <OpsThreadHeader
+        projectId="p1"
+        project={project}
+        holding={{ profileId: 'pr', profileName: 'Logo', holder: { id: 's1', name: 'Rina' }, youHold: false, canTakeOver: false, canTakeProfile: false }}
+        onJump={onJump}
+      />,
+    );
     const line = await screen.findByRole('button', { name: 'Client issue open · 2h — Wrong colour' });
     expect(container.querySelector('[data-ticket-counts]')).toBeNull();
     fireEvent.click(line);
@@ -495,7 +606,8 @@ describe('whose turn (T-333)', () => {
 
   it('has no status control, and keeps only the turn, Sent to client and Resolved grey lines', () => {
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
-    const ev = (type: string, meta: Record<string, unknown>, id: string) => ({ id, itemId: 'i1', type, meta, at: '2026-12-07T10:30:00.000Z', actor: { id: 'a', fullName: 'Nadia Rahman', side: 'SALES' } }) as never;
+    const ev = (type: string, meta: Record<string, unknown>, id: string) =>
+      ({ id, itemId: 'i1', type, meta, at: '2026-12-07T10:30:00.000Z', actor: { id: 'a', fullName: 'Nadia Rahman', side: 'SALES' } }) as never;
     render(
       <ItemBubble
         item={item({ mine: false, fromSide: 'SALES', canSetStatus: true })}
@@ -515,7 +627,11 @@ describe('whose turn (T-333)', () => {
     );
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
     expect(screen.getByText('Noted by Rafi')).toBeTruthy();
-    expect(screen.getByText('Sent to client by Rina')).toBeTruthy();
+    // The other side's answer is a coloured chip in the header now, with who and when on hover; no grey line.
+    expect(screen.queryByText('Sent to client by Rina')).toBeNull();
+    const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
+    expect(chip?.textContent).toBe('Sent to client · Rina');
+    expect(chip?.getAttribute('title')).toMatch(/^Sent to client by Rina · /);
     expect(screen.getByText('Resolved by Rafi')).toBeTruthy();
     expect(screen.queryByText(/marked it|took over|ticket opened|Ticket closed/)).toBeNull();
     expect(threadLine({ type: 'TICKET_CLOSED', meta: { how: 'REPLY' }, actor: null } as never)).toBeNull();
@@ -523,5 +639,19 @@ describe('whose turn (T-333)', () => {
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'ACKNOWLEDGED', line: '✓ Acknowledged by Sumon' }, actor: null } as never)).toBe('✓ Acknowledged by Sumon');
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Mita' }, actor: null } as never)).toBe('✓ Done by Mita');
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Rafi' }, actor: null } as never)).toBe('✓ Cleared by Rafi');
+  });
+
+  it('shows Acknowledged and Done as coloured chips, the latest answer winning; Clear stays a grey line', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const ev = (how: string, id: string) => ({ id, itemId: 'i1', type: 'TURN_CLEARED', meta: { how, by: 'Sabbir Khan' }, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;
+    const { rerender } = render(<ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[ev('ACKNOWLEDGED', '1')]} mySide="SALES" first actions={actions} />);
+    expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')?.textContent).toBe('Acknowledged · Sabbir');
+    rerender(
+      <ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[ev('ACKNOWLEDGED', '1'), ev('DONE', '2'), ev('CLEARED', '3')]} mySide="SALES" first actions={actions} />,
+    );
+    expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
+    expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
+    expect(screen.queryByText(/Acknowledged by|Done by/)).toBeNull();
+    expect(screen.getByText('✓ Cleared by Sabbir Khan')).toBeTruthy();
   });
 });
