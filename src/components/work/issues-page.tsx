@@ -15,6 +15,7 @@ import { Chip } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { FilterPills, PageHeader } from '@/components/ui/page';
 import { ChangeStatusDialog } from '@/components/work/work-dialogs';
+import { IssueFiles } from '@/components/work/issue-files';
 import { TeamFilter } from '@/components/work/work-filters';
 import { useWorkFilters } from '@/lib/work/filters';
 import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, projectLine, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
@@ -29,7 +30,19 @@ const FIND_PAGES = 25;
 const NO_MORE = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => undefined };
 
 /** One issue as a row: what and its status, then where and who, with the actions on the right. */
-export function IssueCard({ issue, onChange, side = null, showTeam = false, highlight = false }: { issue: IssueRow; onChange: (i: IssueRow) => void; side?: Side | null; showTeam?: boolean; highlight?: boolean }) {
+export function IssueCard({
+  issue,
+  onChange,
+  side = null,
+  showTeam = false,
+  highlight = false,
+}: {
+  issue: IssueRow;
+  onChange: (i: IssueRow) => void;
+  side?: Side | null;
+  showTeam?: boolean;
+  highlight?: boolean;
+}) {
   const team = showTeam ? teamLabel(side, issue.project?.operationTeam, issue.project?.salesTeam) : '';
   const resolved = issue.status === 'RESOLVED';
   const facts = [
@@ -49,6 +62,11 @@ export function IssueCard({ issue, onChange, side = null, showTeam = false, high
         </div>
         <p className="mt-0.5 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{facts.join(' · ')}</p>
         {issue.summary && issue.summary !== issue.reasonLabel && <p className="mt-1 line-clamp-2 text-[13px] text-ink">{issue.summary}</p>}
+        {issue.files && issue.files.length > 0 && (
+          <div className="mt-2">
+            <IssueFiles files={issue.files} />
+          </div>
+        )}
       </div>
       {(issue.project || issue.canChangeStatus) && (
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -114,7 +132,12 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
   });
   const counts = q.data?.data.counts;
   const items = q.data?.data.items ?? [];
-  const lit = useJumpToRow(page === null ? target : null, items.map((i) => i.id), NO_MORE, f.ready);
+  const lit = useJumpToRow(
+    page === null ? target : null,
+    items.map((i) => i.id),
+    NO_MORE,
+    f.ready,
+  );
   const pickFilter = (v: Filter) => {
     setFilter(v);
     setPage(1);

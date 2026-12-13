@@ -88,7 +88,26 @@ export type Item = {
 export type WorkEvent = {
   id: string;
   itemId: string | null;
-  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED' | 'INSTRUCTION_SHEET' | 'ORDER_ADDED' | 'TURN_CLEARED' | 'STAGE_CHANGED' | 'QC_PASSED' | 'QC_SENT_BACK';
+  type:
+    | 'POSTED'
+    | 'STATUS_CHANGED'
+    | 'TOOK_OVER'
+    | 'CANCELLED'
+    | 'KAM_STATUS'
+    | 'ISSUE_RAISED'
+    | 'ISSUE_STATUS'
+    | 'MEETING_SCHEDULED'
+    | 'MEETING_CHANGED'
+    | 'MEETING_CANCELLED'
+    | 'CLOSED'
+    | 'REOPENED'
+    | 'PROJECT_CREATED'
+    | 'INSTRUCTION_SHEET'
+    | 'ORDER_ADDED'
+    | 'TURN_CLEARED'
+    | 'STAGE_CHANGED'
+    | 'QC_PASSED'
+    | 'QC_SENT_BACK';
   meta: Record<string, unknown> | null;
   /** ADR 0060: the order it was written on. */
   orderId?: string | null;
@@ -146,7 +165,6 @@ export type QueueRow = {
   canClose?: boolean;
 };
 
-
 /** ADR 0041: full totals per My Work tab. */
 export const TAB_COUNTS_KEY = ['work', 'tab-counts'] as const;
 /** ADR 0056: `open` is every open project of the person's teams; there is no waiting split. */
@@ -163,7 +181,9 @@ export type ListRow = ProjectHead & {
 export type OpenProjectRow = ListRow & { activityAt: string | null; canClose: boolean };
 
 /** T-325: `actions` carries each phrase's action and the stages it fits (lib/work/ops-thread.ts). */
-export type Phrases = Record<Side, string[]> & { actions?: Partial<Record<Side, { index: number; text: string; action: 'MESSAGE' | 'REQUEST_INFO' | 'DAILY_LOG' | 'SUBMIT_QC'; stages: string[] | null }[]>> };
+export type Phrases = Record<Side, string[]> & {
+  actions?: Partial<Record<Side, { index: number; text: string; action: 'MESSAGE' | 'REQUEST_INFO' | 'DAILY_LOG' | 'SUBMIT_QC'; stages: string[] | null }[]>>;
+};
 export type PostInput = {
   kind: Exclude<ItemKind, 'QUICK_UPDATE' | 'REQUEST_DELIVERY'>;
   body?: string;
@@ -301,7 +321,12 @@ export const orderAddedText = (e: WorkEvent): string => {
   const cents = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
   const start = metaStr(e, 'startDate');
   const due = metaStr(e, 'deadlineAt');
-  return [`New order #${metaStr(e, 'orderNumber') || '–'}`, start ? `started ${dayMonth(start)}` : null, due ? `due ${dayMonth(due)}` : 'no due date', Number.isFinite(cents) ? money(cents) : null]
+  return [
+    `New order #${metaStr(e, 'orderNumber') || '–'}`,
+    start ? `started ${dayMonth(start)}` : null,
+    due ? `due ${dayMonth(due)}` : 'no due date',
+    Number.isFinite(cents) ? money(cents) : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 };
@@ -452,6 +477,8 @@ export type ProjectRef = {
   amountMissing?: boolean;
   noTeam?: boolean;
 };
+/** ADR 0080: a file on an issue; `proof` marks the ones given when it was resolved. */
+export type IssueFile = { key: string; name: string; contentType: string; size: number; proof: boolean };
 export type IssueRow = {
   id: string;
   reason: IssueReason;
@@ -467,6 +494,7 @@ export type IssueRow = {
   canChangeStatus: boolean;
   /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */
   statusChoices: IssueStatus[];
+  files?: IssueFile[];
 };
 export type IssueList = { counts: { open: number; resolved: number }; items: IssueRow[] };
 export type MeetingRow = {
@@ -494,7 +522,15 @@ export const teamLabel = (side: Side | null, operationTeam: string | null | unde
 /** T-325: myTickets (= waitingOnUs) and waitingOnSales are the one ticket count; null for someone outside Operation. */
 /** T-330: the Sales side of the one count (the Sales My dashboard boxes); null for someone outside Sales. */
 export type SalesCounts = { requestsFromOps: number; clientUpdatesDue: number; readyToDeliver: number; clientIssues: number };
-export type WorkCounts = { myWork: number; meetings: number; issues: number; myTickets?: number | null; waitingOnUs?: number | null; waitingOnSales?: number | null; sales?: SalesCounts | null };
+export type WorkCounts = {
+  myWork: number;
+  meetings: number;
+  issues: number;
+  myTickets?: number | null;
+  waitingOnUs?: number | null;
+  waitingOnSales?: number | null;
+  sales?: SalesCounts | null;
+};
 
 export const COUNTS_KEY = ['work', 'counts'] as const;
 export const ISSUE_REASONS: { value: IssueReason; label: string }[] = [

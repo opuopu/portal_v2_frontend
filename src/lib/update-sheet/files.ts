@@ -3,7 +3,10 @@ import { api } from '@/lib/api';
 type UploadTicket = { url: string; key: string; method: string; headers: Record<string, string> };
 
 /** Uploads straight to S3 with a presigned URL and returns the key to store on the entry. */
-export async function uploadAttachment(file: File, purpose: 'UPDATE_SHEET_ATTACHMENT' | 'COMPLAINT_DOC' | 'WORK_ATTACHMENT' = 'UPDATE_SHEET_ATTACHMENT'): Promise<string> {
+export async function uploadAttachment(
+  file: File,
+  purpose: 'UPDATE_SHEET_ATTACHMENT' | 'COMPLAINT_DOC' | 'WORK_ATTACHMENT' | 'ISSUE_ATTACHMENT' = 'UPDATE_SHEET_ATTACHMENT',
+): Promise<string> {
   const ticket = await api.request<UploadTicket>('/files/upload-url', {
     method: 'POST',
     body: {
@@ -23,4 +26,8 @@ export async function openAttachment(key: string): Promise<void> {
   window.open(url, '_blank', 'noopener');
 }
 
-export const attachmentName = (key: string) => key.split('/').pop()?.replace(/^[0-9a-f-]{36}-/, '') ?? key;
+export const attachmentName = (key: string) =>
+  key
+    .split('/')
+    .pop()
+    ?.replace(/^[0-9a-f-]{36}-/, '') ?? key;

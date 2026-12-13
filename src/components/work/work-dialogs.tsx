@@ -6,20 +6,13 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Dialog } from '@/components/ui/dialog';
 import { buttonVariants } from '@/components/ui/button';
-import {
-  ISSUE_REASONS,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_LABEL,
-  dhakaToIso,
-  dhakaToday,
-  type IssueReason,
-  type IssueRow,
-  type IssueStatus,
-} from '@/lib/work/v2';
+import { hasImage, IssueFilePicker, uploadIssueFiles } from '@/components/work/issue-files';
+import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaToIso, dhakaToday, type IssueReason, type IssueRow, type IssueStatus } from '@/lib/work/v2';
 
 const post = (path: string, body: unknown) => api.request<unknown>(path, { method: 'POST', body });
 
-const FIELD = 'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 aria-[invalid=true]:border-chip-danger-ink';
+const FIELD =
+  'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 aria-[invalid=true]:border-chip-danger-ink';
 const CANCEL_BTN = buttonVariants({ variant: 'outline' });
 const GHOST_BTN = buttonVariants({ variant: 'ghost' });
 const SAVE_BTN = buttonVariants();
@@ -59,7 +52,10 @@ const REASON_ICON: Record<IssueReason, LucideIcon> = {
 /** Reasons as a 2-column grid of selectable cards. Arrow keys move, Space or Enter selects. Nothing selected at first. */
 function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange: (r: IssueReason) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const current = Math.max(0, ISSUE_REASONS.findIndex((r) => r.value === value));
+  const current = Math.max(
+    0,
+    ISSUE_REASONS.findIndex((r) => r.value === value),
+  );
   const move = (from: number, e: React.KeyboardEvent) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
@@ -104,6 +100,7 @@ function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange:
 export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { projectId: string; projectName?: string; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState<IssueReason | null>(null);
   const [remarks, setRemarks] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
@@ -118,10 +115,11 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
     setBusy(true);
     setError('');
     try {
-      await post(`/work/projects/${projectId}/issues`, { reason, ...(remarks.trim() ? { remarks: remarks.trim() } : {}) });
+      const attachments = await uploadIssueFiles(files);
+      await post(`/work/projects/${projectId}/issues`, { reason, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), attachments });
       onDone();
-    } catch {
-      setError(FAILED);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status !== 500 && err.message ? err.message : err instanceof Error && !(err instanceof ApiError) ? err.message : FAILED);
       setBusy(false);
     }
   };
@@ -148,8 +146,18 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
             onChange={(e) => setRemarks(e.target.value)}
           />
         </div>
+        <IssueFilePicker
+          files={files}
+          onChange={setFiles}
+          label={
+            <>
+              Screenshots or files <span className="font-normal text-ink-3">(optional)</span>
+            </>
+          }
+          hint="Show what went wrong."
+        />
         <Problem text={error} />
-        <Actions onClose={onClose} label="Raise issue" busy={busy} disabled={missing} />
+        <Actions onClose={onClose} label={busy && files.length ? 'Uploading…' : 'Raise issue'} busy={busy} disabled={missing} />
       </form>
     </Dialog>
   );
@@ -257,16 +265,20 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
   const choices = issue.statusChoices?.length ? issue.statusChoices : ISSUE_STATUSES.filter((s) => s !== issue.status);
   const [status, setStatus] = useState<IssueStatus>(choices[0]);
   const [note, setNote] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const disabled = note.trim() === '';
+  // ADR 0080: Resolved needs proof: the note and at least one screenshot.
+  const resolving = status === 'RESOLVED';
+  const disabled = note.trim() === '' || (resolving && !hasImage(files));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (disabled || busy) return;
     setBusy(true);
     setError('');
     try {
-      await post(`/issues/${issue.id}/status`, { status, note: note.trim(), version: issue.version });
+      const attachments = resolving || files.length ? await uploadIssueFiles(files) : [];
+      await post(`/issues/${issue.id}/status`, { status, note: note.trim(), version: issue.version, attachments });
       onDone();
     } catch (err) {
       setError(err instanceof ApiError && err.status !== 500 && err.message ? err.message : FAILED);
@@ -287,11 +299,31 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
           </select>
         </label>
         <label className="flex flex-col gap-1 text-[14px] text-ink">
-          Note (required)
-          <textarea placeholder="Add a note" className={FIELD} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          {resolving ? 'What was done (required)' : 'Note (required)'}
+          <textarea
+            placeholder={resolving ? 'How it was fixed, or the message sent to the client' : 'Add a note'}
+            className={FIELD}
+            rows={3}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         </label>
+        {resolving && (
+          <IssueFilePicker
+            files={files}
+            onChange={setFiles}
+            imagesOnly
+            label={
+              <>
+                Proof screenshot <span className="font-normal text-ink-3">(required)</span>
+              </>
+            }
+            hint="Add at least one screenshot that shows it is fixed."
+          />
+        )}
         <Problem text={error} />
-        <Actions onClose={onClose} label="Save" busy={busy} disabled={disabled} />
+        <Actions onClose={onClose} label={resolving ? 'Resolve' : 'Save'} busy={busy} disabled={disabled} />
       </form>
     </Dialog>
   );
