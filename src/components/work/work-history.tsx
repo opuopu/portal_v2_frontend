@@ -378,6 +378,9 @@ function Attachment({ a }: { a: AttachmentT }) {
   );
 }
 
+/** ADR 0080: the same file tile on issue cards. */
+export const FileAttachment = Attachment;
+
 function Files({ item }: { item: Item }) {
   if (item.attachments.length === 0) return null;
   return (
