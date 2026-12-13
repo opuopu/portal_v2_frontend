@@ -86,7 +86,7 @@ function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange:
             onKeyDown={(e) => move(i, e)}
             className={cn(
               'flex h-11 items-center gap-2 rounded-lg border px-3 text-left text-[14px] text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-              on ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-line bg-paper hover:bg-surface',
+              on ? 'border-ink bg-brand-soft ring-1 ring-brand' : 'border-line bg-paper hover:bg-surface',
               r.value === 'CUSTOM' && 'col-span-2',
             )}
           >

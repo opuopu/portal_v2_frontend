@@ -60,7 +60,7 @@ function Row({ c, myId, active }: { c: Conversation; myId: string; active: boole
               {muted && <BellOff aria-label="Muted" className="h-3.5 w-3.5 text-muted-foreground" />}
               {pinned && <Pin aria-label="Pinned" className="h-3.5 w-3.5 text-muted-foreground" />}
               {c.unreadCount > 0 && (
-                <span className={cn('flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium', muted ? 'bg-surface-2 text-ink-2' : 'bg-accent-bar text-white')} aria-label={`${c.unreadCount} unread`}>
+                <span className={cn('flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium', muted ? 'bg-surface-2 text-ink-2' : 'bg-mine-text text-white')} aria-label={`${c.unreadCount} unread`}>
                   {c.unreadCount > 99 ? '99+' : c.unreadCount}
                 </span>
               )}

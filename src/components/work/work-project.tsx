@@ -4,38 +4,52 @@ import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, Bell, BellOff, Calendar, Flag, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { useProjectMute } from '@/lib/work/mutes';
 import { rowLetter } from '@/lib/work/sidebar';
 import { Segmented } from '@/components/ui/controls';
 import { Chip } from '@/components/ui/display';
 import { ChangeTeamDialog, syncError } from '@/components/work/kam-parts';
-import { api } from '@/lib/api';
-import { SYNC_COOLDOWN_S, useCooldown } from '@/lib/work/cooldown';
+import Link from 'next/link';
+import { api, ApiError } from '@/lib/api';
+import { HeldByLine, HolderChip } from '@/components/work/search-groups';
+import { SEARCH_TEXT } from '@/lib/work/search-groups';
 import { cn } from '@/lib/utils';
-import { Avatar, FullLog, History, PageButton, type BubbleActions } from '@/components/work/work-history';
+import { AutoPageButton, Avatar, FullLog, History, PageButton, TurnSlot, type BubbleActions } from '@/components/work/work-history';
 import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Changes, type HistoryPage, type PostReply } from '@/lib/work/history';
+import { KAM_TEXT, dhakaTime, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
-import { BottomBar, PostPanel, filterFiles } from '@/components/work/work-composer';
+import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
+import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnButtons, useWorkStage } from '@/components/work/ops-header';
+import { Dialog } from '@/components/ui/dialog';
+import { MY_TICKET_LIST_KEY, phrasesFor, type QuickPhrase } from '@/lib/work/ops-thread';
+import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
+import { invalidateTickets } from '@/lib/work/tickets';
+import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
+import { OpenTickets, TicketsProvider } from '@/components/work/ticket-card';
+import { WorkStageChip } from '@/components/work/sales-desk';
+import { ThreadBot } from '@/components/ai/thread-bot';
+import { useFeatures } from '@/lib/auth/features';
+import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
   AMOUNT_HINT,
   COUNTS_KEY,
   KAM_LABEL,
-  SYNC_STATUS_KEY,
+  KAM_TONE,
   POLL_MS,
   SIDE_NAME,
   dateTime,
   otherSide,
   projectName,
   shortDate,
-  syncedAgo,
   toastFor,
   type Item,
+  type MeetingPerson,
   type Phrases,
   type PostInput,
   type ProjectView,
-  type SyncResult,
 } from '@/lib/work/v2';
 
 export type Notify = (t: { text: string; undoItemId?: string; error?: boolean }) => void;
@@ -45,28 +59,16 @@ export const projectKey = (id: string) => ['work', 'project', id] as const;
 function Skeleton() {
   return (
     <div aria-label="Loading" className="flex flex-col gap-3 p-4">
-      <div className="h-16 w-[60%] animate-pulse rounded-xl bg-white/70" />
-      <div className="ml-auto h-16 w-[50%] animate-pulse rounded-xl bg-white/70" />
-      <div className="h-16 w-[55%] animate-pulse rounded-xl bg-white/70" />
+      <div className="h-16 w-[60%] animate-pulse rounded-xl bg-paper/70" />
+      <div className="ml-auto h-16 w-[50%] animate-pulse rounded-xl bg-paper/70" />
+      <div className="h-16 w-[55%] animate-pulse rounded-xl bg-paper/70" />
     </div>
   );
 }
 
 const post = <T,>(path: string, body?: unknown) => api.request<T>(path, { method: 'POST', body: body ?? {} });
 
-export function ProjectPane({
-  projectId,
-  focusId,
-  notify,
-  offline,
-  onBack,
-}: {
-  projectId: string;
-  focusId: string | null;
-  notify: Notify;
-  offline: boolean;
-  onBack: () => void;
-}) {
+export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { projectId: string; focusId: string | null; notify: Notify; offline: boolean; onBack: () => void }) {
   const qc = useQueryClient();
   const key = projectKey(projectId);
   const q = useQuery({
@@ -74,23 +76,53 @@ export function ProjectPane({
     queryFn: () => api.request<ProjectView>(`/work/projects/${projectId}`),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+    // T-334: a 403 or 404 does not change on a retry.
+    retry: (count, e) => !(e instanceof ApiError && (e.status === 403 || e.status === 404)) && count < 1,
   });
-  const phrases = useQuery({ queryKey: ['work', 'phrases'], queryFn: () => api.request<Phrases>('/work/quick-phrases'), staleTime: Infinity });
+  const phrases = useQuery({
+    queryKey: ['work', 'phrases'],
+    queryFn: () => api.request<Phrases>('/work/quick-phrases'),
+    staleTime: Infinity,
+  });
   const view = q.data;
+  // T-272: the project's orders, for the chips, the title and the Orders list. Asked again when the thread moves on
+  // (a new order or a KAM status change writes an event). A failure only hides the order parts.
+  const ordersQ = useQuery({
+    queryKey: [...ordersKey(projectId), view?.lastEventId ?? ''],
+    queryFn: () => api.request<OrdersView>(`/work/projects/${projectId}/orders`),
+    enabled: !!view,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+    placeholderData: (prev) => prev,
+  });
+  const currentOrderId = Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.isCurrent)?.id : undefined;
+  const [pickedOrder, setPickedOrder] = useState<string | null>(null);
   const mute = useProjectMute(projectId);
   const [mode, setMode] = useState<'updates' | 'log'>('updates');
   const [panel, setPanel] = useState<File[] | null>(null);
+  // T-326: a quick reply with the Request info action opens the panel on that type with its text.
+  const [panelInit, setPanelInit] = useState<{ type: PickerType; text: string } | null>(null);
+  // T-326: the Daily log being edited by its author (15 minutes after sending).
+  const [deleting, setDeleting] = useState<Item | null>(null);
+  const [reopening, setReopening] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ item: Item; text: string; progress: number; saving: boolean; error: string | null } | null>(null);
+  // The order's stage, ticket counts and what this person may do; shared with the header (one request).
+  const stageQ = useWorkStage(projectId, !!view);
   // New messages that arrived live while the person was scrolled up: the "↓ n new messages" button.
   const [unseen, setUnseen] = useState(0);
   const counted = useRef<Set<string>>(new Set());
   const atBottom = useRef(true);
   const forceBottom = useRef(false);
-  const [pageState, setPageState] = useState<{ dir: 'older' | 'newer' | null; failed: 'older' | 'newer' | null }>({ dir: null, failed: null });
+  const [pageState, setPageState] = useState<{
+    dir: 'older' | 'newer' | null;
+    failed: 'older' | 'newer' | null;
+  }>({ dir: null, failed: null });
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const cooldown = useCooldown(SYNC_COOLDOWN_S);
-  const [now, setNow] = useState(() => Date.now());
+  // T-320: Orders and Open tickets sit behind "Details", closed by default, so the messages keep the room.
+  const [details, setDetails] = useState(false);
+  const features = useFeatures();
   const scroller = useRef<HTMLDivElement>(null);
   const lastId = useRef<string | null>(null);
   const anchor = useRef<{ height: number; top: number } | null>(null);
@@ -103,9 +135,13 @@ export function ProjectPane({
     setShownProject(projectId);
     setUnseen(0);
     setPanel(null);
+    setPanelInit(null);
+    setEditing(null);
     setMode('updates');
     setDialog(null);
     setPageState({ dir: null, failed: null });
+    setPickedOrder(null);
+    setDetails(false);
   }
 
   // A different project: its counted messages and scroll state start clean too.
@@ -115,8 +151,8 @@ export function ProjectPane({
   }, [projectId]);
 
   const apply = useCallback(
-    (next: ProjectView) => {
-      qc.setQueryData(key, mergeOwn(qc.getQueryData<ProjectView>(key), next));
+    (next: ProjectView, removedIds?: string[]) => {
+      qc.setQueryData(key, mergeOwn(qc.getQueryData<ProjectView>(key), next, removedIds));
     },
     [qc, key],
   );
@@ -149,6 +185,8 @@ export function ProjectPane({
         // Too much changed for one answer: load the latest page again.
         if (ch.hasMore) await refetch();
         else qc.setQueryData(key, mergeChanges(now, ch));
+        // The other side answered or something changed: the turn line ("Waiting on Ops") and the stage move with it.
+        void qc.invalidateQueries({ queryKey: workStageKey(projectId) });
         if (!atBottom.current || now.hasNewer) {
           fresh.forEach((i) => counted.current.add(i.id));
           if (fresh.length) setUnseen((n) => n + fresh.length);
@@ -158,7 +196,6 @@ export function ProjectPane({
       }
     };
     const t = setInterval(() => {
-      setNow(Date.now());
       void check();
     }, POLL_MS);
     const off = onWorkNotice((id) => {
@@ -174,7 +211,10 @@ export function ProjectPane({
   useEffect(() => {
     let live = true;
     void api
-      .request<{ count: number }>('/notifications/read-item', { method: 'POST', body: focusId ? { projectId, itemId: focusId } : { projectId } })
+      .request<{ count: number }>('/notifications/read-item', {
+        method: 'POST',
+        body: focusId ? { projectId, itemId: focusId } : { projectId },
+      })
       .then((r) => {
         if (live && r && r.count > 0) void qc.invalidateQueries({ queryKey: ['notifications'] });
       })
@@ -257,7 +297,11 @@ export function ProjectPane({
 
   const patchItem = (itemId: string, patch: Partial<Item>) => {
     const cur = qc.getQueryData<ProjectView>(key);
-    if (cur) qc.setQueryData(key, { ...cur, items: cur.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) });
+    if (cur)
+      qc.setQueryData(key, {
+        ...cur,
+        items: cur.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)),
+      });
   };
 
   const actions: BubbleActions = {
@@ -273,7 +317,12 @@ export function ProjectPane({
         }
         patchItem(item.id, { status, canSetStatus: true });
         try {
-          apply(await post<ProjectView>(`/work/items/${item.id}/status`, { status, ...(copied ? { copied: true } : {}) }));
+          apply(
+            await post<ProjectView>(`/work/items/${item.id}/status`, {
+              status,
+              ...(copied ? { copied: true } : {}),
+            }),
+          );
           notify({ text: toastFor(status, copied), undoItemId: item.id });
         } catch {
           if (before) qc.setQueryData(key, before);
@@ -287,12 +336,31 @@ export function ProjectPane({
         notify({ text: 'Taken over' });
       }, fail);
     },
-    onCancel: (item) => {
-      void post<ProjectView>(`/work/items/${item.id}/cancel`).then((v) => {
-        apply(v);
-        notify({ text: 'Cancelled' });
-      }, fail);
-    },
+    // ADR 0079: Delete asks first; it also closes the tickets the message opened.
+    onCancel: (item) => setDeleting(item),
+    onEdit: (item) => setEditing({ item, text: item.body, progress: typeof item.progress === 'number' ? item.progress : 0, saving: false, error: null }),
+  };
+
+  // T-326: the header, the list and the badge read one ticket count; anything that may change it asks them again.
+  const refreshTickets = () => {
+    void qc.invalidateQueries({ queryKey: WORK_STAGE_KEY });
+    void qc.invalidateQueries({ queryKey: MY_TICKET_LIST_KEY });
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    invalidateTickets(qc);
+  };
+
+  const saveEdit = async () => {
+    if (!editing || editing.saving) return;
+    setEditing({ ...editing, saving: true, error: null });
+    try {
+      apply(await post<ProjectView>(`/work/items/${editing.item.id}/edit`, { body: editing.text.trim(), progress: editing.progress }));
+      setEditing(null);
+      notify({ text: editing.item.kind === 'DAILY_LOG' ? 'Daily log updated' : 'Message updated' });
+      void qc.invalidateQueries({ queryKey: WORK_STAGE_KEY });
+    } catch (e) {
+      const text = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't save. Try again.";
+      setEditing((cur) => (cur ? { ...cur, saving: false, error: text } : cur));
+    }
   };
 
   // Show: ask for the changes again, this time marking the project read, and merge them in.
@@ -354,10 +422,23 @@ export function ProjectPane({
     if (r.reopened) await pull(false).catch(() => undefined);
   };
 
+  // T-308: who can see the project, for the Meeting's Who joins picker.
+  const loadPeople = useCallback(() => api.request<MeetingPerson[]>(`/work/projects/${projectId}/people`), [projectId]);
+
   const send = async (input: PostInput) => {
-    await applyPosted(await post<PostReply>(`/work/projects/${projectId}/items`, input));
+    // T-325: the post names the order picked in the chips; none picked, the server uses the current order.
+    const reply = await post<PostReply>(`/work/projects/${projectId}/items`, pickedOrder ? { ...input, orderId: pickedOrder } : input);
+    await applyPosted(reply);
+    // T-338 / ADR 0072: a member's Draft or Delivery went to the Lead for QC; say so, since Sales does not see it yet.
+    const heldText = reply.held && reply.message ? reply.message : null;
     setPanel(null);
-    if (view?.mySide) notify({ text: `Sent to ${SIDE_NAME[otherSide(view.mySide)]}` });
+    setPanelInit(null);
+    refreshTickets();
+    // The list skips the open project in "projects updated", so a post of mine must move or add its row itself
+    // (a closed project reopened by my message, or a new ticket, shows in Open without a reload).
+    requestListSync();
+    if (heldText) notify({ text: heldText });
+    else if (view?.mySide) notify({ text: `Sent to ${SIDE_NAME[otherSide(view.mySide)]}` });
   };
 
   const run = async (path: string, body: unknown, text: string) => {
@@ -366,28 +447,80 @@ export function ProjectPane({
       const r = await post<{ project: ProjectView } | ProjectView | PostReply>(path, body);
       if ('itemId' in r && 'reopened' in r) await applyPosted(r);
       else apply('mySide' in r ? r : (r as { project: ProjectView }).project);
+      requestListSync();
+      refreshTickets();
       notify({ text });
-    } catch {
-      fail();
+    } catch (e) {
+      // The API's own 409 is written for people ("This quick reply does not fit an order in QC.").
+      if (e instanceof ApiError && e.status === 409 && e.message) notify({ text: e.message, error: true });
+      else fail();
     } finally {
       setBusy(false);
     }
   };
 
-  const refreshProject = async () => {
-    setRefreshing(true);
+  // T-326: Submit for QC, QC pass and QC fail move the order through their own routes; the thread then pulls the lines they wrote.
+  const qcAction = async (a: QcAction) => {
+    const orderId = pickedOrder ?? stageQ.data?.orderId ?? stageQ.data?.workStage?.orderId;
+    if (!orderId) throw new ApiError(409, 'This project has no order yet.');
+    const path = a.type === 'SUBMIT_QC' ? 'submit-qc' : a.type === 'QC_PASS' ? 'qc-pass' : 'send-back';
+    const body = a.type === 'QC_PASS' ? { checklist: a.checklist } : a.type === 'QC_FAIL' ? { notes: a.notes } : {};
+    const r = await post<{ message?: string }>(`/work/orders/${orderId}/${path}`, body);
+    setPanel(null);
+    setPanelInit(null);
+    forceBottom.current = true;
+    await pull(false).catch(() => undefined);
+    requestListSync();
+    refreshTickets();
+    notify({ text: r?.message || (a.type === 'SUBMIT_QC' ? 'Submitted for QC' : a.type === 'QC_PASS' ? 'QC passed' : 'Sent back') });
+  };
+
+  // T-326: each quick reply does what its action says. Request info opens the panel so the person can add detail.
+  const quick = (ph: QuickPhrase) => {
+    if (ph.action === 'REQUEST_INFO') {
+      setPanelInit({ type: 'REQUEST_INFO', text: ph.text });
+      setPanel([]);
+      return;
+    }
+    const orderId = pickedOrder ?? undefined;
+    const done = ph.action === 'SUBMIT_QC' ? 'Submitted for QC' : mySide ? `Sent to ${SIDE_NAME[otherSide(mySide)]}` : 'Sent';
+    void run(`/work/projects/${projectId}/quick`, { phrase: ph.index, ...(orderId ? { orderId } : {}) }, done);
+  };
+
+  // T-333 / ADR 0070, T-339 / ADR 0073: the buttons under the latest message (the receiver's Acknowledged and Done,
+  // Clear for either side).
+  const turn = stageQ.data?.turn;
+  const turnSlot = (turn?.canAct || turn?.canClear) && turn.latestItemId ? { itemId: turn.latestItemId, node: <TurnButtons projectId={projectId} turn={turn} /> } : null;
+
+  // A header count jumps to the first ticket of its bucket; a system ticket has no message, so Details opens instead.
+  const jumpToTicket = (itemId: string | null) => {
+    const el = itemId ? document.getElementById(`item-${itemId}`) : null;
+    if (el?.scrollIntoView) {
+      setMode('updates');
+      el.scrollIntoView({ block: 'center' });
+      el.querySelector<HTMLElement>('[data-kind]')?.animate?.([{ outline: '2px solid var(--brand)' }, { outline: '2px solid transparent' }], { duration: 1800 });
+      return;
+    }
+    setDetails(true);
+  };
+
+  // ADR 0058: fill empty fields (mainly the Operation team) from the KAM sheet. The reply's message is shown as-is.
+  const [kamFilling, setKamFilling] = useState(false);
+  const [kamSyncedAt, setKamSyncedAt] = useState<string | null>(null);
+  const kamFill = async () => {
+    setKamFilling(true);
     try {
-      const r = await post<SyncResult>(`/work/projects/${projectId}/refresh`);
-      if (!r.ok) notify({ text: r.message || syncError(null), error: true });
-      if (r.project) apply(r.project);
-      else await pull(false);
-      void qc.invalidateQueries({ queryKey: SYNC_STATUS_KEY });
-      requestListSync();
+      const r = await post<KamFillResult>(`/work/projects/${projectId}/kam-fill`);
+      setKamSyncedAt(new Date().toISOString());
+      notify({ text: r.message });
+      if (r.filled.length > 0) {
+        await pull(false).catch(() => undefined);
+        requestListSync();
+      }
     } catch (e) {
       notify({ text: syncError(e), error: true });
     } finally {
-      setRefreshing(false);
-      cooldown.start();
+      setKamFilling(false);
     }
   };
 
@@ -407,14 +540,22 @@ export function ProjectPane({
   };
 
   const mySide = view?.mySide ?? null;
-  const mine = mySide ? (phrases.data?.[mySide] ?? []) : [];
+  // T-326: only the quick replies that fit the order's stage (the server refuses the others with 409).
+  // T-338 / ADR 0072: no Submit for QC reply (a Draft or Delivery goes to QC now), and no Daily log reply while off.
+  const mine = phrasesFor(phrases.data, mySide, stageQ.data?.workStage?.stage).filter((ph) => ph.action !== 'SUBMIT_QC' && (features.dailyLog || ph.action !== 'DAILY_LOG'));
 
-  if (q.isLoading) return <div className="flex min-h-0 flex-1 flex-col bg-surface"><Skeleton /></div>;
+  if (q.isLoading)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-surface">
+        <Skeleton />
+      </div>
+    );
+  if (q.isError && isNotHeld(q.error)) return <NotHeld message={q.error.message} />;
   if (q.isError || !view)
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-surface p-6 text-center text-[14px] text-ink-2">
-        <p>This project could not be loaded.</p>
-        <button type="button" onClick={() => void q.refetch()} className="rounded-full border border-line bg-white px-4 py-2">
+        <p>{q.error instanceof ApiError && q.error.status === 404 ? SEARCH_TEXT.notFound : 'This project could not be loaded.'}</p>
+        <button type="button" onClick={() => void q.refetch()} className="rounded-full border border-line bg-paper px-4 py-2">
           Try again
         </button>
       </div>
@@ -423,6 +564,7 @@ export function ProjectPane({
   const afterDialog = (text: string) => {
     setDialog(null);
     notify({ text });
+    requestListSync();
     void pull(false).catch(() => undefined);
     void qc.invalidateQueries({ queryKey: COUNTS_KEY });
     void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
@@ -430,10 +572,38 @@ export function ProjectPane({
   };
 
   const p = view.project;
-  const title = projectName(p);
-  const meta = [p.profileName, p.dueAt ? `Due ${shortDate(p.dueAt)}` : null].filter(Boolean).join(' · ');
-  const syncText = q.isFetching || refreshing ? 'Refreshing…' : cooldown.left > 0 ? `Sync again in ${cooldown.left}s` : syncedAgo(view.syncedAt, now);
+  const ordersData = ordersQ.data && Array.isArray(ordersQ.data.orders) ? ordersQ.data : undefined;
+  const orders = ordersData?.orders ?? [];
+  // Chips only when there is more than one order; one order reads as before.
+  const chips = orders.length > 1;
+  const picked = chips ? (orders.find((o) => o.id === pickedOrder) ?? null) : null;
+  const title = orderTitle(p, ordersData?.orders, projectName(p));
+  const meta = [p.dueAt ? `Due ${shortDate(p.dueAt)}` : null, kamFilling ? 'Syncing from KAM…' : kamSyncedAt ? `KAM synced ${dhakaTime(kamSyncedAt)}` : null].filter(Boolean).join(' · ');
   const empty = view.items.length === 0 && view.events.length === 0;
+  // T-320: Sync from KAM, Close and Mute live in the "More actions" menu. A press while one is running is ignored.
+  const moreItems: MenuItem[] = [
+    ...(view.canKamFill
+      ? [
+          {
+            label: kamFilling ? 'Syncing from KAM…' : KAM_TEXT.projectButton,
+            onSelect: () => void (kamFilling || kamFill()),
+          },
+        ]
+      : []),
+    ...(view.canClose ? [{ label: 'Close', onSelect: () => void (closing || closeIt()) }] : []),
+    // A resolved Client issue leaves the header; reopening it lives here (ADR 0079).
+    ...(stageQ.data?.turn?.reopenable && !stageQ.data.turn.clientIssue
+      ? [{ label: 'Reopen client issue', onSelect: () => setReopening(stageQ.data?.turn?.reopenable?.ticketId ?? null) }]
+      : []),
+    ...(mute.ready
+      ? [
+          {
+            label: mute.muted ? 'Unmute notifications' : 'Mute notifications',
+            onSelect: () => void (mute.busy || mute.toggle()),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div
@@ -450,19 +620,28 @@ export function ProjectPane({
         }
       }}
     >
-      <header className="shrink-0 border-b border-line bg-paper px-5 py-3">
+      <header className="shrink-0 border-b border-line bg-paper px-5 py-2">
         {/* Line 1: avatar, title and small grey meta; the actions people use every day on the right. */}
         <div className="flex items-start gap-3">
-          <button type="button" aria-label="Back to the list" onClick={onBack} className="mt-2 min-[800px]:hidden focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
+          <button
+            type="button"
+            aria-label="Back to the list"
+            onClick={onBack}
+            className="mt-1.5 min-[800px]:hidden focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+          >
             <ArrowLeft aria-hidden className="h-5 w-5" />
           </button>
-          <Avatar name={title} letter={rowLetter(p)} size={40} />
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-1.5 text-xl font-semibold leading-tight text-ink">
+          <Avatar name={title} letter={rowLetter(p)} size={32} />
+          {/* T-320: title and meta share one line to save height. */}
+          <div className="flex min-w-0 flex-1 items-baseline gap-2 self-center">
+            <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold leading-tight text-ink">
               <span className="truncate">{title}</span>
               {mute.muted && <BellOff aria-label="Notifications muted" role="img" className="h-4 w-4 shrink-0 text-ink-3" />}
             </h2>
-            {meta && <p className="truncate text-xs text-ink-3">{meta}</p>}
+            {meta && <p className="hidden shrink-0 truncate text-xs text-ink-3 min-[1100px]:block">{meta}</p>}
+            {/* T-320: the Operation side sees who holds the Sales profile now, live, in the header. */}
+            {/* T-326: the holder moved into the Ops header line under the title; a viewer with no side keeps the chip. */}
+            {mySide === null && <HolderChip projectId={projectId} initial={view.holding} />}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {mySide === 'SALES' && (
@@ -475,41 +654,35 @@ export function ProjectPane({
                 </Button>
               </>
             )}
-            {view.canClose && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={closing}
-                onClick={() => void closeIt()}
-                title="Take it out of the Open tab for both sides. The next message brings it back."
-              >
-                Close
-              </Button>
-            )}
-            {mute.ready && (
-              <Button type="button" variant="ghost" size="sm" disabled={mute.busy} aria-pressed={mute.muted} onClick={mute.toggle}>
-                {mute.muted ? <BellOff aria-hidden className="h-4 w-4" /> : <Bell aria-hidden className="h-4 w-4" />}
-                {mute.muted ? 'Unmute notifications' : 'Mute notifications'}
-              </Button>
-            )}
+            {/* T-320: the less used actions in one menu. */}
+            {moreItems.length > 0 && <RowMenu label="More actions" items={moreItems} />}
           </div>
         </div>
 
-        {/* Line 2: small chips: teams, KAM status, sync, issue and meeting; the view switch on the right. */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2">
+        {/* Line 2: small chips: teams, KAM status, work stage, issue and meeting; Details and the view switch on the right. */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Status">
-            <Chip tone="neutral" className="h-6">
-              <span title="Operation team">Operation · <span>{p.operationTeam ?? 'Not assigned yet'}</span></span>
+            <Chip tone={p.operationTeam ? 'neutral' : 'warn'} className="h-6">
+              <span title="Operation team">
+                Operation · <span>{p.operationTeam ?? 'Not assigned yet'}</span>
+              </span>
             </Chip>
             {view.canChangeTeam && (
-              <button type="button" onClick={() => setDialog('team')} className="text-xs text-ink-2 underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
+              <button
+                type="button"
+                onClick={() => setDialog('team')}
+                className="text-xs text-ink-2 underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+              >
                 Change team
               </button>
             )}
-            <Chip tone="neutral" className="h-6">
+            <Chip tone={KAM_TONE[p.status] ?? 'neutral'} className="h-6">
               <span title="From the KAM sheet">{KAM_LABEL[p.status] ?? p.status}</span>
             </Chip>
+            {/* T-326: Operation reads the stage in its own header line below. */}
+            {mySide !== 'OPERATION' && <WorkStageChip projectId={projectId} />}
+            {/* T-320: the order chips sit on this row instead of a third one. */}
+            {chips && mode === 'updates' && <OrderChips orders={orders} value={picked?.id ?? null} onChange={setPickedOrder} className="mt-0 pb-0" />}
             {view.issueOpen && (
               <Chip tone="danger" className="h-6">
                 <span className="inline-flex items-center gap-1">
@@ -526,19 +699,17 @@ export function ProjectPane({
                 </span>
               </Chip>
             )}
-            <button
-              type="button"
-              disabled={refreshing || cooldown.left > 0}
-              onClick={() => void refreshProject()}
-              title="Read this project again from the KAM sheet"
-              className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-xs text-ink-3 hover:text-ink disabled:hover:text-ink-3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-            >
-              <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', (q.isFetching || refreshing) && 'animate-spin')} />
-              <span>{syncText}</span>
-              <span className="sr-only">Refresh this project</span>
-            </button>
           </div>
-          <div className="ml-auto w-[200px] max-w-full">
+          <button
+            type="button"
+            aria-expanded={details}
+            onClick={() => setDetails((d) => !d)}
+            className="ml-auto inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-2 hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+          >
+            Details
+            <ChevronDown aria-hidden className={cn('h-3.5 w-3.5 transition-transform', details && 'rotate-180')} />
+          </button>
+          <div className="w-[200px] max-w-full">
             <Segmented
               label="View"
               value={mode}
@@ -550,6 +721,9 @@ export function ProjectPane({
             />
           </div>
         </div>
+        {mySide === 'OPERATION' && <OpsThreadHeader projectId={projectId} project={p} holding={view.holding} onJump={jumpToTicket} />}
+        {/* Sales sees the turn line only for a Client issue (Resolve, Reopen). */}
+        {mySide === 'SALES' && <ThreadTurnLine projectId={projectId} onJump={jumpToTicket} />}
         {p.amountMissing && mySide === 'SALES' && (
           <p className="mt-2 text-xs text-ink-2">
             <Chip tone="warn" className="mr-1.5">
@@ -558,28 +732,54 @@ export function ProjectPane({
             {AMOUNT_HINT}
           </p>
         )}
-      </header>
-
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pb-4"
-      >
-        {mode === 'log' ? (
-          <FullLog projectId={projectId} lastEventId={view.lastEventId} />
-        ) : empty ? (
-          <p className="py-10 text-center text-[14px] text-ink-2">{mySide ? 'No updates yet. Send the first one below.' : 'No updates yet.'}</p>
-        ) : (
-          <>
-            {view.hasOlder && (
-              <PageButton label="Load earlier messages" loading={pageState.dir === 'older'} failed={pageState.failed === 'older'} onClick={() => void loadPage('older')} />
-            )}
-            <History view={view} focusId={focusId} actions={actions} />
-            {view.hasNewer && (
-              <PageButton label="Load newer messages" loading={pageState.dir === 'newer'} failed={pageState.failed === 'newer'} onClick={() => void loadPage('newer')} />
-            )}
-          </>
+        {mySide === 'SALES' &&
+          (ordersData?.waiting ?? []).map((w) => (
+            <p key={w.orderNumber} role="status" className="mt-2 rounded-lg bg-paper shadow-card px-3 py-2 text-[13px] text-ink">
+              {waitingText(w)}
+            </p>
+          ))}
+        {details && (
+          <div className="max-h-[40vh] overflow-y-auto">
+            {ordersData && <OrdersSection data={ordersData} />}
+            <OpenTickets projectId={projectId} />
+          </div>
         )}
+      </header>
+      {/* T-285: a team project this person does not hold says who holds it. */}
+      {mySide === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
+
+      {/* ADR 0078: the bot floats at the bottom right of the thread, outside the scrolling list. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroller} onScroll={onScroll} className="wa-wallpaper relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <TurnSlot.Provider value={turnSlot}>
+          {mode === 'log' ? (
+            <FullLog projectId={projectId} lastEventId={view.lastEventId} />
+          ) : empty ? (
+            <p className="py-10 text-center text-[14px] text-ink-2">{mySide ? 'No updates yet. Send the first one below.' : 'No updates yet.'}</p>
+          ) : picked ? (
+            <TicketsProvider projectId={projectId}>
+              <OrderThread projectId={projectId} order={picked} view={view} focusId={focusId} actions={actions} />
+            </TicketsProvider>
+          ) : (
+            <>
+              {view.hasOlder && (
+                <AutoPageButton
+                  root={scroller}
+                  label="Load earlier messages"
+                  loading={pageState.dir === 'older'}
+                  failed={pageState.failed === 'older'}
+                  onClick={() => void loadPage('older')}
+                />
+              )}
+              <TicketsProvider projectId={projectId}>
+                {chips ? <OrderedHistory view={view} orders={orders} focusId={focusId} actions={actions} /> : <History view={view} focusId={focusId} actions={actions} />}
+              </TicketsProvider>
+              {view.hasNewer && (
+                <PageButton label="Load newer messages" loading={pageState.dir === 'newer'} failed={pageState.failed === 'newer'} onClick={() => void loadPage('newer')} />
+              )}
+            </>
+          )}
+        </TurnSlot.Provider>
         {unseen > 0 && mode === 'updates' && (
           <div className="pointer-events-none sticky bottom-2 mt-3 flex justify-center">
             <button
@@ -591,6 +791,22 @@ export function ProjectPane({
               {unseen} new {unseen === 1 ? 'message' : 'messages'}
             </button>
           </div>
+        )}
+      </div>
+        {features.ai && (
+          <ThreadBot
+            key={projectId}
+            projectId={projectId}
+            side={mySide}
+            canWrite={!!mySide && !view.archived}
+            currentOrderId={currentOrderId}
+            lead={!!stageQ.data?.canQc}
+            projectKey={key}
+            onUseDraft={(text) => {
+              setPanelInit({ type: 'MESSAGE', text });
+              setPanel([]);
+            }}
+          />
         )}
       </div>
 
@@ -607,35 +823,135 @@ export function ProjectPane({
           }}
         />
       )}
-      {dialog === 'issue' && <RaiseIssueForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog("Issue raised · it's on the Issues page")} />}
+      {reopening && <ReopenDialog projectId={projectId} ticketId={reopening} onClose={() => setReopening(null)} />}
+      {deleting && (
+        <Dialog title="Delete message?" subtitle="Removed for everyone. Its open ticket closes." onClose={() => setDeleting(null)}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeleting(null)}>
+              Keep it
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                const item = deleting;
+                setDeleting(null);
+                void post<ProjectView>(`/work/items/${item.id}/cancel`).then((v) => {
+                  apply(v, [item.id]);
+                  refreshTickets();
+                  notify({ text: 'Message deleted' });
+                }, fail);
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {editing && (
+        <Dialog
+          title={editing.item.kind === 'DAILY_LOG' ? 'Edit Daily log' : 'Edit message'}
+          subtitle={editing.item.kind === 'DAILY_LOG' ? 'You can edit a Daily log for 15 minutes after sending it.' : 'You can edit a message for 24 hours after sending it.'}
+          onClose={() => setEditing(null)}
+        >
+          {editing.item.kind === 'DAILY_LOG' && (
+            <ProgressSlider value={editing.progress} onChange={(n) => setEditing((cur) => (cur ? { ...cur, progress: n } : cur))} />
+          )}
+          <textarea
+            rows={editing.item.kind === 'DAILY_LOG' ? 2 : 4}
+            value={editing.text}
+            aria-label={editing.item.kind === 'DAILY_LOG' ? 'Daily log text' : 'Message text'}
+            onChange={(e) => setEditing((cur) => (cur ? { ...cur, text: e.target.value } : cur))}
+            className="w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+          />
+          {editing.error && (
+            <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+              {editing.error}
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+              Close
+            </Button>
+            <Button type="button" disabled={editing.saving || editing.text.trim().length < (editing.item.kind === 'DAILY_LOG' ? 3 : 1)} onClick={() => void saveEdit()}>
+              {editing.saving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {dialog === 'issue' && (
+        <RaiseIssueForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog("Issue raised · it's on the Issues page")} />
+      )}
       {dialog === 'meeting' && <MeetingForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog('Meeting scheduled')} />}
 
-      {mySide && (
-        <div className="shrink-0 bg-surface">
+      {mySide && view.archived && (
+        // ADR 0078: read-only 14 days after delivery; reading and meetings stay.
+        <p role="status" className="shrink-0 border-t border-line bg-paper px-4 py-3 text-center text-[13px] text-ink-2">
+          This thread is read-only. The project was delivered more than 14 days ago.
+        </p>
+      )}
+      {mySide && !view.archived && (
+        // T-320: one footer the width of the chat, same side padding as the messages, one divider line.
+        <div className="shrink-0 border-t border-line bg-paper px-4 py-3.5">
           {panel ? (
-            <div className="px-4 pb-3 pt-2">
-              <PostPanel
-                side={mySide}
-                order={title}
-                initialFiles={panel}
-                onClose={() => setPanel(null)}
-                onPost={send}
-              />
-            </div>
-          ) : (
-            <BottomBar
+            <PostPanel
+              key={panelInit ? `${panelInit.type}:${panelInit.text}` : 'plain'}
               side={mySide}
-              phrases={mine}
-              busy={busy || offline}
-              onOpenPanel={() => setPanel([])}
-              onRequest={() =>
-                void run(`/work/projects/${projectId}/items`, { kind: mySide === 'OPERATION' ? 'ASK_FEEDBACK' : 'CLIENT_WANTS_UPDATE' }, `Sent to ${SIDE_NAME[otherSide(mySide)]}`)
-              }
-              onQuick={(i) => void run(`/work/projects/${projectId}/quick`, { phrase: i }, `Sent to ${SIDE_NAME[otherSide(mySide)]}`)}
+              order={title}
+              initialFiles={panel}
+              initialType={panelInit?.type}
+              initialText={panelInit?.text}
+              lead={!!stageQ.data?.canQc}
+              qcWaiting={stageQ.data?.workStage?.stage === 'QC'}
+              onAction={mySide === 'OPERATION' && stageQ.data?.workStage ? qcAction : undefined}
+              onClose={() => {
+                setPanel(null);
+                setPanelInit(null);
+              }}
+              onPost={send}
+              loadPeople={loadPeople}
             />
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+              <BottomBar
+                side={mySide}
+                phrases={mine.map((ph) => ph.text)}
+                busy={busy || offline}
+                onOpenPanel={() => setPanel([])}
+                onRequest={() =>
+                  void run(
+                    `/work/projects/${projectId}/items`,
+                    {
+                      kind: mySide === 'OPERATION' ? 'ASK_FEEDBACK' : 'CLIENT_WANTS_UPDATE',
+                    },
+                    `Sent to ${SIDE_NAME[otherSide(mySide)]}`,
+                  )
+                }
+                onQuick={(i) => mine[i] && quick(mine[i])}
+              />
+                </div>
+              </div>
+            </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** T-334 / ADR 0071 §6: the server refused because a Sales member does not hold the project's profile now. */
+export const isNotHeld = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 403 && e.code === SEARCH_TEXT.notHeldCode;
+
+/** "Held by X — take the profile to open", with the way to the Live profiles board, in place of an error. */
+export function NotHeld({ message }: { message: string }) {
+  return (
+    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 bg-surface p-6 text-center text-[14px] text-ink-2">
+      <p className="text-ink">{message || SEARCH_TEXT.notHeldFallback}</p>
+      <Link href="/live-profiles" className="rounded-full border border-line bg-paper px-4 py-2 font-medium text-brand">
+        {SEARCH_TEXT.openLiveProfiles}
+      </Link>
     </div>
   );
 }

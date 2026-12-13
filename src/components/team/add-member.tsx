@@ -11,8 +11,25 @@ import { SelectField } from './select-field';
 type Candidate = { id: string; employeeId: string; fullName: string };
 
 /** Add member, pick a person, Add: three clicks. Position is Member unless the caller may appoint the Leader or Manager. */
-export function AddMember({ unitId, unitName, headLabel }: { unitId: string; unitName: string; headLabel?: string }) {
-  const [open, setOpen] = useState(false);
+export function AddMember({
+  unitId,
+  unitName,
+  headLabel,
+  startOpen,
+  onClose,
+}: {
+  unitId: string;
+  unitName: string;
+  headLabel?: string;
+  /** Opened from a button or menu elsewhere: show the form straight away and tell the opener when it closes. */
+  startOpen?: boolean;
+  onClose?: () => void;
+}) {
+  const [open, setOpenState] = useState(!!startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onClose?.();
+  };
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Candidate | null>(null);
   const [designationId, setDesignationId] = useState('');

@@ -2,9 +2,10 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// ADR 0043 follow-up: /meetings?meeting=<id> and /issues?issue=<id> load pages until the row is found, scroll to it and ring it.
+// ADR 0043 follow-up: /meetings?meeting=<id> and /issues?issue=<id> open the page that holds the row, scroll to it and ring it.
+// T-323: the lists are numbered pages, so the link looks through them one by one.
 
-const state = vi.hoisted(() => ({ params: new URLSearchParams(), pages: [] as unknown[][], calls: [] as (string | null)[] }));
+const state = vi.hoisted(() => ({ params: new URLSearchParams(), pages: [] as unknown[][], calls: [] as string[] }));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.params }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
@@ -15,11 +16,11 @@ vi.mock('../src/lib/api', () => ({
     request: async () => ({ sides: ['SALES'], teams: [], profiles: [] }),
     requestFull: async (path: string) => {
       if (path === '/work/me') return { data: { sides: ['SALES'], teams: [], profiles: [] }, meta: null };
-      const cursor = new URL(`http://x${path}`).searchParams.get('cursor');
-      state.calls.push(cursor);
-      const n = cursor ? Number(cursor) : 0;
+      const page = new URL(`http://x${path}`).searchParams.get('page') ?? '';
+      state.calls.push(page);
+      const n = Number(page);
       const counts = { upcoming: 3, past: 0, open: 3, resolved: 0 };
-      return { data: { counts, items: state.pages[n] }, meta: { nextCursor: n + 1 < state.pages.length ? String(n + 1) : null } };
+      return { data: { counts, items: state.pages[n - 1] ?? [] }, meta: { page: n, limit: 20, total: state.pages.length, totalPage: state.pages.length } };
     },
   },
 }));
@@ -40,18 +41,19 @@ afterEach(() => {
 });
 
 describe('deep link to a row', () => {
-  it('meetings: keeps loading pages until the meeting is found, then rings it', async () => {
+  it('meetings: looks through the pages until the meeting is found, then shows that page and rings it', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     state.params = new URLSearchParams('meeting=m3');
     state.pages = [[meeting('m1')], [meeting('m2')], [meeting('m3')]];
     wrap(<MeetingsView />);
     await waitFor(() => expect(document.getElementById('row-m3')?.className).toContain('ring-2'));
-    expect([...new Set(state.calls)]).toEqual([null, '1', '2']);
-    expect(document.getElementById('row-m1')?.className).not.toContain('ring-2');
+    expect([...new Set(state.calls)]).toEqual(['1', '2', '3']);
+    expect(document.getElementById('row-m1')).toBeNull();
+    expect(screen.getByText('Page 3 of 3')).toBeTruthy();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
-  it('issues: rings the issue and stops loading when the list ends without it', async () => {
+  it('issues: rings the issue, and shows page 1 when the list ends without it', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     state.params = new URLSearchParams('issue=i2');
     state.pages = [[issue('i1')], [issue('i2')]];
@@ -61,9 +63,9 @@ describe('deep link to a row', () => {
     state.calls = [];
     state.params = new URLSearchParams('issue=gone');
     wrap(<IssuesView />);
-    await screen.findByText('reason i2');
-    await waitFor(() => expect([...new Set(state.calls)]).toEqual([null, '1']));
-    expect(state.calls).not.toContain('2');
+    await screen.findByText('reason i1');
+    expect([...new Set(state.calls)]).toEqual(['1', '2']);
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
     expect(document.querySelector('.ring-2')).toBeNull();
   });
 

@@ -166,7 +166,7 @@ export function AuditLog() {
         <p className="text-muted-foreground">{filtered ? 'No entries match these filters. Clear them to see everything.' : 'Nothing has been logged yet.'}</p>
       )}
       {rows.length > 0 && (
-        <div className="max-h-[70vh] overflow-auto rounded-xl border border-line bg-paper">
+        <div className="max-h-[70vh] overflow-auto rounded-xl bg-paper shadow-card">
           <Table>
             <thead>
               <tr>

@@ -6,10 +6,12 @@ import { describeNotification } from '@/lib/realtime/notifications';
 // ADR 0047: 20 a page in Activity, the latest 10 in the bell.
 export { ACTIVITY_PAGE, BELL_LIMIT } from './live';
 
-export type ActivityFilter = 'all' | 'unread' | 'updates' | 'meetings' | 'issues';
+export type ActivityFilter = 'all' | 'unread' | 'urgent' | 'updates' | 'meetings' | 'issues';
 export const ACTIVITY_FILTERS: { value: ActivityFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'unread', label: 'Unread' },
+  // T-327: urgent notices apart from normal updates; the menu badge counts the unread ones of these only.
+  { value: 'urgent', label: 'Urgent' },
   { value: 'updates', label: 'Updates' },
   { value: 'meetings', label: 'Meetings' },
   { value: 'issues', label: 'Issues' },
@@ -62,6 +64,8 @@ const POST_WHAT: Record<string, string> = {
   WORK_UPDATE: 'posted a work update',
   ASK_FEEDBACK: 'asked for feedback',
 };
+/** ADR 0059: a Draft or Delivery names itself. */
+const TYPE_WHAT: Record<string, string> = { DRAFT: 'posted a draft', DELIVERY: 'posted a delivery' };
 const STATUS_WORD: Record<string, string> = { ACKNOWLEDGED: 'Acknowledged', DONE: 'Done', RESOLVED: 'resolved', WIP: 'in progress' };
 
 /** ADR 0047 (T-218): who did it when no person did; automatic events still read "<who> <what>". */
@@ -78,7 +82,7 @@ export function activityLine(n: Pick<AppNotification, 'type' | 'payload'>): { wh
   const pick = (): [string, string] | null => {
     switch (n.type) {
       case 'WORK_ITEM_NEW':
-        return [actor, POST_WHAT[str(p, 'kind')] ?? 'posted an update'];
+        return [actor, TYPE_WHAT[str(p, 'updateType')] ?? POST_WHAT[str(p, 'kind')] ?? 'posted an update'];
       case 'MAINTENANCE_PROJECT_CREATED':
         return [actor, 'created a maintenance project'];
       case 'WORK_QUICK_UPDATE':

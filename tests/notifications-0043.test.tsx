@@ -86,7 +86,7 @@ describe('sound rules (T-206)', () => {
   it('meetings and issues link to their own pages', () => {
     expect(noticeHref({ type: 'MEETING_SCHEDULED', payload: { projectId: 'p1', meetingId: 'm1' } })).toBe('/meetings?meeting=m1');
     expect(noticeHref({ type: 'ISSUE_RAISED', payload: { projectId: 'p1', issueId: 'i9' } })).toBe('/issues?projectId=p1&issue=i9');
-    expect(noticeHref({ type: 'PROJECT_TEAM_CHANGED', payload: { projectId: 'p1', itemId: null } })).toBe('/my-work?project=p1');
+    expect(noticeHref({ type: 'PROJECT_TEAM_CHANGED', payload: { projectId: 'p1', itemId: null } })).toBe('/projects/p1');
   });
 });
 
@@ -163,7 +163,7 @@ describe('deep links and login return (T-209)', () => {
     for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/login?next=/x', '']) expect(safeNextPath(bad)).toBeNull();
     expect(loginTarget(`/issues?projectId=${P}&issue=${I}`, true)).toBe(`/issues?projectId=${P}&issue=${I}`);
     expect(loginTarget(null, true)).toBe('/activity');
-    expect(loginTarget('//evil.example', false)).toBe('/my-work');
+    expect(loginTarget('//evil.example', false)).toBe('/');
   });
 });
 
@@ -406,13 +406,13 @@ describe('settings and manifest (T-211)', () => {
   it('the manifest names the app Portal with icons and the brand theme colour', async () => {
     const { default: manifest } = await import('../src/app/manifest');
     const m = manifest();
-    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#008069' });
+    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#111312' });
     expect(m.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512', '512x512']);
     const fs = await import('fs');
     const path = await import('path');
     for (const f of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) expect(fs.existsSync(path.join(process.cwd(), 'public', 'icons', f))).toBe(true);
     const css = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8');
-    expect(css).toMatch(/--brand: #008069;/);
+    expect(css).toMatch(/--side: #111312;/);
   });
 });
 

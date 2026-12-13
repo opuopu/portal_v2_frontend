@@ -1,7 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page';
 import { useAccess, type Access } from '@/lib/auth/access';
+import { mayEditShifts } from '@/components/settings/shift-times';
+import { useTicketHours } from '@/components/settings/ticket-hours';
 import { ProblemCount } from '@/components/sync/problem-count';
 
 type Module = { href: string; label: string; about: string; show?: (a: Access | undefined) => boolean };
@@ -21,13 +25,14 @@ const MODULES: Module[] = [
     about: 'Every Sales profile: rename, assign to a team, unassigned profiles from the KAM sheet, and the log.',
     show: (a) => !!a?.capabilities?.canManageProfiles,
   },
+  { href: '/more/settings', label: 'Settings', about: 'Shift times and ticket hours.', show: mayEditShifts },
   { href: '/more/complaints', label: 'Complaints', about: 'Raise a complaint and follow what happens to it.' },
   { href: '/more/announcements', label: 'Announcements', about: 'News for the whole company.' },
   {
     href: '/more/sync',
     label: 'Sheet sync',
     about: 'Register the month, run a sync and fix rows that did not import.',
-    show: (a) => !!(a?.capabilities?.canRegisterSheet || a?.capabilities?.canSyncNow || a?.capabilities?.canMapTeamNames),
+    show: (a) => !!(a?.capabilities?.canRegisterSheet || a?.capabilities?.canSyncStatus || a?.capabilities?.canMapTeamNames),
   },
   {
     href: '/more/sheet-problems',
@@ -43,18 +48,25 @@ const MODULES: Module[] = [
 
 export default function MorePage() {
   const { data } = useAccess();
+  // T-305: Settings also holds Ticket hours, which Leads and above may read. Without a flag for it, one call asks the server.
+  const settingsByFlag = mayEditShifts(data) || data?.systemRole === 'SUPER_ADMIN';
+  const hours = useTicketHours(undefined, !!data && !settingsByFlag);
+  const show = (m: Module) => (m.href === '/more/settings' ? settingsByFlag || hours.isSuccess : !m.show || m.show(data));
   return (
-    <section className="space-y-6">
-      <h1>More</h1>
-      <ul className="divide-y divide-line rounded-[10px] border border-line">
-        {MODULES.filter((m) => !m.show || m.show(data)).map((m) => (
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <PageHeader title="More" subtitle="Tools, logs and settings you may use." />
+      <ul className="divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
+        {MODULES.filter(show).map((m) => (
           <li key={m.href}>
-            <Link href={m.href} className="block px-4 py-3 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring">
-              <span className="flex items-center gap-3">
-                <span className="text-[15px] font-medium">{m.label}</span>
-                {m.href === '/more/sheet-problems' && <ProblemCount />}
+            <Link href={m.href} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:ring-inset">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-3">
+                  <span className="text-[15px] font-medium text-ink">{m.label}</span>
+                  {m.href === '/more/sheet-problems' && <ProblemCount />}
+                </span>
+                <span className="block text-[13px] text-ink-2">{m.about}</span>
               </span>
-              <span className="block text-[13px] text-ink-2">{m.about}</span>
+              <ChevronRight aria-hidden strokeWidth={1.75} className="h-4 w-4 shrink-0 text-icon" />
             </Link>
           </li>
         ))}

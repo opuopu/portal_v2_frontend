@@ -34,7 +34,7 @@ export function Skeleton({ className }: { className?: string }) {
 /** Inline message and Retry. */
 export function ErrorState({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex items-center gap-3 rounded-lg border border-line bg-paper px-4 py-3 text-sm">
+    <div role="alert" className="flex items-center gap-3 rounded-lg bg-paper px-4 py-3 text-sm shadow-card">
       <AlertCircle aria-hidden className="h-4 w-4 shrink-0 text-chip-danger-ink" />
       <span className="min-w-0 flex-1 text-ink">{text}</span>
       <Button variant="outline" size="sm" onClick={onRetry}>

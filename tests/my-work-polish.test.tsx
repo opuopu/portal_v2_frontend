@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,10 +33,12 @@ const ids = (l: { id: string }[]) => l.map((p) => p.id);
 function serve(me: object = {}) {
   request.mockImplementation(async (url: string) => {
     if (url === '/work/me') return { sides: ['SALES'], readOnly: false, teams: [], profiles: [], ...me };
-    if (url.startsWith('/work/queue')) return [];
     if (url.startsWith('/work/open-projects')) return open;
-    if (url === '/work/sync') return { ok: true, created: 0, filled: 0, rowsRead: 1, errors: 0, message: 'ok' };
     if (url === '/work/sync-status') return { lastSuccessAt: null };
+    if (url.startsWith('/work/search/groups')) {
+      const q = (new URL(url, 'http://x').searchParams.get('q') ?? '').toLowerCase();
+      return { q, groups: [{ key: 'mine', label: 'My projects', rows: projects.filter((p) => p.name.toLowerCase().includes(q)), nextCursor: null, hasMore: false }] };
+    }
     if (url.startsWith('/work/search')) {
       const q = decodeURIComponent(new URL(url, 'http://x').searchParams.get('q') ?? '').toLowerCase();
       return projects.filter((p) => p.name.toLowerCase().includes(q));
@@ -80,12 +82,17 @@ describe('sync timer', () => {
     expect(screen.getByRole('button').textContent).toBe('Refresh');
   });
 
-  it('Refresh all swaps to "Sync again in 30s"', async () => {
+  // ADR 0058: Refresh all only reloads the saved lists, so it has no 30-second wait.
+  it('My tickets has no Refresh button (it updates live) and no 30s cooldown; the other lists keep Refresh all', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
-    expect(await screen.findByText('Sync again in 30s')).toBeTruthy();
+    await screen.findByRole('button', { name: 'More list actions' });
     expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
+    expect(screen.queryByText('Sync again in 30s')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
+    expect(screen.getByRole('button', { name: 'Refresh all' })).toBeTruthy();
   });
 });
 
@@ -94,12 +101,15 @@ describe('Filter popover quick filters', () => {
   it('offers only the allowed quick filters', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
+    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
+    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(boxes()).toEqual(['Unread', 'Missing amount', 'Muted']);
   });
   it('offers only Unread to someone with no KAM filter', async () => {
     serve({ sides: ['OPERATION'] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(boxes()).toEqual(['Unread', 'Muted']);
   });
@@ -108,7 +118,7 @@ describe('Filter popover quick filters', () => {
 describe('update bar', () => {
   it('counts distinct projects updated, and Refresh refetches the lists and clears', async () => {
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     expect(screen.queryByText(/projects? updated/)).toBeNull();
     act(() => emitWorkNotice('p1'));
@@ -122,7 +132,7 @@ describe('update bar', () => {
     fireEvent.click(screen.getByRole('button', { name: /2 projects updated/ }));
     // Refresh invalidates the open tab and lists, so they are fetched again; no since= merge.
     await waitFor(() => expect(urls().filter((u) => u.startsWith('/work/open-projects')).length).toBeGreaterThan(before));
-    expect(urls().some((u) => u.includes('/work/queue?since'))).toBe(false);
+    expect(urls().some((u) => u.includes('/work/open-projects?since'))).toBe(false);
     expect(screen.queryByText(/projects? updated/)).toBeNull();
   });
 });
@@ -138,27 +148,45 @@ describe('search suggestions', () => {
     expect(readRecent('u1').map((r) => r.id)).toEqual(['p5', 'p7', 'p6', 'p4', 'p3']);
     expect(readRecent('u2')).toEqual([]);
   });
-  it('shows recent when empty, matches while typing, and picking opens and records', async () => {
+  // T-285: the box suggests only recent projects while empty; typed text shows grouped results in place of the tab list.
+  it('shows recent when empty, grouped results while typing, and picking opens and records', async () => {
     recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     const box = screen.getByRole('combobox', { name: 'Search projects' });
     fireEvent.focus(box);
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Northwind Traders']);
     fireEvent.change(box, { target: { value: 'harb' } });
-    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Harbor Bites', 'Harbour Lights Studio']));
-    fireEvent.keyDown(box, { key: 'ArrowDown' });
-    fireEvent.keyDown(box, { key: 'Enter' });
+    // No typed-suggestion dropdown any more.
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    const group = await screen.findByRole('region', { name: 'My projects' });
+    expect(within(group).getAllByRole('button').map((r) => r.querySelector('span')?.textContent)).toEqual(['Harbor Bites | wx', 'Harbour Lights Studio | wx']);
+    expect(screen.queryByText('Northwind Traders | wx')).toBeNull();
+    expect(urls().some((u) => u.startsWith('/work/search/groups?q=harb'))).toBe(true);
+    expect(urls().some((u) => u.startsWith('/work/search?'))).toBe(false);
+    fireEvent.click(within(group).getByText('Harbour Lights Studio | wx'));
     expect(await screen.findByText('open:p3')).toBeTruthy();
-    expect(readRecent('u1')[0]).toEqual({ id: 'p3', name: 'Harbour Lights Studio' });
+    expect(readRecent('u1')[0]?.id).toBe('p3');
   });
-  it('Escape closes the list', async () => {
+  it('picking a recent project opens it', async () => {
+    recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
     serve();
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | wx');
     const box = screen.getByRole('combobox', { name: 'Search projects' });
-    fireEvent.change(box, { target: { value: 'harb' } });
+    fireEvent.focus(box);
+    await screen.findAllByRole('option');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByText('open:p2')).toBeTruthy();
+  });
+  it('Escape closes the recent list', async () => {
+    recordRecent('u1', { id: 'p2', name: 'Northwind Traders' });
+    serve();
+    wrap(<MyWorkScreen side={null} />);
+    await screen.findByText('Harbor Bites | wx');
+    const box = screen.getByRole('combobox', { name: 'Search projects' });
+    fireEvent.focus(box);
     await screen.findAllByRole('option');
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(screen.queryAllByRole('option')).toHaveLength(0);

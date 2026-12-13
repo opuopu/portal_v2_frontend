@@ -36,13 +36,16 @@ export const pushState = async (client: ApiClient): Promise<PushState> => {
   return Notification.permission === 'granted' && (await currentSubscription()) ? 'on' : 'off';
 };
 
-/** Asks permission (the browser needs a click first), then saves this browser with the server. */
+/**
+ * Asks permission, then saves this browser with the server. The prompt comes first, before any network call: Safari on
+ * Mac shows it only straight from the click, and refuses it once the click has waited on a request.
+ */
 export const enablePush = async (client: ApiClient): Promise<PushState> => {
   if (!pushSupported()) return 'unsupported';
+  const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
   const key = await publicKeyOf(client);
   if (!key.enabled || !key.publicKey) return 'off-on-server';
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
   const reg = await navigator.serviceWorker.register(SW_PATH, { scope: '/' });
   await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.publicKey) }));

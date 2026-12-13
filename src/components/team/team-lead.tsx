@@ -49,8 +49,12 @@ function LeadPicker({ id, picked, onPick }: { id: string; picked: Candidate | nu
 }
 
 /** Create a team under a parent with its Lead in one step. */
-export function CreateTeam({ parentId, parentName }: { parentId: string; parentName: string }) {
-  const [open, setOpen] = useState(false);
+export function CreateTeam({ parentId, parentName, startOpen, onClose }: { parentId: string; parentName: string; startOpen?: boolean; onClose?: () => void }) {
+  const [open, setOpenState] = useState(!!startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onClose?.();
+  };
   const [name, setName] = useState('');
   const [lead, setLead] = useState<Candidate | null>(null);
   const qc = useQueryClient();
@@ -104,8 +108,12 @@ export function CreateTeam({ parentId, parentName }: { parentId: string; parentN
 }
 
 /** Change a team's Lead in one step. Shown only where the tree says canChangeLead. */
-export function ChangeLead({ teamId, teamName }: { teamId: string; teamName: string }) {
-  const [open, setOpen] = useState(false);
+export function ChangeLead({ teamId, teamName, startOpen, onClose }: { teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void }) {
+  const [open, setOpenState] = useState(!!startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onClose?.();
+  };
   const [lead, setLead] = useState<Candidate | null>(null);
   const qc = useQueryClient();
   const change = useMutation({

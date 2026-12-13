@@ -88,7 +88,7 @@ export function RaiseIssueDialog({ projectId, initialNote = '', onClose }: { pro
           {QUICK_REMARKS.map((r) => {
             const on = picked.includes(r.key);
             return (
-              <button key={r.key} type="button" aria-pressed={on} className={cn(chip, on ? 'border-brand bg-accent-soft text-foreground' : 'border-line bg-background text-ink-2 hover:bg-surface-2')} onClick={() => toggle(r.key)}>
+              <button key={r.key} type="button" aria-pressed={on} className={cn(chip, on ? 'border-ink bg-accent-soft text-foreground' : 'border-line bg-background text-ink-2 hover:bg-surface-2')} onClick={() => toggle(r.key)}>
                 {r.text}
               </button>
             );
@@ -118,7 +118,7 @@ export function RaiseIssueDialog({ projectId, initialNote = '', onClose }: { pro
               key={value}
               type="button"
               aria-pressed={risk === value}
-              className={cn(chip, 'flex-1', risk === value ? 'border-brand bg-accent-soft text-foreground' : 'border-line bg-background text-ink-2 hover:bg-surface-2')}
+              className={cn(chip, 'flex-1', risk === value ? 'border-ink bg-accent-soft text-foreground' : 'border-line bg-background text-ink-2 hover:bg-surface-2')}
               onClick={() => (setRisk(value), setRiskTouched(true))}
             >
               {label}

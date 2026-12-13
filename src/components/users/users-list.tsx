@@ -2,10 +2,12 @@
 
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
 import { Table, Th } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { SelectField } from '@/components/team/select-field';
+import { Select } from '@/components/ui/controls';
+import { FilterPills } from '@/components/ui/page';
 import { api } from '@/lib/api';
 import { errorText, type OrgMe, type OrgUnitNode } from '@/lib/org/org';
 import { UserRow, type ListedUser, type UserView } from './user-row';
@@ -38,47 +40,48 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
   );
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <label htmlFor="user-search" className="text-[13px] font-medium">
-            Name or employee ID
-          </label>
-          <Input placeholder="Search by name or ID" id="user-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Search aria-hidden strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-icon" />
+          <Input aria-label="Name or employee ID" placeholder="Search by name or ID" id="user-search" type="search" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
         </div>
-        <SelectField
-          id="user-status"
-          label="Status"
-          value={view}
-          onChange={(e) => setView(e.target.value as UserView)}
-          options={[
-            { value: 'ACTIVE', label: 'Active' },
-            { value: 'BLOCKED', label: 'Blocked' },
-            ...(me.canRestore ? [{ value: 'DELETED', label: 'Deleted' }] : []),
-          ]}
-        />
-        <SelectField
-          id="user-unit"
-          label="Unit"
-          placeholder="All units"
-          value={unit}
-          onChange={(e) => setUnit(e.target.value)}
-          options={units.filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.name }))}
-        />
+        <div className="w-full sm:w-52">
+          <Select id="user-unit" aria-label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <option value="">All units</option>
+            {units
+              .filter((u) => u.isActive)
+              .map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+          </Select>
+        </div>
       </div>
-      {list.isLoading && <p className="text-muted-foreground">Loading…</p>}
+      <FilterPills<UserView>
+        label="Status"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'ACTIVE', label: 'Active' },
+          { value: 'BLOCKED', label: 'Blocked' },
+          ...(me.canRestore ? [{ value: 'DELETED' as const, label: 'Deleted' }] : []),
+        ]}
+      />
+      {list.isLoading && <p className="text-sm text-ink-2">Loading…</p>}
       {list.isError && (
-        <p role="alert" className="text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(list.error)}
         </p>
       )}
       {list.isSuccess && rows.length === 0 && (
-        <p className="text-muted-foreground">
+        <p className="rounded-xl bg-paper shadow-card px-4 py-6 text-center text-sm text-ink-2">
           No one matches. {search || unit ? 'Clear the search or the unit filter.' : 'Nobody has this status yet.'}
         </p>
       )}
       {rows.length > 0 && (
-        <div className="max-h-[70vh] overflow-auto rounded-xl border border-line bg-paper">
+        <div className="max-h-[70vh] overflow-auto rounded-xl bg-paper shadow-card">
           <Table>
             <thead>
               <tr>
@@ -99,7 +102,7 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
         </div>
       )}
       {list.hasNextPage && (
-        <Button variant="outline" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+        <Button variant="outline" className="self-start" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
           {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
         </Button>
       )}

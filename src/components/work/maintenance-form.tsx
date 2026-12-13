@@ -131,7 +131,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
           <input placeholder="e.g. 10482" id="mf-client" className={FIELD} value={clientUserId} autoComplete="off" aria-invalid={tried && missing.id} onChange={(e) => setClientUserId(e.target.value)} />
           {tried && missing.id && <Err id="mf-client-err" text="Enter the Client User ID." />}
           {matches.length > 0 && (
-            <ul aria-label="Matching projects" className="mt-1 flex max-h-40 flex-col overflow-y-auto rounded-lg border border-line bg-white">
+            <ul aria-label="Matching projects" className="mt-1 flex max-h-40 flex-col overflow-y-auto rounded-lg border border-line bg-paper">
               {matches.map((m) => (
                 <li key={m.id}>
                   <button
@@ -187,7 +187,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
             }}
             className={cn(
               'flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-[13px] text-ink-2',
-              over ? 'border-brand bg-brand-soft' : 'border-line',
+              over ? 'border-ink bg-brand-soft' : 'border-line',
             )}
           >
             <span>

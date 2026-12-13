@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const replace = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 
 import { AuthGate } from '../src/components/auth-gate';
 import { MyTeam } from '../src/components/team/my-team';
@@ -73,17 +73,26 @@ describe('members list', () => {
     renderTeam(tree(team()));
     expect(screen.getByText('Must change password')).toBeTruthy();
     expect(screen.getByText('Blocked')).toBeTruthy();
-    const menus = screen.getAllByRole('button', { name: /^Actions for/ });
-    expect(menus).toHaveLength(2);
+    // T-321: one menu per member. The Lead's holds only the access link, the others the account actions too.
+    const menus = screen.getAllByRole('button', { name: /^Actions for (Lena Lead|Mia Member|Ben Blocked)$/ });
+    expect(menus).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Lena Lead' }));
+    expect(screen.getByRole('menuitem', { name: 'Manage access' })).toBeTruthy();
+    for (const name of ['Reset password', 'Block', 'Unblock', 'Permanently delete']) expect(screen.queryByRole('menuitem', { name })).toBeNull();
     menus.forEach((m) => fireEvent.click(m));
     expect(screen.getByRole('menuitem', { name: 'Unblock' })).toBeTruthy();
-    expect(screen.queryByText('Change Team Lead')).toBeNull();
+    expect(screen.getAllByRole('menuitem', { name: 'Reset password' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Alpha' }));
+    expect(screen.queryByRole('menuitem', { name: 'Change Team Lead' })).toBeNull();
   });
 
   it('Super Admin may act on the Lead and sees Change Team Lead when the tree allows it', () => {
     renderTeam(tree(team({ canChangeLead: true }, true), 'SUPER_ADMIN'));
-    expect(screen.getAllByRole('button', { name: /^Actions for/ })).toHaveLength(3);
-    expect(screen.getByText('Change Team Lead')).toBeTruthy();
+    const menus = screen.getAllByRole('button', { name: /^Actions for (Lena Lead|Mia Member|Ben Blocked)$/ });
+    menus.forEach((m) => fireEvent.click(m));
+    expect(screen.getAllByRole('menuitem', { name: 'Reset password' })).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Alpha' }));
+    expect(screen.getByRole('menuitem', { name: 'Change Team Lead' })).toBeTruthy();
   });
 
   it('adds a member and shows the one-time password', async () => {
@@ -107,7 +116,7 @@ describe('members list', () => {
 
   it('asks before a permanent delete with the exact text, then purges', async () => {
     renderTeam(tree(team()));
-    fireEvent.click(screen.getAllByRole('button', { name: /^Actions for/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Mia Member' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Permanently delete' }));
     expect(screen.getByText(/Permanently delete Mia Member\? Their history stays as .Deleted user.\. This can.t be undone\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
@@ -124,6 +133,7 @@ describe('sales profiles', () => {
       return ok(null);
     };
     renderTeam(tree(team({ canMoveProfiles: canMove })));
+    fireEvent.click(screen.getByRole('tab', { name: 'Profiles' })); // T-321: profiles are a tab of the team panel
   };
 
   it('removes a profile after the confirm text', async () => {

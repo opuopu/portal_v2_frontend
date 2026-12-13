@@ -11,7 +11,8 @@ import { ProfileLog } from '@/components/profiles/profile-log';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { formatDateTime } from '@/lib/ops/types';
-import { errorText } from '@/lib/org/org';
+import { opsTeamError } from '@/lib/ops/team';
+import { errorText, useOrgTree } from '@/lib/org/org';
 
 type Team = { id: string; name: string };
 type Row = {
@@ -19,6 +20,8 @@ type Row = {
   name: string;
   aliases: string[];
   team: Team | null;
+  /** T-305 / ADR 0060 Q3: where this profile's new orders go when Delivered By names no team. */
+  defaultOpsTeamId?: string | null;
   projectCount: number;
   createdAt: string;
   updatedAt: string;
@@ -55,6 +58,22 @@ function TeamPicker({ teams, label, exclude, onPick, disabled }: { teams: Team[]
   );
 }
 
+/** T-305: the profile field "Default Ops team". Saves as soon as a team is picked; "None" clears it. */
+export function DefaultOpsTeamPicker({ profile, teams, disabled, onPick }: { profile: Pick<Row, 'id' | 'name' | 'defaultOpsTeamId'>; teams: Team[]; disabled?: boolean; onPick: (teamId: string | null) => void }) {
+  const current = profile.defaultOpsTeamId ?? '';
+  return (
+    <Select aria-label={`Default Ops team for ${profile.name}`} className="h-8 w-40 text-[13px]" value={current} disabled={disabled} onChange={(e) => e.target.value !== current && onPick(e.target.value || null)}>
+      <option value="">None</option>
+      {current && !teams.some((t) => t.id === current) && <option value={current}>Another team</option>}
+      {teams.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 /**
  * ADR 0048: every Sales profile for Super Admin, and a Sales Manager's teams plus the unassigned ones. Rename,
  * assign or move, remove from a team, delete when unused, bulk assign, and the log.
@@ -76,6 +95,9 @@ export function ProfilesPage() {
     queryFn: () => api.request<{ teams: Team[] }>('/profile-stations/teams'),
   });
   const teamList = teams.data?.teams ?? [];
+  // T-305: the active Operation teams, for the Default Ops team field.
+  const tree = useOrgTree();
+  const opsTeams: Team[] = (tree.data?.units ?? []).filter((u) => u.type === 'TEAM' && u.departmentKind === 'OPERATION' && u.isActive).map((u) => ({ id: u.id, name: u.name }));
 
   const list = useInfiniteQuery({
     queryKey: ['profiles-manage', f],
@@ -111,7 +133,17 @@ export function ProfilesPage() {
     mutationFn: (r: Row) => api.request(`/teams/${r.team?.id}/profiles/${r.id}`, { method: 'DELETE' }),
     onSuccess: (_d, r) => (setNotice(`${r.name} removed from ${r.team?.name ?? 'its team'}`), refresh()),
   });
-  const error = [assign, remove].find((m) => m.isError);
+  const setOpsTeam = useMutation({
+    mutationFn: (v: { id: string; teamId: string | null }) => api.request(`/profiles/${v.id}/default-ops-team`, { method: 'PATCH', body: { teamId: v.teamId } }),
+    onSuccess: () => (setNotice('Saved.'), refresh()),
+  });
+  // A profile name new in the KAM sheet must exist here before Sales can import its orders.
+  const [newName, setNewName] = useState('');
+  const create = useMutation({
+    mutationFn: (name: string) => api.request<{ name: string }>('/profiles', { method: 'POST', body: { name } }),
+    onSuccess: (p) => (setNotice(`${p.name} added. Give it a team with Add to team.`), setNewName(''), refresh()),
+  });
+  const error = [assign, remove, create].find((m) => m.isError);
 
   if (access.isSuccess && !allowed) return <p className="text-muted-foreground">Only a Super Admin or a Sales Manager can open Profiles.</p>;
 
@@ -154,6 +186,18 @@ export function ProfilesPage() {
           <input type="checkbox" checked={f.noProjects} onChange={(e) => setF((x) => ({ ...x, noProjects: e.target.checked }))} />
           No projects
         </label>
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newName.trim()) create.mutate(newName.trim());
+          }}
+        >
+          <SearchInput aria-label="New profile name" placeholder="New profile name, as in the KAM sheet" value={newName} onChange={(e) => setNewName(e.target.value)} onClear={() => setNewName('')} />
+          <Button type="submit" size="sm" disabled={!newName.trim() || create.isPending}>
+            {create.isPending ? 'Adding…' : 'Add profile'}
+          </Button>
+        </form>
       </div>
 
       {selected.size > 0 && (
@@ -175,6 +219,11 @@ export function ProfilesPage() {
           {errorText(error.error)}
         </p>
       )}
+      {setOpsTeam.isError && (
+        <p role="alert" className="text-[13px] text-late-text">
+          {opsTeamError(setOpsTeam.error)}
+        </p>
+      )}
 
       {list.isError && rows.length === 0 && <p className="text-late-text">Could not load the profiles. Reload the page to try again.</p>}
       {list.isSuccess && rows.length === 0 && <p className="text-muted-foreground">No profiles match. Clear the filters to see more.</p>}
@@ -189,6 +238,7 @@ export function ProfilesPage() {
                 <Th>Profile</Th>
                 <Th>Old names</Th>
                 <Th>Sales team</Th>
+                <Th>Default Ops team</Th>
                 <Th>Projects</Th>
                 <Th>Created</Th>
                 <Th>Last change</Th>
@@ -206,6 +256,9 @@ export function ProfilesPage() {
                   </Td>
                   <Td className="text-[13px] text-ink-2">{r.aliases.length ? r.aliases.join(', ') : '—'}</Td>
                   <Td>{r.team?.name ?? <span className="text-ink-2">Unassigned</span>}</Td>
+                  <Td>
+                    <DefaultOpsTeamPicker profile={r} teams={opsTeams} disabled={setOpsTeam.isPending} onPick={(teamId) => setOpsTeam.mutate({ id: r.id, teamId })} />
+                  </Td>
                   <Td>{r.projectCount}</Td>
                   <Td className="whitespace-nowrap text-[13px]">{formatDateTime(r.createdAt)}</Td>
                   <Td className="whitespace-nowrap text-[13px]">{formatDateTime(r.updatedAt)}</Td>

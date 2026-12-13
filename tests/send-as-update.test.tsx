@@ -45,6 +45,6 @@ describe('issues page', () => {
   it('filters by project', async () => {
     request.mockResolvedValue({ counts: { open: 0, resolved: 0 }, items: [] });
     wrap(<IssuesView projectId="p9" />);
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/issues?filter=open&projectId=p9'));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/issues?filter=open&projectId=p9&page=1&limit=20'));
   });
 });

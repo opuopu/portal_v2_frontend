@@ -14,7 +14,7 @@ const tones: Record<ChipTone, string> = {
 /** Status chip. Colours only from the status tokens. */
 export function Chip({ tone = 'neutral', children, className, onRemove }: { tone?: ChipTone; children: React.ReactNode; className?: string; onRemove?: () => void }) {
   return (
-    <span className={cn('inline-flex h-5 max-w-full items-center gap-1 rounded-full px-2 text-[11px] font-medium whitespace-nowrap', tones[tone], className)}>
+    <span className={cn('inline-flex h-5 max-w-full items-center gap-1 rounded-full px-2 text-[11px] font-semibold whitespace-nowrap', tones[tone], className)}>
       <span className="truncate">{children}</span>
       {onRemove ? (
         <button type="button" aria-label="Remove" onClick={onRemove} className="-mr-1 flex h-4 w-4 items-center justify-center rounded-full hover:bg-ink/10">
@@ -25,11 +25,11 @@ export function Chip({ tone = 'neutral', children, className, onRemove }: { tone
   );
 }
 
-/** Small count badge: brand for unread, red only for late. */
+/** Small count badge: orange for waiting, red only for late. */
 export function CountBadge({ count, late }: { count: number; late?: boolean }) {
   if (count <= 0) return null;
   return (
-    <span className={cn('inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium text-white', late ? 'bg-chip-danger-ink' : 'bg-accent-bar')}>
+    <span className={cn('inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white', late ? 'bg-late' : 'bg-mine-text')}>
       {count > 99 ? '99+' : count}
     </span>
   );

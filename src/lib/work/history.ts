@@ -79,7 +79,8 @@ export const mergeChanges = (view: ProjectView, ch: Changes): ProjectView => {
 };
 
 /** ADR 0054: the reply to the caller's own post - only what the post wrote, no project header. */
-export type PostReply = { itemId: string; reopened: boolean; items: Item[]; events: WorkEvent[] };
+/** T-338: `held` is true when the post went to the Lead for QC first; `message` then says so. */
+export type PostReply = { itemId: string; reopened: boolean; items: Item[]; events: WorkEvent[]; held?: boolean; message?: string };
 
 /**
  * A post reply into the window (ADR 0054). Items and events are merged like `changes`; the header and
@@ -105,12 +106,14 @@ export const newItemCount = (view: ProjectView, ch: Pick<Changes, 'items' | 'eve
  * The project's own answer to an action (the latest page of its history plus the header) into the window.
  * A window that is a jump away from the newest items is reset to the answer; otherwise nothing loaded is lost.
  */
-export const mergeOwn = (cur: ProjectView | undefined, next: ProjectView): ProjectView => {
+export const mergeOwn = (cur: ProjectView | undefined, next: ProjectView, removedIds: string[] = []): ProjectView => {
   if (!cur || cur.hasNewer) return next;
   const loadedOlder = cur.items.length > 0 && next.items.length > 0 && cur.items[0].createdAt < next.items[0].createdAt;
+  // A deleted message (ADR 0079) leaves the loaded history too, not only the fresh page.
+  const gone = new Set(removedIds);
   return {
     ...next,
-    items: mergeItems(cur.items, next.items),
+    items: mergeItems(cur.items, next.items).filter((i) => !gone.has(i.id)),
     events: mergeEvents(cur.events, next.events),
     hasOlder: loadedOlder ? cur.hasOlder : next.hasOlder,
     olderCursor: loadedOlder ? (cur.olderCursor ?? null) : (next.olderCursor ?? null),

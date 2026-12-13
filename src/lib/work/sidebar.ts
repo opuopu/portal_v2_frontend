@@ -44,8 +44,20 @@ export const rowTitle = (p: Pick<ProjectHead, 'clientName' | 'profileName' | 'na
   return client || profile || p.name || 'Project';
 };
 
-/** The standard project name: "<Client User ID> | <Profile> | $<amount>". */
-export const rowFullName = (p: Pick<ProjectHead, 'clientName' | 'profileName' | 'name' | 'orderNumber' | 'amountCents'>): string => `${rowTitle(p)} | ${formatAmount(p.amountCents)}`;
+/**
+ * T-272, v4 UI wording §1.4: the value in a title is the current order's. Null (no last part) when that order has
+ * no value yet; a project with no current order keeps the project amount.
+ */
+export const rowAmount = (p: Pick<ProjectHead, 'amountCents' | 'orderValueCents'>): string | null => {
+  if (p.orderValueCents === undefined) return formatAmount(p.amountCents);
+  return p.orderValueCents === null ? null : formatAmount(p.orderValueCents);
+};
+
+/** The standard project name: "<Client User ID> | <Profile> | $<value>". */
+export const rowFullName = (p: Pick<ProjectHead, 'clientName' | 'profileName' | 'name' | 'orderNumber' | 'amountCents' | 'orderValueCents'>): string => {
+  const amount = rowAmount(p);
+  return amount ? `${rowTitle(p)} | ${amount}` : rowTitle(p);
+};
 
 /** The avatar: the first letter of the Client User ID only (never the bar). */
 export const rowLetter = (p: Pick<ProjectHead, 'clientName' | 'profileName' | 'name' | 'orderNumber'>): string => {

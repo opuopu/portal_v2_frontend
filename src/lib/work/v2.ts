@@ -2,7 +2,26 @@
 
 export type Side = 'OPERATION' | 'SALES';
 export type ItemStatus = 'NEW' | 'ACKNOWLEDGED' | 'DONE';
-export type ItemKind = 'WORK_UPDATE' | 'CLIENT_MESSAGE' | 'CLIENT_WANTS_UPDATE' | 'ASK_FEEDBACK' | 'QUICK_UPDATE';
+/** T-289 / ADR 0060: Client issue and Meeting (Sales) and Daily log (Operation) joined the list. */
+export type ItemKind = 'WORK_UPDATE' | 'CLIENT_MESSAGE' | 'CLIENT_WANTS_UPDATE' | 'ASK_FEEDBACK' | 'QUICK_UPDATE' | 'CLIENT_ISSUE' | 'MEETING' | 'DAILY_LOG' | 'REQUEST_DELIVERY';
+/**
+ * A Meeting item's card. T-308 / ADR 0061: time, link and who joins come from the meeting row, so a reschedule shows.
+ * `people` are who joins by name; `joins` is the free text of a meeting sent before T-308.
+ */
+export type ItemMeeting = {
+  id: string;
+  scheduledAt: string | null;
+  link: string | null;
+  cancelled?: boolean;
+  joinIds?: string[];
+  people?: { id: string; fullName: string }[];
+  joins?: string | null;
+};
+/** T-308: someone who can see the project, for the Meeting's Who joins picker. */
+export type MeetingPerson = { id: string; fullName: string; side: Side };
+/** ADR 0059: what a work update is; fixed once sent. */
+export type UpdateType = 'UPDATE' | 'DRAFT' | 'DELIVERY';
+export const UPDATE_TYPE_LABEL: Record<UpdateType, string> = { UPDATE: 'Update', DRAFT: 'Draft', DELIVERY: 'Delivery' };
 export type Person = { id: string; fullName: string };
 export type Attachment = { id: string; key: string; name: string; contentType: string; size: number };
 
@@ -20,6 +39,8 @@ export type ProjectHead = {
   amountMissing?: boolean;
   /** ADR 0044: Total Project Value in cents, null when the sheet has none. */
   amountCents?: number | null;
+  /** T-272: the current order's value in cents; null when it has none, left out when there is no current order. */
+  orderValueCents?: number | null;
   noTeam?: boolean;
   operationTeamId?: string | null;
 };
@@ -30,9 +51,17 @@ export type Item = {
   fromSide: Side;
   body: string;
   readyToShare: boolean;
+  /** ADR 0059: older items and every non-work-update read UPDATE. */
+  updateType?: UpdateType;
+  /** T-289: a Daily log's progress (0-100 in steps of 10); null on every other kind. */
+  progress?: number | null;
+  /** T-289: a Meeting's card; null on every other kind. */
+  meeting?: ItemMeeting | null;
   status: ItemStatus | null;
   statusChangedAt: string | null;
   openedByReceiver: boolean;
+  /** ADR 0060: the order it was written on. */
+  orderId?: string | null;
   createdAt: string;
   createdBy: Person;
   owner: Person | null;
@@ -41,13 +70,28 @@ export type Item = {
   canSetStatus: boolean;
   canTakeOver: boolean;
   canCancel: boolean;
+  /** ADR 0079: set when its author edited it. */
+  editedAt?: string | null;
+  /** T-326: the author may edit a Daily log until `editUntil` (15 minutes after sending). */
+  canEdit?: boolean;
+  editUntil?: string | null;
+  /**
+   * T-338 / ADR 0072: an Ops member's Draft or Delivery held for QC. PENDING and FAILED reach only Operation (the
+   * server leaves them out for Sales); qcNote is the QC fail note for the member.
+   */
+  qcState?: 'PENDING' | 'PASSED' | 'FAILED' | null;
+  qcNote?: string | null;
+  qcAt?: string | null;
+  qcBy?: Person | null;
 };
 
 export type WorkEvent = {
   id: string;
   itemId: string | null;
-  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED';
+  type: 'POSTED' | 'STATUS_CHANGED' | 'TOOK_OVER' | 'CANCELLED' | 'KAM_STATUS' | 'ISSUE_RAISED' | 'ISSUE_STATUS' | 'MEETING_SCHEDULED' | 'MEETING_CHANGED' | 'MEETING_CANCELLED' | 'CLOSED' | 'REOPENED' | 'PROJECT_CREATED' | 'INSTRUCTION_SHEET' | 'ORDER_ADDED' | 'TURN_CLEARED' | 'STAGE_CHANGED' | 'QC_PASSED' | 'QC_SENT_BACK';
   meta: Record<string, unknown> | null;
+  /** ADR 0060: the order it was written on. */
+  orderId?: string | null;
   at: string;
   actor: (Person & { side: Side | null }) | null;
 };
@@ -56,11 +100,25 @@ export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
   readOnly: boolean;
+  /** ADR 0078: read-only because the project was delivered more than 14 days ago. */
+  archived?: boolean;
+  lockAt?: string | null;
   issueOpen: boolean;
   nextMeeting: { id: string; scheduledAt: string } | null;
   lastEventId: string;
   syncedAt: string;
   canChangeTeam?: boolean;
+  /** ADR 0058: may press "Sync from KAM" (fill empty fields from the sheet). */
+  canKamFill?: boolean;
+  /** T-280: the held-by line; null when the project has no Sales profile with a team. */
+  holding?: {
+    profileId: string;
+    profileName: string;
+    holder: { id: string; name: string } | null;
+    youHold: boolean;
+    canTakeOver: boolean;
+    canTakeProfile: boolean;
+  } | null;
   /** ADR 0038: in the Open tab, and whether this person may close it. */
   open?: boolean;
   canClose?: boolean;
@@ -88,12 +146,6 @@ export type QueueRow = {
   canClose?: boolean;
 };
 
-/** ADR 0038: an open project with nothing waiting on my side, listed under the waiting items. */
-export type OpenProjectRow = ProjectHead & {
-  lastLine: { text: string; byId: string; byName: string; at: string } | null;
-  activityAt: string | null;
-  canClose: boolean;
-};
 
 /** ADR 0041: full totals per My Work tab. */
 export const TAB_COUNTS_KEY = ['work', 'tab-counts'] as const;
@@ -107,12 +159,23 @@ export type ListRow = ProjectHead & {
   unread: boolean;
 };
 
-export type Phrases = Record<Side, string[]>;
+/** ADR 0056: a row of the Open tab: every open project, latest activity first, with Close when allowed. */
+export type OpenProjectRow = ListRow & { activityAt: string | null; canClose: boolean };
+
+/** T-325: `actions` carries each phrase's action and the stages it fits (lib/work/ops-thread.ts). */
+export type Phrases = Record<Side, string[]> & { actions?: Partial<Record<Side, { index: number; text: string; action: 'MESSAGE' | 'REQUEST_INFO' | 'DAILY_LOG' | 'SUBMIT_QC'; stages: string[] | null }[]>> };
 export type PostInput = {
-  kind: Exclude<ItemKind, 'QUICK_UPDATE'>;
+  kind: Exclude<ItemKind, 'QUICK_UPDATE' | 'REQUEST_DELIVERY'>;
   body?: string;
   readyToShare?: boolean;
+  updateType?: UpdateType;
+  /** Daily log only. */
+  progress?: number;
+  /** Meeting only. */
+  meeting?: { scheduledAt: string; link?: string; joinIds?: string[] };
   attachments?: { key: string; name: string; contentType: string; size: number }[];
+  /** T-325: the order the post is about; left out, the project's current order. */
+  orderId?: string;
 };
 
 export const SIDE_NAME: Record<Side, string> = { OPERATION: 'Operation', SALES: 'Sales' };
@@ -122,8 +185,13 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   WORK_UPDATE: 'Work update',
   CLIENT_MESSAGE: 'Client message',
   CLIENT_WANTS_UPDATE: 'Client wants update',
-  ASK_FEEDBACK: 'Ask for feedback',
+  ASK_FEEDBACK: 'Request info',
   QUICK_UPDATE: 'Quick update',
+  CLIENT_ISSUE: 'Client issue',
+  MEETING: 'Meeting',
+  DAILY_LOG: 'Daily log',
+  // ADR 0062: posted by QC pass only, never picked.
+  REQUEST_DELIVERY: 'Request delivery',
 };
 export const KAM_LABEL: Record<string, string> = {
   WIP: 'WIP',
@@ -133,6 +201,16 @@ export const KAM_LABEL: Record<string, string> = {
   MAINTENANCE: 'Maintenance',
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
+};
+/** T-320: the chip colour of a KAM status, so WIP, Delivered and problems read apart at a glance. */
+export const KAM_TONE: Record<string, 'ack' | 'done' | 'warn' | 'danger' | 'neutral'> = {
+  WIP: 'ack',
+  NRA: 'warn',
+  REVISION: 'warn',
+  ISSUES: 'danger',
+  MAINTENANCE: 'neutral',
+  DELIVERED: 'done',
+  CANCELLED: 'neutral',
 };
 const REASON: Record<string, string> = {
   LONG_NO_UPDATE: 'Long time no update',
@@ -204,6 +282,30 @@ export const logLine = (e: WorkEvent): string | null => {
   return `${who(e)} marked it ${STATUS_LABEL[to] ?? to} · ${clock(e.at)}`;
 };
 
+const dayMonthFmt = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short' });
+/** "3 Dec". */
+export const dayMonth = (iso: string | null): string => (iso ? dayMonthFmt.format(new Date(iso)) : '');
+
+/** "$250" or "$1,250.50". */
+export const money = (cents: number): string => {
+  const whole = cents % 100 === 0;
+  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
+};
+
+/**
+ * v4 UI wording §1.1: the centered line of an ORDER_ADDED event, "New order #<id> · started <3 Dec> · due
+ * <10 Dec> · $<value>". The event holds the order as it was added.
+ */
+export const orderAddedText = (e: WorkEvent): string => {
+  const raw = e.meta?.valueCents;
+  const cents = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  const start = metaStr(e, 'startDate');
+  const due = metaStr(e, 'deadlineAt');
+  return [`New order #${metaStr(e, 'orderNumber') || '–'}`, start ? `started ${dayMonth(start)}` : null, due ? `due ${dayMonth(due)}` : 'no due date', Number.isFinite(cents) ? money(cents) : null]
+    .filter(Boolean)
+    .join(' · ');
+};
+
 export type NoteTone = 'general' | 'issue' | 'meeting' | 'resolved';
 /** The centred note for an event that belongs to no item. Null for ones that are not notes. */
 export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null => {
@@ -213,6 +315,9 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       const to = metaStr(e, 'to');
       return { text: `Status changed to ${KAM_LABEL[to] ?? to} (KAM sheet)`, tone: 'general' };
     }
+    // ADR 0060: the order line, at the point the order was added.
+    case 'ORDER_ADDED':
+      return { text: orderAddedText(e), tone: 'general' };
     case 'ISSUE_RAISED': {
       const reason = metaStr(e, 'reason');
       const label = reason === 'CUSTOM' ? metaStr(e, 'remarks') || 'Custom' : (REASON[reason] ?? 'Issue');
@@ -245,17 +350,32 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
       return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
     }
+    // T-338 / ADR 0072: the grey "Submitted for QC" line both sides see while a message is held for QC; the other
+    // stage moves stay in the Full log only.
+    case 'STAGE_CHANGED': {
+      const line = metaStr(e, 'line');
+      return metaStr(e, 'to') === 'QC' && line.startsWith('Submitted for QC') ? { text: `${line} · ${clock(e.at)}`, tone: 'general' } : null;
+    }
+    // A QC pass with no held message (Submit for QC before T-338) keeps its line in the thread too.
+    case 'QC_PASSED':
+      return { text: `${metaStr(e, 'line') || 'QC passed'} · ${clock(e.at)}`, tone: 'resolved' };
     default:
       return null;
   }
 };
 
+/** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
+export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
+
 const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
 /** One Full log row: what the person did, in plain words. */
 export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
+  if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'));
   const note = noteFor(e);
   if (note) return note.text;
   const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
+  // T-326: a Daily log edited by its author inside the 15 minute window.
+  if (e.type === 'POSTED' && e.meta?.edited === true) return `${who(e)} edited a ${kind}`;
   if (e.type === 'POSTED') return `${who(e)} ${FULL_LOG_WHAT.POSTED} a ${kind}`;
   if (e.type === 'CANCELLED') return `${who(e)} ${FULL_LOG_WHAT.CANCELLED} a ${kind}`;
   return (logLine(e) ?? '').replace(/ · \d{1,2}:\d{2} [AP]M$/, '');
@@ -271,20 +391,27 @@ export const quote = (item: Item | undefined): string => {
 export type TimelineEntry =
   | { kind: 'date'; key: string; label: string }
   | { kind: 'note'; key: string; text: string; tone: NoteTone }
+  /** ADR 0058: a Portal Bot bubble with the Instruction Sheet link (event INSTRUCTION_SHEET, no actor). */
+  | { kind: 'bot'; key: string; url: string; at: string }
   | { kind: 'item'; key: string; item: Item; first: boolean };
 
 /** Items and notes in time order, with a date separator per day. Items of one person in a row stack as a run. */
 export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntry[] => {
-  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; item?: Item };
+  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; bot?: { key: string; url: string }; item?: Item };
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
   for (const e of view.events) {
     if (e.itemId !== null) continue;
+    if (e.type === 'INSTRUCTION_SHEET') {
+      const url = metaStr(e, 'url');
+      if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });
+      continue;
+    }
     const n = noteFor(e);
     if (n) rows.push({ at: e.at, note: { key: `e${e.id}`, text: n.text, tone: n.tone } });
   }
   // Same moment: the note first, so "Reopened by …" comes before the message that reopened it.
-  rows.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || (a.note ? 0 : 1) - (b.note ? 0 : 1));
+  rows.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || (a.item ? 1 : 0) - (b.item ? 1 : 0));
   const out: TimelineEntry[] = [];
   let day = '';
   let prev: string | null = null;
@@ -295,7 +422,10 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
       prev = null;
       out.push({ kind: 'date', key: `d${k}`, label: dayLabel(r.at, now) });
     }
-    if (r.note) {
+    if (r.bot) {
+      prev = null;
+      out.push({ kind: 'bot', ...r.bot, at: r.at });
+    } else if (r.note) {
       prev = null;
       out.push({ kind: 'note', ...r.note });
     } else if (r.item) {
@@ -343,6 +473,9 @@ export type MeetingRow = {
   id: string;
   scheduledAt: string;
   note: string | null;
+  /** T-308 / ADR 0061: the meeting link and who joins. */
+  link?: string | null;
+  joins?: Person[];
   scheduledBy: Person;
   project: ProjectRef | null;
   canChange: boolean;
@@ -358,7 +491,10 @@ export const teamLabel = (side: Side | null, operationTeam: string | null | unde
   if (side === 'SALES') return salesTeam ?? '';
   return [operationTeam, salesTeam].filter(Boolean).join(' · ');
 };
-export type WorkCounts = { myWork: number; meetings: number; issues: number };
+/** T-325: myTickets (= waitingOnUs) and waitingOnSales are the one ticket count; null for someone outside Operation. */
+/** T-330: the Sales side of the one count (the Sales My dashboard boxes); null for someone outside Sales. */
+export type SalesCounts = { requestsFromOps: number; clientUpdatesDue: number; readyToDeliver: number; clientIssues: number };
+export type WorkCounts = { myWork: number; meetings: number; issues: number; myTickets?: number | null; waitingOnUs?: number | null; waitingOnSales?: number | null; sales?: SalesCounts | null };
 
 export const COUNTS_KEY = ['work', 'counts'] as const;
 export const ISSUE_REASONS: { value: IssueReason; label: string }[] = [
@@ -424,7 +560,7 @@ export type SyncRun = {
 };
 export type TeamChoice = { id: string; name: string; serviceLineId?: string | null };
 export const SYNC_STATUS_KEY = ['work', 'sync-status'] as const;
-export const AMOUNT_HINT = 'Add Total Project Value in the KAM sheet, then press Refresh.';
+export const AMOUNT_HINT = 'Add Total Project Value in the KAM sheet, then press Sync from KAM.';
 export const syncedLabel = (iso: string | null | undefined, now = Date.now()): string => {
   if (!iso) return '';
   return now - new Date(iso).getTime() < 60_000 ? 'Synced just now' : `Synced ${clock(iso)}`;

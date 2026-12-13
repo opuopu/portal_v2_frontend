@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
+import { PageHeader } from '@/components/ui/page';
 import { ApiError, api as defaultApi, type ApiClient } from '@/lib/api';
 import { passwordProblem } from '@/lib/auth/password';
 import { useSession } from '@/lib/auth/session';
@@ -57,15 +58,17 @@ function ChangePassword({ client }: { client: ApiClient }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate aria-labelledby="pw-heading">
+    <form onSubmit={onSubmit} className="space-y-3" noValidate aria-labelledby="pw-heading">
       <h2 id="pw-heading">Change password</h2>
+      <div className="space-y-4 rounded-xl bg-paper shadow-card p-4">
       <Field id="current-password" label="Current password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
       <Field id="new-password" label="New password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
       <Field id="confirm-password" label="Type the new password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={result.error} />
-      {result.ok && <p role="status">{result.ok}</p>}
+      {result.ok && <p role="status" className="text-[13px] text-ink-2">{result.ok}</p>}
       <Button type="submit" variant="outline" disabled={busy}>
         {busy ? 'Saving…' : 'Change password'}
       </Button>
+      </div>
     </form>
   );
 }
@@ -110,14 +113,16 @@ function ChangeEmail({ client }: { client: ApiClient }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate aria-labelledby="email-heading">
+    <form onSubmit={onSubmit} className="space-y-3" noValidate aria-labelledby="email-heading">
       <h2 id="email-heading">Change email</h2>
+      <div className="space-y-4 rounded-xl bg-paper shadow-card p-4">
       <Field id="new-email" label="New email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Field id="email-password" label="Current password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={result.error} />
-      {result.ok && <p role="status">{result.ok}</p>}
+      {result.ok && <p role="status" className="text-[13px] text-ink-2">{result.ok}</p>}
       <Button type="submit" variant="outline" disabled={busy}>
         {busy ? 'Sending…' : 'Send confirmation link'}
       </Button>
+      </div>
     </form>
   );
 }
@@ -127,11 +132,11 @@ function ProfilePhoto({ name }: { name: string }) {
   const photo = useMyPhoto();
   const save = useSetMyPhoto();
   return (
-    <section className="space-y-4" aria-labelledby="photo-heading">
+    <section className="space-y-3" aria-labelledby="photo-heading">
       <h2 id="photo-heading">Profile photo</h2>
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-5 rounded-xl bg-paper shadow-card p-4">
         <PhotoEditor name={name || '?'} photoKey={photo.data} canEdit={!photo.isLoading} onSave={(key) => save.mutateAsync(key)} className="h-24 w-24 text-3xl" label="photo" />
-        <p className="text-sm text-ink-2">JPEG, PNG or WebP, up to 2 MB. It is cropped to a square.</p>
+        <p className="text-[13px] text-ink-2">JPEG, PNG or WebP, up to 2 MB. It is cropped to a square.</p>
       </div>
     </section>
   );
@@ -145,6 +150,8 @@ export type MySettings = {
   notifyBrowser?: boolean;
   notifyPush?: boolean;
   openActivityOnLogin?: boolean;
+  /** T-286: a Lead gets work notices silently unless this is on. */
+  leadSoundAll?: boolean;
 };
 export const SETTINGS_KEY = ['account', 'settings'] as const;
 export const DEVICES_KEY = ['push', 'devices'] as const;
@@ -170,8 +177,8 @@ export function SettingRow({ id, label, hint, checked, disabled, onChange }: { i
 function SettingsCard({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      {title && <h3 className="px-1 text-[13px] font-medium text-ink-2">{title}</h3>}
-      <div className="divide-y divide-line rounded-xl border border-line bg-paper">{children}</div>
+      {title && <h3 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">{title}</h3>}
+      <div className="divide-y divide-line rounded-xl bg-paper shadow-card">{children}</div>
     </div>
   );
 }
@@ -193,7 +200,7 @@ function Privacy({ client }: { client: ApiClient }) {
     onError: () => setError('Could not save the setting. Check your connection and try again.'),
   });
   return (
-    <section className="space-y-4" aria-labelledby="privacy-heading">
+    <section className="space-y-3" aria-labelledby="privacy-heading">
       <h2 id="privacy-heading">Privacy</h2>
       <SettingsCard>
         <SettingRow
@@ -244,7 +251,7 @@ function Devices({ client, push }: { client: ApiClient; push: PushApi }) {
   const rows = devices.data ?? [];
   return (
     <div className="space-y-1.5">
-      <h3 className="px-1 text-[13px] font-medium text-ink-2">Devices receiving notifications</h3>
+      <h3 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">Devices receiving notifications</h3>
       {devices.isError ? (
         <p role="alert" className={errorText}>
           Could not load your devices.
@@ -252,7 +259,7 @@ function Devices({ client, push }: { client: ApiClient; push: PushApi }) {
       ) : rows.length === 0 ? (
         <p className="px-1 text-[13px] text-ink-2">{devices.isLoading ? 'Loading…' : 'No devices yet. Turn on notifications on a browser to add it here.'}</p>
       ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
@@ -304,6 +311,9 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
     },
     onError: () => setError('Could not save the setting. Check your connection and try again.'),
   });
+  // T-286: only a Lead (Head of a team, the server's isTeamLead flag) sees "Play sound for every notification".
+  const isTeamLead = useAccess().data?.capabilities?.isTeamLead === true;
+  const showLeadSound = typeof settings.data?.leadSoundAll === 'boolean' && isTeamLead;
   const s = state.data;
   const canToggle = s === 'on' || s === 'off';
   const ready = settings.isSuccess && !save.isPending;
@@ -311,9 +321,9 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
     <SettingRow id={id} label={label} hint={hint} checked={(settings.data?.[key] as boolean | undefined) ?? fallback} disabled={!ready} onChange={(v) => save.mutate({ [key]: v })} />
   );
   return (
-    <section className="space-y-4" aria-labelledby="notifications-heading">
+    <section className="space-y-3" aria-labelledby="notifications-heading">
       <h2 id="notifications-heading">Notifications</h2>
-      <div className="space-y-2 rounded-xl border border-line bg-paper px-4 py-3">
+      <div className="space-y-2 rounded-xl bg-paper shadow-card px-4 py-3">
         <h3 className="text-sm font-medium text-ink">This browser</h3>
         <p role="status" className="text-[13px] text-ink-2">
           {s ? PUSH_TEXT[s] : state.isError ? 'Could not check notifications on this browser.' : 'Checking…'}
@@ -328,6 +338,7 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
         {row('notify-sound', 'notifySound', 'Play a sound for new notifications', 'A short sound for messages, meetings, issues and new projects while the portal is open.', true)}
         {row('notify-browser', 'notifyBrowser', 'Browser notifications while the portal is open', 'A pop-up when the portal is in a background tab. Quick updates and label changes never pop up.', true)}
         {row('notify-push', 'notifyPush', 'Notifications when the portal is closed', 'Web push to every device listed below. Muted projects never send one.', true)}
+        {showLeadSound && row('lead-sound-all', 'leadSoundAll', 'Play sound for every notification', 'For team Leads. Off: work notices add to the count without a sound. Escalations always play.', false)}
         {row('open-activity', 'openActivityOnLogin', 'Open Activity when I log in', 'Start on the Activity page instead of My Work.', false)}
       </SettingsCard>
       <SettingsCard title="Chat">
@@ -368,6 +379,7 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
   return (
     <section className="space-y-3" aria-labelledby="waiting-heading">
       <h2 id="waiting-heading">Waiting alert</h2>
+      <div className="space-y-3 rounded-xl bg-paper shadow-card p-4">
       <p className="text-[13px] text-ink-2">When an update stays New this long, the receiving team&apos;s Lead and Manager get one alert.</p>
       <form
         className="flex items-end gap-3"
@@ -401,6 +413,7 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
           {message.text}
         </p>
       )}
+      </div>
     </section>
   );
 }
@@ -416,13 +429,13 @@ export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
     ['Department', user?.departmentName],
   ];
   return (
-    <div className="max-w-md space-y-10">
-      <h1>Account</h1>
-      <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
+      <PageHeader title="Account" subtitle="Your details, photo, privacy, notifications and sign-in." />
+      <dl className="divide-y divide-line rounded-xl bg-paper shadow-card text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4 px-4 py-3">
             <dt className="text-ink-2">{label}</dt>
-            <dd>{value || '—'}</dd>
+            <dd className="min-w-0 text-right break-words text-ink">{value || '—'}</dd>
           </div>
         ))}
       </dl>

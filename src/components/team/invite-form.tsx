@@ -10,6 +10,17 @@ import { SelectField } from './select-field';
 
 type Errors = Partial<Record<'fullName' | 'email' | 'employeeId' | 'unitId' | 'designationId', string>>;
 
+/** The department a unit sits in (its own kind, or the first ancestor's that has one). */
+export const sideOfUnit = (units: OrgUnitNode[], unitId: string): OrgUnitNode['departmentKind'] => {
+  const byId = new Map(units.map((u) => [u.id, u]));
+  for (let u = byId.get(unitId); u; u = u.parentId ? byId.get(u.parentId) : undefined) if (u.departmentKind) return u.departmentKind;
+  return null;
+};
+
+/** E2E finding: a Sales invite does not offer Operation titles ("Operation Manager"), and an Operation invite no Sales ones. */
+export const designationFits = (name: string, side: OrgUnitNode['departmentKind']): boolean =>
+  side === 'SALES' ? !/\b(operations?|ops)\b/i.test(name) : side === 'OPERATION' ? !/\bsales\b/i.test(name) : true;
+
 export function InviteForm({ units }: { units: OrgUnitNode[] }) {
   const manageable = units.filter((u) => u.canManage && u.isActive);
   const designations = useDesignations();
@@ -17,6 +28,16 @@ export function InviteForm({ units }: { units: OrgUnitNode[] }) {
   const [v, setV] = useState({ fullName: '', email: '', employeeId: '', unitId: '', designationId: '' });
   const [errors, setErrors] = useState<Errors>({});
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
+  const side = v.unitId ? sideOfUnit(units, v.unitId) : null;
+  const fitting = (designations.data ?? []).filter((d) => designationFits(d.name, side));
+  // A team change can hide the designation already picked: pick again.
+  const pickTeam = (e: { target: { value: string } }) => {
+    const next = sideOfUnit(units, e.target.value);
+    setV((p) => {
+      const kept = (designations.data ?? []).find((d) => d.id === p.designationId);
+      return { ...p, unitId: e.target.value, designationId: kept && designationFits(kept.name, next) ? p.designationId : '' };
+    });
+  };
 
   const invite = useMutation({
     mutationFn: () =>
@@ -83,7 +104,7 @@ export function InviteForm({ units }: { units: OrgUnitNode[] }) {
         label="Team"
         placeholder="Choose a team"
         value={v.unitId}
-        onChange={set('unitId')}
+        onChange={pickTeam}
         error={errors.unitId}
         options={manageable.map((u) => ({ value: u.id, label: u.name }))}
       />
@@ -94,7 +115,7 @@ export function InviteForm({ units }: { units: OrgUnitNode[] }) {
         value={v.designationId}
         onChange={set('designationId')}
         error={errors.designationId}
-        options={(designations.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
+        options={fitting.map((d) => ({ value: d.id, label: d.name }))}
       />
       {serverError && !conflict && (
         <p role="alert" className="text-[13px] text-late-text">

@@ -1,13 +1,18 @@
 'use client';
 
-import Link from 'next/link';
-import { MyTeam } from '@/components/team/my-team';
-import { OrgChart } from '@/components/team/org-chart';
+import { use } from 'react';
+import { TeamStructure } from '@/components/team/team-structure';
+import { TeamTabs } from '@/components/team/team-tabs';
 import { AddUnit } from '@/components/team/unit-actions';
+import { PageHeader } from '@/components/ui/page';
 import { ApiError } from '@/lib/api';
 import { useTeamView } from '@/lib/org/org';
 
-export default function TeamPage() {
+const SUBTITLE = 'Departments, service lines and teams, and who leads them.';
+
+export default function TeamPage({ searchParams }: { searchParams?: Promise<{ unit?: string }> }) {
+  // T-322: the dashboard's Manpower figure links here with ?unit=<team id>.
+  const unit = searchParams ? use(searchParams).unit : undefined;
   const { data, isLoading, isError, error } = useTeamView();
   const me = data?.me;
   const noAccess = isError && error instanceof ApiError && error.status === 403;
@@ -15,38 +20,19 @@ export default function TeamPage() {
   if (noAccess) {
     return (
       <section className="space-y-4">
-        <h1>Team</h1>
-        <p className="text-muted-foreground">The Team page is for Team Leaders, Managers, Heads and admins. Ask your leader if you need to see your team.</p>
+        <PageHeader title="Team" />
+        <p className="text-[14px] text-ink-2">The Team page is for Team Leaders, Managers, Heads and admins. Ask your leader if you need to see your team.</p>
       </section>
     );
   }
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-          <h1>Team</h1>
-          {me?.canListUsers && (
-            <Link className="text-[14px] text-ink-2 underline underline-offset-4" href="/users">
-              People and access
-            </Link>
-          )}
-          {me?.canEditDesignations && (
-            <Link className="text-[14px] text-ink-2 underline underline-offset-4" href="/team/designations">
-              Designations
-            </Link>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {me?.canCreateDepartment && kinds.length > 0 && <AddUnit type="DEPARTMENT" kinds={[...kinds]} />}
-        </div>
-      </div>
-      {isLoading && <p className="text-muted-foreground">Loading…</p>}
+      <PageHeader title="Team" subtitle={SUBTITLE} actions={me?.canCreateDepartment && kinds.length > 0 ? <AddUnit type="DEPARTMENT" kinds={[...kinds]} /> : undefined} />
+      <TeamTabs me={me} current="structure" />
+      {isLoading && <p className="text-[14px] text-ink-2">Loading…</p>}
       {isError && <p className="text-late-text">Could not load the team. Reload the page to try again.</p>}
-      {data && data.units.length === 0 && (
-        <p className="text-muted-foreground">No departments yet. A Super Admin creates the first department.</p>
-      )}
-      {data && data.units.length > 0 && <OrgChart units={data.units} me={data.me} superAdmins={data.superAdmins} />}
-      {data && <MyTeam data={data} />}
+      {data && data.units.length === 0 && <p className="text-[14px] text-ink-2">No departments yet. A Super Admin creates the first department.</p>}
+      {data && data.units.length > 0 && <TeamStructure data={data} initialUnit={unit} />}
     </section>
   );
 }

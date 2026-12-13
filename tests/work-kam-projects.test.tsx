@@ -13,7 +13,6 @@ const access = vi.hoisted(() => ({ role: 'USER' }));
 vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: { systemRole: access.role }, isLoading: false }) }));
 
 import { api } from '../src/lib/api';
-import { ApiError } from '../src/lib/api/client';
 import { MyWorkScreen } from '../src/components/work/my-work-screen';
 import { ProjectPane } from '../src/components/work/work-project';
 import { KamSyncWarning } from '../src/components/work/kam-parts';
@@ -49,8 +48,8 @@ const queueItem = {
   owner: null,
   attachments: [],
 };
-// ADR 0045: the queue has one row per project.
-const queueRow = { id: 'p1', project: head, waitingCount: 1, newCount: 1, late: false, oldestWaiting: queueItem, latestWaiting: queueItem };
+// ADR 0056: the Open tab lists every open project.
+const queueRow = { ...head, lastLine: { text: queueItem.body, byId: 'o', byName: 'Rakib Hasan', at: queueItem.createdAt }, newCount: 1, late: false, unread: false, activityAt: queueItem.createdAt, canClose: false };
 const view = (extra = {}) => ({
   project: head,
   mySide: 'OPERATION',
@@ -65,15 +64,12 @@ const view = (extra = {}) => ({
 });
 
 let syncStatus: unknown = { lastSuccessAt: null };
-let syncReply: () => Promise<unknown> = async () => ({ ok: true, created: 0, filled: 0, rowsRead: 1, errors: 0, message: 'ok' });
 function serve(me: object) {
   request.mockImplementation(async (url: string) => {
     if (url === '/work/me') return { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [], ...me };
-    if (url.startsWith('/work/queue')) return [queueRow];
-    if (url.startsWith('/work/projects/p1/refresh')) return { ok: true, created: 0, filled: 1, rowsRead: 1, errors: 0, message: 'ok', project: view({ canChangeTeam: true }) };
+    if (url.startsWith('/work/open-projects')) return [queueRow];
     if (url.startsWith('/work/projects/p1/team')) return { teamId: 't2', teamName: 'Ops B', project: view({ canChangeTeam: true }) };
     if (url.startsWith('/work/projects/p1')) return view({ canChangeTeam: true });
-    if (url === '/work/sync') return syncReply();
     if (url === '/work/sync-status') return syncStatus;
     if (url === '/work/team-choices') return [{ id: 't1', name: 'Ops A' }, { id: 't2', name: 'Ops B' }];
     if (url === '/work/quick-phrases') return { OPERATION: [], SALES: [] };
@@ -93,7 +89,7 @@ describe('names and chips', () => {
   // ADR 0045: Open tab rows are calm: the title and "$ —" for a missing amount; the chips live on the project tabs.
   it('shows "Client | Profile" with "$ —" when the sheet has no amount', async () => {
     serve({ sides: ['SALES'] });
-    wrap(<MyWorkScreen side="SALES" />);
+    wrap(<MyWorkScreen side={null} />);
     expect(await screen.findByText('Harbor Bites | X')).toBeTruthy();
     expect(screen.getByText('| $ —')).toBeTruthy();
     expect(screen.queryByText('Amount missing in KAM sheet')).toBeNull();
@@ -101,7 +97,7 @@ describe('names and chips', () => {
 
   it('shows the same row to Operation', async () => {
     serve({ sides: ['OPERATION'] });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     expect(screen.getByText('| $ —')).toBeTruthy();
   });
@@ -111,50 +107,46 @@ describe('filters', () => {
   it('sends missingAmount=1 for Sales and offers no No team yet filter', async () => {
     serve({ sides: ['SALES'] });
     wrap(<MyWorkScreen side="SALES" />);
-    await screen.findByText('Harbor Bites | X');
-    fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
+    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(screen.queryByRole('checkbox', { name: 'No team assigned' })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Missing amount' }));
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/queue') && u.includes('missingAmount=1'))).toBe(true));
+    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/projects?') && u.includes('missingAmount=1'))).toBe(true));
   });
 
   it('sends noTeam=1 for an Operation manager and offers no Missing amount filter', async () => {
     serve({ sides: ['OPERATION'], isManager: true });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(screen.queryByRole('checkbox', { name: 'Missing amount' })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'No team assigned' }));
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/queue') && u.includes('noTeam=1'))).toBe(true));
+    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/open-projects') && u.includes('noTeam=1'))).toBe(true));
   });
 });
 
 describe('Refresh all', () => {
-  it('shows the unreachable message as a toast', async () => {
+  // ADR 0058: POST /work/sync is gone; Refresh all only reloads the saved lists.
+  it('reloads the lists without calling the removed full sync', async () => {
     serve({});
-    syncReply = async () => ({ ok: false, created: 0, filled: 0, rowsRead: 0, errors: 1, message: "Couldn't reach the KAM sheet. Showing saved data." });
-    wrap(<MyWorkScreen side="OPERATION" />);
+    wrap(<MyWorkScreen side={null} />);
     await screen.findByText('Harbor Bites | X');
+    const before = urls().filter((u) => u.startsWith('/work/open-projects')).length;
     fireEvent.click(screen.getByRole('button', { name: 'Refresh all' }));
-    expect(await screen.findByText("Couldn't reach the KAM sheet. Showing saved data.")).toBeTruthy();
+    await waitFor(() => expect(urls().filter((u) => u.startsWith('/work/open-projects')).length).toBeGreaterThan(before));
+    expect(urls()).not.toContain('/work/sync');
   });
 
-  it('shows the wait message on a 429', async () => {
-    serve({});
-    syncReply = async () => {
-      throw new ApiError(429, 'Please wait 20 seconds before refreshing again');
-    };
-    wrap(<MyWorkScreen side="OPERATION" />);
-    await screen.findByText('Harbor Bites | X');
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh all' }));
-    expect(await screen.findByText('Please wait 20 seconds before refreshing again')).toBeTruthy();
-  });
-
-  it('shows Synced just now from the sync status', async () => {
+  it('My tickets updates live: no refresh icon, no sync line, no Sync status now (2026-12-11)', async () => {
     serve({});
     syncStatus = { lastSuccessAt: new Date().toISOString() };
     wrap(<MyWorkScreen side="OPERATION" />);
-    expect(await screen.findByText('Synced just now')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('My tickets')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
+    expect(screen.queryByText('Synced just now')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
   });
 });
 
@@ -176,15 +168,14 @@ describe('warning bar', () => {
 });
 
 describe('project header', () => {
-  it('shows the hint, refreshes the one project and changes its team', async () => {
+  it('shows the hint, has no per-project refresh (ADR 0058) and changes its team', async () => {
     serve({});
     const notify = vi.fn();
     wrap(<ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Harbor Bites - Logo - $ —' })).toBeTruthy();
-    expect(screen.queryByText('Add Total Project Value in the KAM sheet, then press Refresh.')).toBeNull();
+    expect(screen.queryByText('Add Total Project Value in the KAM sheet, then press Sync from KAM.')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Refresh this project/ }));
-    await waitFor(() => expect(urls()).toContain('/work/projects/p1/refresh'));
+    expect(screen.queryByRole('button', { name: /Refresh this project/ })).toBeNull();
 
     // The assigned team shows at the top, with Change next to it.
     expect(screen.getByText('Not assigned yet')).toBeTruthy();
@@ -201,7 +192,7 @@ describe('project header', () => {
     serve({});
     request.mockImplementation(async (url: string) => (url.startsWith('/work/projects/p1') ? view({ mySide: 'SALES' }) : url === '/work/quick-phrases' ? { OPERATION: [], SALES: [] } : []));
     wrap(<ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />);
-    expect(await screen.findByText('Add Total Project Value in the KAM sheet, then press Refresh.')).toBeTruthy();
+    expect(await screen.findByText('Add Total Project Value in the KAM sheet, then press Sync from KAM.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Change team' })).toBeNull();
   });
 });

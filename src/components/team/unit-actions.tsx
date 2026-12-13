@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import type { MenuItem } from '@/components/ui/menu';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { errorText, type OrgMember, type OrgUnitNode } from '@/lib/org/org';
@@ -25,8 +27,27 @@ function useTreeRefresh() {
 }
 
 /** A small inline form that creates a department, a sub-department or a team. */
-export function AddUnit({ type, parentId, parentName, kinds }: { type: OrgUnitNode['type']; parentId?: string; parentName?: string; kinds?: string[] }) {
-  const [open, setOpen] = useState(false);
+export function AddUnit({
+  type,
+  parentId,
+  parentName,
+  kinds,
+  startOpen,
+  onClose,
+}: {
+  type: OrgUnitNode['type'];
+  parentId?: string;
+  parentName?: string;
+  kinds?: string[];
+  /** Opened from a menu: show the form straight away and tell the opener when it closes. */
+  startOpen?: boolean;
+  onClose?: () => void;
+}) {
+  const [open, setOpenState] = useState(!!startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onClose?.();
+  };
   const [name, setName] = useState('');
   const [kind, setKind] = useState('');
   const refresh = useTreeRefresh();
@@ -82,8 +103,12 @@ export function AddUnit({ type, parentId, parentName, kinds }: { type: OrgUnitNo
 }
 
 /** Rename or close a unit. Closing asks once and the server refuses while people or open units remain. */
-export function UnitEdit({ unit }: { unit: OrgUnitNode }) {
-  const [mode, setMode] = useState<'' | 'rename' | 'close'>('');
+export function UnitEdit({ unit, start, onClose }: { unit: OrgUnitNode; /** Opened from a menu: which form to show first. */ start?: 'rename' | 'close'; onClose?: () => void }) {
+  const [mode, setModeState] = useState<'' | 'rename' | 'close'>(start ?? '');
+  const setMode = (m: '' | 'rename' | 'close') => {
+    setModeState(m);
+    if (m === '') onClose?.();
+  };
   const [name, setName] = useState(unit.name);
   const refresh = useTreeRefresh();
   const done = () => {
@@ -166,7 +191,8 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
   const error = [appoint, remove, move].find((m) => m.isError);
   const canMove = unit.type === 'TEAM' && member.position === 'MEMBER' && otherTeams.length > 0;
   const canAppoint = !!unit.canAppointHead && member.position === 'MEMBER' && unit.type !== 'DEPARTMENT';
-  if (!canAppoint && !unit.canRemoveMembers) return null;
+  const canRemove = !!unit.canRemoveMembers || (!!unit.canRemoveTeamMembers && member.position === 'MEMBER');
+  if (!canAppoint && !canRemove) return null;
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
       {canAppoint && (
@@ -189,7 +215,7 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
           Move
         </Button>
       )}
-      {unit.canRemoveMembers &&
+      {canRemove &&
         (confirming ? (
           <span className="flex items-center gap-2">
             <span>Remove {member.name}?</span>
@@ -212,4 +238,88 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
       )}
     </span>
   );
+}
+
+/**
+ * The same three membership actions as MemberActions, as menu items for a member row:
+ * make Leader or Manager, move to another team, remove. Move and remove ask in a small dialog.
+ */
+export function useMembershipActions(unit: OrgUnitNode, member: OrgMember, otherTeams: OrgUnitNode[]): { items: MenuItem[]; error: string; node: React.ReactNode } {
+  const refresh = useTreeRefresh();
+  const [mode, setMode] = useState<'' | 'move' | 'remove'>('');
+  const [moveTo, setMoveTo] = useState('');
+  const headLabel = HEAD_LABEL[unit.type];
+  const appoint = useMutation({ mutationFn: () => api.request(`/memberships/${member.membershipId}`, { method: 'PATCH', body: { position: 'HEAD' } }), onSuccess: refresh });
+  const remove = useMutation({
+    mutationFn: () => api.request(`/memberships/${member.membershipId}`, { method: 'DELETE' }),
+    onSuccess: () => (setMode(''), refresh()),
+  });
+  const move = useMutation({
+    mutationFn: () => api.request(`/memberships/${member.membershipId}/move`, { method: 'POST', body: { unitId: moveTo } }),
+    onSuccess: () => (setMoveTo(''), setMode(''), refresh()),
+  });
+  const close = useCallback(() => setMode(''), []);
+  const canMove = unit.type === 'TEAM' && member.position === 'MEMBER' && otherTeams.length > 0;
+  const canAppoint = !!unit.canAppointHead && member.position === 'MEMBER' && unit.type !== 'DEPARTMENT';
+  const items: MenuItem[] = [];
+  if (canAppoint) items.push({ label: `Make ${headLabel}`, onSelect: () => appoint.mutate() });
+  if (unit.canRemoveMembers && canMove) items.push({ label: 'Move to another team', onSelect: () => (move.reset(), setMode('move')) });
+  if (unit.canRemoveMembers || (unit.canRemoveTeamMembers && member.position === 'MEMBER')) items.push({ label: `Remove from ${UNIT_LABEL[unit.type].toLowerCase()}`, danger: true, onSelect: () => (remove.reset(), setMode('remove')) });
+  const node = (
+    <>
+      {mode === 'move' && (
+        <Dialog title={`Move ${member.name}`} subtitle={`From ${unit.name}`} onClose={close}>
+          <div className="space-y-3">
+            <select
+              aria-label={`Move ${member.name} to another team`}
+              value={moveTo}
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              onChange={(e) => setMoveTo(e.target.value)}
+            >
+              <option value="">Move to…</option>
+              {otherTeams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {move.isError && (
+              <p role="alert" className="text-[13px] text-late-text">
+                {errorText(move.error)}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button type="button" disabled={!moveTo || move.isPending} onClick={() => move.mutate()}>
+                Move
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+      {mode === 'remove' && (
+        <Dialog title={`Remove ${member.name}?`} subtitle={`From ${unit.name}`} onClose={close}>
+          <div className="space-y-3">
+            <p className="text-sm">They leave {unit.name}. Their account stays.</p>
+            {remove.isError && (
+              <p role="alert" className="text-[13px] text-late-text">
+                {errorText(remove.error)}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                Remove
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Keep
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+  return { items, error: appoint.isError ? errorText(appoint.error) : '', node };
 }

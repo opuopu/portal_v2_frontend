@@ -15,6 +15,7 @@ const DEEP_LINKS = [
   new RegExp('^/meetings(\\?meeting=' + UUID + ')?$', 'i'),
   new RegExp('^/issues(\\?projectId=' + UUID + '(&issue=' + UUID + ')?|\\?issue=' + UUID + ')?$', 'i'),
   /^\/activity$/,
+  new RegExp('^/projects(/' + UUID + ')?$', 'i'),
 ];
 const safeUrl = (url) => (typeof url === 'string' && DEEP_LINKS.some((r) => r.test(url)) ? url : '/activity');
 

@@ -1,23 +1,37 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, Search } from 'lucide-react';
+import { dhakaTime } from '@/lib/work/kam-import';
+import { ApiError, api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
+import { X } from 'lucide-react';
+import { useTeamDashboard } from '@/lib/work/dashboard';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/auth/field';
+import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page';
 import { Pager } from '@/components/pager';
-import type { Project, ProjectStatus, StatusCounts, SyncStatus, PageMeta } from '@/lib/projects/types';
-import { ProjectRow, StaleBanner, StatusTabs } from './project-parts';
+import { statusFilterOf, type Project, type StatusCounts, type StatusFilter, type SyncStatus, type PageMeta } from '@/lib/projects/types';
+import { ProjectRow, ProjectTable, StaleBanner, StatusTabs, SyncNote } from './project-parts';
 
 const LIMIT = 20;
 
-export function ProjectList() {
-  const [status, setStatus] = useState<ProjectStatus | ''>('');
-  const [show, setShow] = useState<'all' | 'mine' | 'none'>('all');
+type Show = 'all' | 'mine' | 'none';
+
+export function ProjectList({ team: teamParam, scope, status: statusParam }: { /** T-322: start filtered to this team (?team=). */ team?: string; /** T-322: "noteam" with a team = that Sales team's projects with no Operation team. */ scope?: string; /** T-322: start on this status (?status=); a team link with none starts on Open. */ status?: string } = {}) {
+  const [team, setTeam] = useState<string | null>(teamParam || null);
+  const [noOps, setNoOps] = useState(scope === 'noteam');
+  const access = useAccess().data;
+  // The team's name comes from the dashboard answer the person just left; without it (or without a dashboard) the chip says "One team".
+  const teamName = useTeamDashboard({ enabled: !!team && access?.capabilities?.canSeeDashboard === true }).data?.teams.find((t) => t.teamId === team)?.teamName ?? 'One team';
+  // The dashboard boxes count open projects, so a team link starts on Open.
+  const [status, setStatus] = useState<StatusFilter>(statusFilterOf(statusParam) ?? (teamParam ? 'open' : ''));
+  const [show, setShow] = useState<Show>('all');
   const mine = show === 'mine';
   // ADR 0048: projects with no sales team, for Super Admin, the Sales Head and Sales Managers to fix.
-  const canSeeNoTeam = !!useAccess().data?.capabilities?.canSeeNoTeamProjects;
+  const canSeeNoTeam = !!access?.capabilities?.canSeeNoTeamProjects;
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -25,14 +39,18 @@ export function ProjectList() {
   const shared = new URLSearchParams({ mine: String(mine) });
   if (search) shared.set('search', search);
   if (show === 'none') shared.set('salesTeam', 'none');
+  if (team) shared.set('teamId', team);
+  // ?scope=noteam alone (an Operation manager's dashboard box): every project with no Operation team yet.
+  if (noOps) shared.set('operationTeam', 'none');
 
   const sync = useQuery({ queryKey: ['sync-status'], queryFn: () => api.request<SyncStatus>('/sync/status'), refetchInterval: 60_000 });
   const counts = useQuery({
-    queryKey: ['projects', 'counts', show, search],
+    queryKey: ['projects', 'counts', show, search, team, noOps],
     queryFn: () => api.request<StatusCounts>(`/projects/counts?${shared}`),
+    placeholderData: keepPreviousData,
   });
   const list = useQuery({
-    queryKey: ['projects', 'list', show, search, status, page],
+    queryKey: ['projects', 'list', show, search, status, page, team, noOps],
     queryFn: () => {
       const q = new URLSearchParams(shared);
       q.set('page', String(page));
@@ -40,33 +58,43 @@ export function ProjectList() {
       if (status) q.set('status', status);
       return api.requestFull<Project[], PageMeta>(`/projects?${q}`);
     },
+    // The old rows stay, dimmed, while the next page or filter loads, so the table does not jump.
+    placeholderData: keepPreviousData,
   });
 
   const rows = list.data?.data ?? [];
-  const filtered = !!status || show !== 'all' || !!search;
+  const filtered = !!status || show !== 'all' || !!search || !!team;
   const reset = () => setPage(1);
+  // E2E finding: an Operation manager fills every project with no Operation team from the KAM sheet in one press.
+  const qc = useQueryClient();
+  const fillAll = useMutation({
+    mutationFn: () => api.request<{ message: string }>('/work/kam-fill-no-team', { method: 'POST', body: {} }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['projects'] }),
+  });
+  const clearAll = () => {
+    setStatus('');
+    setShow('all');
+    setTeam(null);
+    setNoOps(false);
+    setDraft('');
+    setSearch('');
+    reset();
+  };
+
+  const scopes: [Show, string][] = [
+    ['all', 'All projects'],
+    ['mine', 'My projects'],
+    ...(canSeeNoTeam ? ([['none', 'No team']] as [Show, string][]) : []),
+  ];
 
   return (
-    <section className="space-y-6">
-      <h1>Projects</h1>
+    <section className="space-y-4">
+      <PageHeader title="Projects" subtitle="Every order from the KAM sheet that you can open." actions={<SyncNote status={sync.data} />} />
       <StaleBanner status={sync.data} />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div role="group" aria-label="Show" className="flex gap-2">
-          <Button variant={show === 'all' ? 'default' : 'outline'} size="sm" aria-pressed={show === 'all'} onClick={() => { setShow('all'); reset(); }}>
-            All projects
-          </Button>
-          <Button variant={show === 'mine' ? 'default' : 'outline'} size="sm" aria-pressed={show === 'mine'} onClick={() => { setShow('mine'); reset(); }}>
-            My projects
-          </Button>
-          {canSeeNoTeam && (
-            <Button variant={show === 'none' ? 'default' : 'outline'} size="sm" aria-pressed={show === 'none'} onClick={() => { setShow('none'); reset(); }}>
-              No team
-            </Button>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <form
-          className="flex items-end gap-2"
+          className="flex w-full items-center gap-2 sm:w-auto"
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
@@ -74,30 +102,128 @@ export function ProjectList() {
             reset();
           }}
         >
-          <Field id="project-search" label="Search" placeholder="Order, profile or client" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <div className="relative w-full sm:w-[380px]">
+            <label htmlFor="project-search" className="sr-only">
+              Search
+            </label>
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-icon" />
+            <Input
+              id="project-search"
+              type="search"
+              className="bg-paper pl-9"
+              placeholder="Search by order, profile or client"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                // Emptying the box takes the search off straight away.
+                if (e.target.value === '' && search) {
+                  setSearch('');
+                  reset();
+                }
+              }}
+            />
+          </div>
           <Button type="submit" variant="outline">
             Search
           </Button>
         </form>
+
+        <div role="group" aria-label="Show" className="flex items-center gap-0.5 rounded-lg bg-paper shadow-card p-0.5">
+          {scopes.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={show === k}
+              onClick={() => {
+                setShow(k);
+                reset();
+              }}
+              className={cn(
+                'h-8 rounded-md px-3 text-[13px] font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+                show === k ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {(team || noOps) && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Team filter">
+          {team && (<span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft pr-1 pl-3 text-[13px] font-medium text-brand">
+            {teamName}
+            <button
+              type="button"
+              aria-label="Remove team filter"
+              onClick={() => {
+                setTeam(null);
+                setNoOps(false);
+                reset();
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-paper"
+            >
+              <X aria-hidden className="h-3 w-3" />
+            </button>
+          </span>)}
+          {noOps && (
+            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-[13px] font-medium text-chip-warn-ink">
+              No Operation team
+              <button
+                type="button"
+                aria-label="Remove no Operation team filter"
+                onClick={() => {
+                  setNoOps(false);
+                  reset();
+                }}
+                className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-paper"
+              >
+                <X aria-hidden className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {noOps && !team && (
+            <Button type="button" size="sm" variant="outline" disabled={fillAll.isPending} onClick={() => fillAll.mutate()}>
+              <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', fillAll.isPending && 'animate-spin')} />
+              {fillAll.isPending ? 'Syncing…' : 'Sync all from KAM'}
+            </Button>
+          )}
+          {noOps && !team && (fillAll.data || fillAll.isError) && (
+            <p role="status" className={cn('text-[13px]', fillAll.isError ? 'text-late-text' : 'text-ink-2')}>
+              {fillAll.isError
+                ? fillAll.error instanceof ApiError && fillAll.error.message
+                  ? fillAll.error.message
+                  : "Couldn't sync. Try again."
+                : `${fillAll.data?.message ?? ''} · Synced ${dhakaTime(new Date(fillAll.submittedAt).toISOString())}`}
+            </p>
+          )}
+        </div>
+      )}
 
       <StatusTabs counts={counts.data} value={status} onChange={(v) => { setStatus(v); reset(); }} />
 
-      {list.isLoading && <p className="text-muted-foreground">Loading…</p>}
-      {list.isError && <p role="alert" className="text-late-text">{list.error.message}</p>}
+      {list.isLoading && <p className="rounded-xl bg-paper shadow-card px-4 py-10 text-center text-sm text-ink-2">Loading…</p>}
+      {list.isError && <p role="alert" className="rounded-xl bg-paper shadow-card px-4 py-4 text-sm text-late-text">{list.error.message}</p>}
       {list.isSuccess && rows.length === 0 && (
-        <p className="text-muted-foreground">
-          {filtered
-            ? 'No projects match. Clear the filters to see everything you can open.'
-            : 'No projects yet. They appear here after the sheet syncs.'}
-        </p>
+        <div className="rounded-xl bg-paper shadow-card px-4 py-10 text-center">
+          <p className="text-sm text-ink-2">
+            {filtered
+              ? 'No projects match. Clear the filters to see everything you can open.'
+              : 'No projects yet. They appear here after the sheet syncs.'}
+          </p>
+          {filtered && (
+            <Button variant="outline" size="sm" className="mt-3" onClick={clearAll}>
+              Clear filters
+            </Button>
+          )}
+        </div>
       )}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line">
+        <ProjectTable dim={list.isPlaceholderData}>
           {rows.map((p) => (
             <ProjectRow key={p.id} project={p} />
           ))}
-        </ul>
+        </ProjectTable>
       )}
       <Pager meta={list.data?.meta} onPage={setPage} />
     </section>

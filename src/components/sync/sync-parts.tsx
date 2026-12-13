@@ -1,3 +1,5 @@
+import { RefreshCw } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { RowMenu } from '@/components/ui/menu';
 import { Button } from '@/components/ui/button';
@@ -7,10 +9,10 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never';
 
 /** The current sheet, when it last synced, and the last error if there is one. */
-export function StatusPanel({ status, canSyncNow, onSyncNow, busy, message }: {
+export function StatusPanel({ status, onSyncStatus, busy, message }: {
   status: SyncStatus | undefined;
-  canSyncNow: boolean;
-  onSyncNow: () => void;
+  /** ADR 0058: shown only when the status says canSyncStatus. */
+  onSyncStatus: () => void;
   busy?: boolean;
   message?: string;
 }) {
@@ -45,10 +47,11 @@ export function StatusPanel({ status, canSyncNow, onSyncNow, busy, message }: {
           The last sync stopped: {status.lastError}. Projects keep their last good data until this is fixed.
         </p>
       )}
-      {canSyncNow && status.registered && (
+      {status.canSyncStatus && status.registered && (
         <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={onSyncNow} disabled={busy}>
-            Sync now
+          <Button variant="outline" onClick={onSyncStatus} disabled={busy}>
+            <RefreshCw aria-hidden className={cn('h-4 w-4', busy && 'animate-spin')} />
+            {busy ? 'Syncing…' : 'Sync status now'}
           </Button>
           {message && <span role="status" className="text-[13px] text-ink-2">{message}</span>}
         </div>
@@ -60,7 +63,7 @@ export function StatusPanel({ status, canSyncNow, onSyncNow, busy, message }: {
 export function SourceList({ sources }: { sources: SheetSource[] }) {
   if (sources.length === 0) return <p className="text-sm text-muted-foreground">No sheet has been registered yet.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -89,7 +92,7 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
 export function UnmappedList({ items, renderAction }: { items: Unmapped[]; renderAction: (text: string) => React.ReactNode }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Every team name in the sheet is mapped.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -119,7 +122,7 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
 export function IssueRows({ issues }: { issues: SyncIssue[] }) {
   if (issues.length === 0) return <p className="text-sm text-muted-foreground">Nothing is waiting. Every row imported.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>
@@ -151,7 +154,7 @@ export function IssueRows({ issues }: { issues: SyncIssue[] }) {
 export function AliasList({ aliases, onRemove, busy }: { aliases: Alias[]; onRemove: (id: string) => void; busy?: boolean }) {
   if (aliases.length === 0) return <p className="text-sm text-muted-foreground">No team names are mapped yet.</p>;
   return (
-    <div className="overflow-auto rounded-xl border border-line bg-paper">
+    <div className="overflow-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
           <tr>

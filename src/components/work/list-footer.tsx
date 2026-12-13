@@ -37,7 +37,7 @@ export function ListFooter({
         <div aria-label="Loading more" className="flex flex-col">
           {Array.from({ length: 3 }, (_, i) =>
             card ? (
-              <div key={i} className="mt-3 h-[88px] animate-pulse rounded-xl bg-white" />
+              <div key={i} className="mt-3 h-[88px] animate-pulse rounded-xl bg-paper" />
             ) : (
               <div key={i} className="flex items-center gap-3 border-b border-[var(--mw-divider)] px-4 py-[10px]">
                 <div className="h-[46px] w-[46px] shrink-0 animate-pulse rounded-full bg-[var(--mw-page)]" />

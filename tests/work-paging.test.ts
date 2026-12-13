@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_OPEN_PARAM, mergeSince, nextOpenParam, withParam } from '../src/lib/work/paging';
+import { mergeSince, withParam } from '../src/lib/work/paging';
 
 // T-195 / ADR 0041: merging changed rows and chaining the Open tab's two lists.
 
@@ -25,16 +25,6 @@ describe('mergeSince', () => {
 
   it('with nothing loaded the fresh rows become page one', () => {
     expect(mergeSince([], [r('a')], [])).toEqual([[r('a')]]);
-  });
-});
-
-describe('Open tab chaining', () => {
-  it('pages the queue, then starts the open projects, then ends', () => {
-    expect(FIRST_OPEN_PARAM).toEqual({ source: 'queue', cursor: null });
-    expect(nextOpenParam({ source: 'queue', nextCursor: 'q2' })).toEqual({ source: 'queue', cursor: 'q2' });
-    expect(nextOpenParam({ source: 'queue', nextCursor: null })).toEqual({ source: 'open', cursor: null });
-    expect(nextOpenParam({ source: 'open', nextCursor: 'o2' })).toEqual({ source: 'open', cursor: 'o2' });
-    expect(nextOpenParam({ source: 'open', nextCursor: null })).toBeUndefined();
   });
 });
 

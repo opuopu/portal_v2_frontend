@@ -1,6 +1,14 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('../src/lib/api', () => ({
+  api: { request: vi.fn().mockResolvedValue(null) },
+  ApiError: class extends Error {},
+}));
+
 import { UnitCard } from '../src/components/team/org-tree';
 import type { OrgMe, OrgUnitNode } from '../src/lib/org/org';
 
@@ -48,9 +56,15 @@ describe('team unit actions', () => {
 
   it('shows the Leader first with designations, and the access link only when the caller can block or grant', () => {
     show({ ...TEAM_LEADER, canBlock: true, canGrantTools: true });
-    const rows = screen.getAllByRole('listitem');
+    const rows = screen.getAllByRole('row').slice(1); // the first row is the table heading
     expect(rows[0].textContent).toContain('Lena Lead');
-    expect(rows[0].textContent).toContain('Leader · Developer');
-    expect(screen.getAllByText('Manage access')).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Developer');
+    expect(rows[0].textContent).toContain('Leader');
+    // T-321: the access link is now an item in each member's menu.
+    const menus = screen.getAllByRole('button', { name: /^Actions for (Lena Lead|Max Member)$/ });
+    expect(menus).toHaveLength(2);
+    fireEvent.click(menus[1]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Manage access' }));
+    expect(push).toHaveBeenCalledWith('/users?q=E2');
   });
 });

@@ -180,9 +180,14 @@ describe('open project on a live notice', () => {
     await screen.findByText('Message number 1');
     await waitFor(() => expect(request).toHaveBeenCalledWith('/notifications/read-item', { method: 'POST', body: { projectId: 'p1', itemId: 'i1' } }));
 
+    const stageCalls = () => request.mock.calls.filter((c) => c[0] === '/work/projects/p1/work-stage').length;
+    await waitFor(() => expect(stageCalls()).toBeGreaterThan(0));
+    const before = stageCalls();
     latest = 2;
     act(() => emitWorkNotice('p1'));
     expect(await screen.findByText('Message number 2')).toBeTruthy();
+    // E2E finding: the other side's reply moves the turn line ("Waiting on Ops") at once, not after a reload.
+    await waitFor(() => expect(stageCalls()).toBeGreaterThan(before));
     expect(request).toHaveBeenCalledWith(expect.stringMatching(/^\/work\/projects\/p1\/changes\?sinceEventId=1/));
     expect(screen.queryByText(/new update/)).toBeNull();
     expect(screen.queryByRole('button', { name: /new messages?/ })).toBeNull();

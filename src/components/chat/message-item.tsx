@@ -20,8 +20,8 @@ import { seenBy } from '@/lib/chat/live';
 import { Linkified } from './linkify';
 import { glyphOf, isManager, REACTIONS, useMessageContext } from './message-context';
 
-// Each sender gets one steady name colour, as in WhatsApp groups. All pass 4.5 to 1 on white.
-const NAME_COLOURS = ['#1d5fd1', '#6d28d9', '#b45309', '#be185d', '#0e7490', '#15803d', '#92400e', '#4338ca'];
+// Each sender gets one steady name colour. The colours are theme tokens (globals.css); all pass 4.5 to 1 on white.
+const NAME_COLOURS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `var(--chat-name-${n})`);
 export const nameColour = (id: string): string => {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -44,7 +44,7 @@ function Body({ text, mentioned, everyone }: { text: string; mentioned: string[]
     <>
       {parts.map((p, i) =>
         i % 2 === 1 ? (
-          <strong key={i} className="font-medium">
+          <strong key={i} className="font-semibold text-brand">
             {p}
           </strong>
         ) : (
@@ -97,7 +97,7 @@ function Actions({ m, mine, onEdit, open, setOpen }: { m: Message; mine: boolean
         type="button"
         aria-label={label}
         aria-expanded={open}
-        className="flex h-6 w-6 items-center justify-center rounded-full text-bubble-meta opacity-100 focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+        className={cn('flex h-6 w-6 items-center justify-center rounded-full text-bubble-meta opacity-100 focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100', mine ? 'md:bg-bubble-out' : 'md:bg-paper')}
         onClick={() => setOpen(!open)}
       >
         <ChevronDown aria-hidden className="h-5 w-5" />
@@ -326,7 +326,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
   if (m.type === 'SYSTEM') {
     return (
       <div className="my-3 flex justify-center">
-        <p className="max-w-[80%] text-center text-xs leading-5 text-ink-2 [overflow-wrap:anywhere]">
+        <p className="bubble-shadow max-w-[80%] rounded-lg bg-paper/90 px-3 py-1 text-center text-xs leading-5 text-ink-2 [overflow-wrap:anywhere]">
           <Linkified text={m.body ?? ''} /> <span className="text-xs">{clock(m.createdAt)}</span>
           {ctx.projectId && m.clientId.startsWith('issue-') && (
             <>
@@ -355,7 +355,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
       <div className={cn('flex w-full items-start gap-2', mine && 'justify-end')}>
         {selecting && <input type="checkbox" aria-label="Select message" checked={picked} onChange={() => ctx.toggleSelect(m.id)} onClick={(e) => e.stopPropagation()} className="mt-2 h-[18px] w-[18px] shrink-0 accent-brand" />}
       {!mine && (
-        <span aria-hidden className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium text-ink-2', !showSender && 'invisible')}>
+        <span aria-hidden className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper text-[11px] font-medium text-ink-2', !showSender && 'invisible')}>
           {initialsOf(m.sender.fullName)}
         </span>
       )}
@@ -380,14 +380,14 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
           }}
           onTouchEnd={stopPress}
           onTouchMove={stopPress}
-          className={cn('bubble-shadow relative min-w-0 rounded-lg px-3 py-2 text-sm [overflow-wrap:anywhere]', mine ? 'bg-bubble-out' : 'border border-line bg-bubble-in', !mine && m.mentionIds.includes(ctx.myId) && 'outline outline-1 outline-brand', m.pinned && 'border-l-4 border-l-accent-bar')}>
-          {showSender && !mine && <span className="block text-[13px] leading-5 font-medium text-ink">{m.sender.fullName}</span>}
+          className={cn('bubble-shadow relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 text-sm leading-[1.45] text-chat-text [overflow-wrap:anywhere]', mine ? 'bg-bubble-out' : 'bg-paper', startsRun && (mine ? 'rounded-tr-none' : 'rounded-tl-none'), !mine && m.mentionIds.includes(ctx.myId) && 'outline outline-1 outline-brand', m.pinned && 'border-l-4 border-l-accent-bar')}>
+          {showSender && !mine && <span className="block pr-6 text-[12.5px] leading-[1.4] font-medium" style={{ color: nameColour(m.sender.id) }}>{m.sender.fullName}</span>}
           {m.forwarded && !m.deleted && <span className="mb-0.5 block text-xs italic text-bubble-meta">Forwarded</span>}
           {m.replyTo && !m.deleted && (
             <button
               type="button"
               aria-label={`Go to the message from ${m.replyTo.sender.fullName}`}
-              className="mb-1 block w-full rounded-md border-l-4 bg-black/[0.06] px-2.5 py-1.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-ring"
+              className="mb-1 block w-full rounded-md border-l-4 bg-ink/[0.06] px-2.5 py-1.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-ring"
               style={{ borderLeftColor: nameColour(m.replyTo.sender.id) }}
               onClick={() => ctx.jumpTo(m.replyTo!.id)}
             >
@@ -404,7 +404,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
               <Attachments items={m.attachments} />
               {hasLink(m.body) && <LinkPreviewCard messageId={m.id} />}
               {m.body && (
-                <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+                <p className="whitespace-pre-wrap text-sm leading-[1.45] text-chat-text [overflow-wrap:anywhere]">
                   <Body text={m.body} mentioned={mentioned} everyone={m.mentionIds.length > 1 && /(^|\s)@all\b/.test(m.body)} />
                   <span aria-hidden className="inline-block" style={{ width: metaWidth }} />
                 </p>
@@ -412,7 +412,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
             </>
           )}
           {!editing && (
-            <p className={cn('flex items-center justify-end gap-1.5 text-[11px] text-bubble-meta', inlineMeta ? 'absolute right-3 bottom-1.5' : '-mb-0.5 mt-0.5')}>
+            <p className={cn('flex items-center justify-end gap-1.5 text-[11px] text-bubble-meta', inlineMeta ? 'absolute right-[9px] bottom-1' : '-mb-0.5 mt-0.5')}>
               {ctx.starred.has(m.id) && !m.deleted && <Star aria-label="Starred" role="img" className="h-3 w-3 fill-current" />}
               {m.pinned && <span>pinned</span>}
               {m.editedAt && !m.deleted && (
@@ -427,7 +427,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
         </div>
         {!m.deleted && !editing && !selecting && <Actions m={m} mine={mine} onEdit={() => setEditing(true)} open={menuOpen} setOpen={setMenuOpen} />}
         {!m.deleted && !editing && m.attachments.length > 0 && (
-          <button type="button" aria-label="Forward this media" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-wallpaper text-bubble-meta opacity-100 focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" onClick={() => setFwd(true)}>
+          <button type="button" aria-label="Forward this media" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-bubble-meta opacity-100 focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" onClick={() => setFwd(true)}>
             <Forward aria-hidden className="h-4 w-4" />
           </button>
         )}
@@ -466,22 +466,22 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
 }
 
 /** A message still being sent, or one that failed. The text stays on screen until it is sent or discarded. */
-export function PendingItem({ pending, onRetry, onDiscard }: { pending: PendingMessage; onRetry: (clientId: string) => void; onDiscard: (clientId: string) => void }) {
+export function PendingItem({ pending, startsRun = false, onRetry, onDiscard }: { pending: PendingMessage; startsRun?: boolean; onRetry: (clientId: string) => void; onDiscard: (clientId: string) => void }) {
   const failed = pending.status === 'failed';
   return (
     <div className="flex flex-col items-end">
-      <div className={cn('max-w-[85%] rounded-lg border px-2.5 py-1.5 sm:max-w-[70%]', failed ? 'border-late-text bg-late-bg' : 'border-transparent bg-bubble-out opacity-80')}>
+      <div className={cn('bubble-shadow max-w-[85%] rounded-lg border px-[9px] pt-1.5 pb-2 sm:max-w-[65%]', startsRun && 'rounded-tr-none', failed ? 'border-late-text bg-late-bg' : 'border-transparent bg-bubble-out opacity-80')}>
         {pending.options?.attachments?.map((a) => (
           <p key={a.key} className="mb-1 text-sm text-ink-2">
             {a.name}
           </p>
         ))}
         {pending.body && (
-          <p className="whitespace-pre-wrap break-words text-sm">
+          <p className="whitespace-pre-wrap break-words text-sm leading-[1.45] text-chat-text">
             <Linkified text={pending.body} />
           </p>
         )}
-        <p className="mt-1 flex items-center justify-end gap-2 text-xs">
+        <p className="mt-1 flex items-center justify-end gap-2 text-[11px]">
           {failed ? (
             <>
               <span role="alert" className="text-late-text">
