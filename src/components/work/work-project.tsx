@@ -863,6 +863,11 @@ export function ProjectPane({
             setDialog(null);
             if (r.project) apply(r.project);
             else void pull(false).catch(() => undefined);
+            // The order's team and assignee change too (ADR 0075), and the list shows the team.
+            void qc.invalidateQueries({ queryKey: workStageKey(projectId) });
+            void qc.invalidateQueries({ queryKey: ['work', 'list'] });
+            void qc.invalidateQueries({ queryKey: ['work', 'open-tab'] });
+            void qc.invalidateQueries({ queryKey: ['work', 'search-groups'] });
             notify({ text: `Team changed to ${r.teamName}` });
           }}
         />
@@ -880,7 +885,8 @@ export function ProjectPane({
         </Dialog>
       )}
       {dialog === 'followers' && (
-        <Dialog title="People from the old team" subtitle="They kept this thread after the project moved to your team. Remove anyone who no longer needs it." onClose={() => setDialog(null)}>
+        <Dialog title="People from the old team" onClose={() => setDialog(null)}>
+          <p className="mt-1 text-[13px] leading-5 text-ink-2">They kept this thread after the project moved to your team. Remove anyone who no longer needs it.</p>
           <ul className="mt-3 flex flex-col gap-2">
             {(view.followers ?? []).map((f) => (
               <li key={f.userId} data-follower={f.userId} className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2">
