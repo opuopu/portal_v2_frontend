@@ -490,9 +490,9 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   // T-333 / ADR 0070, T-339 / ADR 0073: the buttons under the latest message (the receiver's Acknowledged and Done,
   // Clear for either side).
   const turn = stageQ.data?.turn;
-  const turnSlot = turn?.canAct && turn.latestItemId ? { itemId: turn.latestItemId, node: <TurnButtons projectId={projectId} turn={turn} /> } : null;
-  // Close ticket is always in the ⋯ menu for anyone who works on the thread, whoever the thread waits on, so nobody
-  // has to reply first. The server answers when there is nothing open to close.
+  const turnSlot = turn?.canAct && turn.latestItemId ? { itemId: turn.latestItemId, node: <TurnButtons projectId={projectId} turn={turn} onDone={() => void pull(false).catch(() => undefined)} /> } : null;
+  // Close ticket is in the ⋯ menu for anyone who works on the thread, whoever it waits on, but only while the ticket
+  // is open (waiting on Operation or Sales; ADR 0095 §6), so nobody has to reply first.
   const turnDone = useTurnDone(projectId);
   const [closing, setClosing] = useState(false);
   const closeTicket = async () => {
@@ -501,6 +501,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       const r = await postTurn(projectId, 'CLEAR');
       turnDone(r?.turn);
       notify({ text: 'Ticket closed' });
+      // The "Ticket closed by X" line shows under the message at once.
+      void pull(false).catch(() => undefined);
     } catch (e) {
       notify({ text: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't close the ticket. Try again.", error: true });
     } finally {
@@ -603,7 +605,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const empty = view.items.length === 0 && view.events.length === 0;
   // T-320: Sync from KAM and Mute live in the "More actions" menu (ADR 0085: no Close project). A press while one is running is ignored.
   const moreItems: MenuItem[] = [
-    ...(mySide ? [{ label: closing ? 'Closing…' : 'Close ticket', onSelect: () => void (closing || closeTicket()) }] : []),
+    ...(mySide && turn?.canClear ? [{ label: closing ? 'Closing…' : 'Close ticket', onSelect: () => void (closing || closeTicket()) }] : []),
     ...(view.canKamFill
       ? [
           {

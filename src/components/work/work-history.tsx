@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Check, CheckCheck, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
+import { Calendar, Check, CheckCheck, ChevronDown, CircleCheck, CircleDot, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -489,10 +489,23 @@ export function ItemBubble({
   const marks = events
     .filter(isReplyEvent)
     .map((e) => ({ id: e.id, how: String(e.meta?.how) as ReplyHow, by: String(e.meta?.by || e.actor?.fullName || 'Someone'), at: e.at }));
+  // 2026-12-14: the ticket's own open and close lines carry an icon, so both are easy to spot in the thread.
   const lines = events
     .filter((e) => !isReplyEvent(e))
-    .map(threadLine)
-    .filter((l): l is string => l !== null);
+    .map((e) => {
+      const text = threadLine(e);
+      if (text === null) return null;
+      const opened = (e.type as string) === 'TICKET_OPENED';
+      const closed = e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED';
+      return (
+        <span key={e.id} data-ticket-line={opened ? 'opened' : closed ? 'closed' : undefined} className="inline-flex items-center gap-1">
+          {opened && <CircleDot aria-hidden className="h-3.5 w-3.5 shrink-0 text-chip-ack-ink" />}
+          {closed && <CircleCheck aria-hidden className="h-3.5 w-3.5 shrink-0 text-chip-done-ink" />}
+          {closed ? text.replace(/^✓\s*/, '') : text}
+        </span>
+      );
+    })
+    .filter((l): l is React.JSX.Element => l !== null);
   const visible = lines.length > 3 && !showAll ? lines.slice(-2) : lines;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
@@ -600,8 +613,8 @@ export function ItemBubble({
           {marks.map((m) => (
             <MarkLine key={m.id} how={m.how} by={m.by} at={m.at} />
           ))}
-          {visible.map((l, i) => (
-            <LogLine key={i}>{l}</LogLine>
+          {visible.map((l) => (
+            <LogLine key={l.key}>{l}</LogLine>
           ))}
           {lines.length > 3 && !showAll && (
             <button type="button" onClick={() => setShowAll(true)} className="text-xs text-ink-2 underline">

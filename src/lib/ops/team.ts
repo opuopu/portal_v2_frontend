@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import { forViewer } from '@/lib/auth/wording';
 import { TEXT } from '@/lib/shifts';
 
 // T-305 (ADR 0060): the Lead's backup, Off today, ticket hours and a profile's default Ops team.
@@ -52,10 +53,10 @@ const KNOWN: RegExp[] = [
 export function opsTeamError(e: unknown): string {
   if (!(e instanceof ApiError)) return TEXT.noConnection;
   if (e.status === 429) return TEXT.tooMany;
-  if (KNOWN.some((r) => r.test(e.message))) return e.message;
-  if (e.status === 403) return TEXT.notAllowed;
+  if (KNOWN.some((r) => r.test(e.message))) return forViewer(e.message);
+  if (e.status === 403) return forViewer(TEXT.notAllowed);
   if (e.status === 404) return 'This is no longer here. Reload and try again.';
-  return TEXT.unexpected;
+  return forViewer(TEXT.unexpected);
 }
 
 export const isForbidden = (e: unknown): boolean => e instanceof ApiError && e.status === 403;

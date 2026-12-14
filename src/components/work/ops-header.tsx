@@ -286,7 +286,8 @@ const TURN_ERROR = "Couldn't save. Try again.";
  * tickets and waits on nobody until the next message), Close for either side (ADR 0085: it ends the ticket, the thread
  * stays in Projects) and, for a Sales receiver, Sent to client.
  */
-export function TurnButtons({ projectId, turn }: { projectId: string; turn: ThreadTurn }) {
+/** `onDone`: the thread pulls its new events, so the log line under the message shows at once (2026-12-14). */
+export function TurnButtons({ projectId, turn, onDone }: { projectId: string; turn: ThreadTurn; onDone?: () => void }) {
   const done = useTurnDone(projectId);
   const [busy, setBusy] = useState<TurnAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -304,6 +305,7 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
     try {
       const r = await postTurn(projectId, action);
       done(r?.turn);
+      onDone?.();
     } catch (e) {
       setError(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : TURN_ERROR);
     } finally {

@@ -706,7 +706,16 @@ describe('whose turn (T-333)', () => {
     expect([...document.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['ACKNOWLEDGED', 'DONE']);
     expect(document.querySelector('[data-mark="DONE"]')?.textContent).toMatch(/^Done by Sabbir Khan · /);
     expect(document.querySelector('[data-mark="DONE"] svg')).toBeTruthy();
-    expect(screen.getByText('✓ Ticket closed by Sabbir Khan')).toBeTruthy();
+    expect(document.querySelector('[data-ticket-line="closed"]')?.textContent).toBe('Ticket closed by Sabbir Khan');
+    expect(document.querySelector('[data-ticket-line="closed"] svg')).toBeTruthy();
+  });
+
+  it('2026-12-14: shows "Ticket opened" with its icon under the message that opened it', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const opened = { id: 'o1', itemId: 'i1', type: 'TICKET_OPENED', meta: { type: 'THREAD', side: 'OPERATION', line: 'Ticket opened · waiting on Operation' }, at: '2026-12-07T10:30:00.000Z', actor: null } as never;
+    render(<ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[opened]} mySide="SALES" first actions={actions} />);
+    expect(document.querySelector('[data-ticket-line="opened"]')?.textContent).toBe('Ticket opened · waiting on Operation');
+    expect(document.querySelector('[data-ticket-line="opened"] svg')).toBeTruthy();
   });
 
   it('2026-12-14: hides an answer already pressed on the latest message; the others stay', () => {

@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { rememberViewer } from '@/lib/auth/wording';
 
 export type MenuKey = 'my-work' | 'projects' | 'issues' | 'chat' | 'team' | 'more';
 export type ToolPermission =
@@ -62,5 +63,12 @@ export const seesSalesDesk = (access: Access | undefined): boolean => access?.ca
 
 /** What the backend says this person may open. Only used to hide menu items; routes still check themselves. */
 export function useAccess() {
-  return useQuery({ queryKey: ['access'], queryFn: () => api.request<Access>('/auth/me/access') });
+  return useQuery({
+    queryKey: ['access'],
+    queryFn: async () => {
+      const a = await api.request<Access>('/auth/me/access');
+      rememberViewer(a);
+      return a;
+    },
+  });
 }

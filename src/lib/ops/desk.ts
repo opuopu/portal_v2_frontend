@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import { forViewer } from '@/lib/auth/wording';
 import { TEXT } from '@/lib/shifts';
 
 // T-303, T-304 (ADR 0060 §6, C8): the Ops desk for an Ops Lead, the backup standing in and Operation Managers.
@@ -181,11 +182,11 @@ const KNOWN: RegExp[] = [
 /** The message for a refused action on the desk: the server's own words when they are plain, never technical text. */
 export function deskError(e: unknown): string {
   if (!(e instanceof ApiError)) return TEXT.noConnection;
-  if (KNOWN.some((r) => r.test(e.message))) return e.message;
+  if (KNOWN.some((r) => r.test(e.message))) return forViewer(e.message);
   if (e.status === 429) return TEXT.tooMany;
-  if (e.status === 403) return TEXT.notAllowed;
+  if (e.status === 403) return forViewer(TEXT.notAllowed);
   if (e.status === 404) return DESK_TEXT.gone;
-  return TEXT.unexpected;
+  return forViewer(TEXT.unexpected);
 }
 
 export const isForbidden = (e: unknown): boolean => e instanceof ApiError && e.status === 403;

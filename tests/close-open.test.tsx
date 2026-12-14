@@ -166,13 +166,18 @@ describe('own post refreshes the Open list', () => {
     off();
   });
 
-  it('Close ticket is always in the More actions menu and posts CLEAR, so nobody has to reply first', async () => {
+  const closeCase = async (canClear: boolean) => {
     vi.resetModules();
     const base = {
       project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
       items: [], events: [], open: true, canClose: true,
     };
+    const turn = {
+      side: canClear ? 'OPERATION' : null, since: null, ageMinutes: null, preview: null, latestItemId: null, cleared: null, clientIssue: null,
+      line: canClear ? 'Waiting on Operation · 1m' : 'All clear', turnLine: '', canAct: false, marked: [], canClear, canSendToClient: false, canResolveIssue: false, reopenable: null,
+    };
     const request = vi.fn(async (path: string, _init?: unknown) => {
+      if (path.includes('/work-stage')) return { ...base, turn };
       if (path === '/work/quick-phrases') return { SALES: [], OPERATION: [] };
       if (path === '/notifications/read-item') return { count: 0 };
       return base;
@@ -187,9 +192,24 @@ describe('own post refreshes the Open list', () => {
         <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
       </RQ.QueryClientProvider>,
     );
+    return { request, notify };
+  };
+
+  it('Close ticket is in the More actions menu while the ticket is open and posts CLEAR, so nobody has to reply first', async () => {
+    const { request, notify } = await closeCase(true);
+    await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Close ticket' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close ticket' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
+  });
+
+  it('ADR 0095 §6: no Close ticket while the thread waits on nobody', async () => {
+    const { request } = await closeCase(false);
+    await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
+    // The menu may have nothing else in it, so it may not show at all.
+    const more = screen.queryByRole('button', { name: 'More actions' });
+    if (more) fireEvent.click(more);
+    expect(screen.queryByRole('menuitem', { name: 'Close ticket' })).toBeNull();
   });
 });

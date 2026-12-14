@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import { forViewer } from '@/lib/auth/wording';
 import type { ProjectHead } from '@/lib/work/v2';
 
 // T-285 (ADR 0060 §3.2, §5.3): the search groups and the held-by line. All text is from docs/03-design/v4-ui-wording.md.
@@ -70,8 +71,8 @@ export const searchError = (e: unknown): string => (e instanceof ApiError && e.s
 export const askSalesError = (e: unknown): string => {
   if (!(e instanceof ApiError) || e.status === 0) return SEARCH_TEXT.noConnection;
   if (e.status === 429) return SEARCH_TEXT.tooMany;
-  if ([403, 404, 409].includes(e.status) && e.message) return e.message;
-  return SEARCH_TEXT.unexpected;
+  if ([403, 404, 409].includes(e.status) && e.message) return forViewer(e.message);
+  return forViewer(SEARCH_TEXT.unexpected);
 };
 
 export const groupsPath = (q: string, group?: GroupKey, cursor?: string | null): string => {

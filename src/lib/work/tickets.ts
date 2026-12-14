@@ -187,6 +187,8 @@ export const threadLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): strin
     if (how === 'CLEARED') return `✓ Ticket closed by ${by}`;
     return `Noted by ${by}`;
   }
+  // 2026-12-14: a thread that waited on nobody opens a ticket with the next message.
+  if (type === 'TICKET_OPENED' && str(m.type) === 'THREAD') return str(m.line) || 'Ticket opened';
   if (type === 'TICKET_CLOSED' && str(m.type) === 'CLIENT_ISSUE' && str(m.how).toUpperCase() === 'RESOLVE') return str(m.line) || `Resolved by ${by}`;
   // T-338 / ADR 0072: QC pass on a message held for QC writes "QC passed by X" on that message.
   if (type === 'QC_PASSED') return str(m.line) || `QC passed by ${by}`;

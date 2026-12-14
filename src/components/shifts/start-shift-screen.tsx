@@ -11,6 +11,7 @@ import { useFeatures } from '@/lib/auth/features';
 import { HandoverNoteDialog } from '@/components/ai/handover-note';
 import type { AiRunStart } from '@/lib/ai/ai';
 import { api } from '@/lib/api';
+import { forViewer } from '@/lib/auth/wording';
 import { cn } from '@/lib/utils';
 import { heldText, plural, SHIFT_KEY, shiftError, shiftHint, showShiftNotice, TEXT, useShiftActions, useShiftGate, type ShiftSession, type StartData, type StartProfile } from '@/lib/shifts';
 
@@ -264,7 +265,7 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
       </div>
 
       {data.shifts.length === 0 ? (
-        <p className="text-sm text-ink-2">No shift times are set up yet. Ask your Lead.</p>
+        <p className="text-sm text-ink-2">No shift times are set up yet. {forViewer('Ask your Lead.')}</p>
       ) : (
         <fieldset>
           <legend className="mb-2 text-[13px] font-medium text-ink-2">Shift</legend>
@@ -288,7 +289,7 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
       <fieldset>
         <legend className="mb-2 text-[13px] font-medium text-ink-2">{data.limited ? 'Your profiles' : 'Team profiles'}</legend>
         {takeable.length === 0 ? (
-          <p className="rounded-xl border border-line px-4 py-4 text-center text-sm text-ink-2">No profiles to take. Ask your Lead.</p>
+          <p className="rounded-xl border border-line px-4 py-4 text-center text-sm text-ink-2">No profiles to take. {forViewer('Ask your Lead.')}</p>
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
             {takeable.map((p) => {
