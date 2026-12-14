@@ -18,7 +18,8 @@ import { ProjectRow, ProjectTable, StaleBanner, StatusTabs, SyncNote } from './p
 
 const LIMIT = 20;
 
-type Show = 'all' | 'mine' | 'none';
+// ADR 0088: "My projects" left this page; a person's own projects are the Projects tab of My Work.
+type Show = 'all' | 'none';
 
 export function ProjectList({ team: teamParam, scope, status: statusParam }: { /** T-322: start filtered to this team (?team=). */ team?: string; /** T-322: "noteam" with a team = that Sales team's projects with no Operation team. */ scope?: string; /** T-322: start on this status (?status=); a team link with none starts on Open. */ status?: string } = {}) {
   const [team, setTeam] = useState<string | null>(teamParam || null);
@@ -29,28 +30,30 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
   // The dashboard boxes count open projects, so a team link starts on Open.
   const [status, setStatus] = useState<StatusFilter>(statusFilterOf(statusParam) ?? (teamParam ? 'open' : ''));
   const [show, setShow] = useState<Show>('all');
-  const mine = show === 'mine';
+  // ADR 0088: "Missing amount" moved here from My Work's WIP list.
+  const [missing, setMissing] = useState(false);
   // ADR 0048: projects with no sales team, for Super Admin, the Sales Head and Sales Managers to fix.
   const canSeeNoTeam = !!access?.capabilities?.canSeeNoTeamProjects;
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  const shared = new URLSearchParams({ mine: String(mine) });
+  const shared = new URLSearchParams();
   if (search) shared.set('search', search);
   if (show === 'none') shared.set('salesTeam', 'none');
   if (team) shared.set('teamId', team);
   // ?scope=noteam alone (an Operation manager's dashboard box): every project with no Operation team yet.
   if (noOps) shared.set('operationTeam', 'none');
+  if (missing) shared.set('missingAmount', 'true');
 
   const sync = useQuery({ queryKey: ['sync-status'], queryFn: () => api.request<SyncStatus>('/sync/status'), refetchInterval: 60_000 });
   const counts = useQuery({
-    queryKey: ['projects', 'counts', show, search, team, noOps],
+    queryKey: ['projects', 'counts', show, search, team, noOps, missing],
     queryFn: () => api.request<StatusCounts>(`/projects/counts?${shared}`),
     placeholderData: keepPreviousData,
   });
   const list = useQuery({
-    queryKey: ['projects', 'list', show, search, status, page, team, noOps],
+    queryKey: ['projects', 'list', show, search, status, page, team, noOps, missing],
     queryFn: () => {
       const q = new URLSearchParams(shared);
       q.set('page', String(page));
@@ -63,7 +66,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
   });
 
   const rows = list.data?.data ?? [];
-  const filtered = !!status || show !== 'all' || !!search || !!team;
+  const filtered = !!status || show !== 'all' || !!search || !!team || missing;
   const reset = () => setPage(1);
   // E2E finding: an Operation manager fills every project with no Operation team from the KAM sheet in one press.
   const qc = useQueryClient();
@@ -76,6 +79,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
     setShow('all');
     setTeam(null);
     setNoOps(false);
+    setMissing(false);
     setDraft('');
     setSearch('');
     reset();
@@ -83,7 +87,6 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
 
   const scopes: [Show, string][] = [
     ['all', 'All projects'],
-    ['mine', 'My projects'],
     ...(canSeeNoTeam ? ([['none', 'No team']] as [Show, string][]) : []),
   ];
 
@@ -128,7 +131,20 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
           </Button>
         </form>
 
-        <div role="group" aria-label="Show" className="flex items-center gap-0.5 rounded-lg bg-paper shadow-card p-0.5">
+        <Button
+          type="button"
+          variant={missing ? 'default' : 'outline'}
+          size="sm"
+          aria-pressed={missing}
+          onClick={() => {
+            setMissing((m) => !m);
+            reset();
+          }}
+        >
+          Missing amount
+        </Button>
+
+        {scopes.length > 1 && (<div role="group" aria-label="Show" className="flex items-center gap-0.5 rounded-lg bg-paper shadow-card p-0.5">
           {scopes.map(([k, label]) => (
             <button
               key={k}
@@ -146,7 +162,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
               {label}
             </button>
           ))}
-        </div>
+        </div>)}
       </div>
 
       {(team || noOps) && (

@@ -9,6 +9,8 @@ export const STATUSES = [
   ['ISSUES', 'Issues'],
   ['DELIVERED', 'Delivered'],
   ['CANCELLED', 'Cancelled'],
+  // ADR 0088: Sales' My Work "Show Maintenance" list moved here as a status pill.
+  ['MAINTENANCE', 'Maintenance'],
 ] as const;
 
 export type ProjectStatus = (typeof STATUSES)[number][0];
@@ -22,7 +24,7 @@ export const statusFilterOf = (v: string | undefined | null): StatusFilter | nul
 export const openCount = (counts: Partial<Record<string, number>>): number =>
   Object.entries(counts).reduce((n, [k, v]) => (CLOSED.includes(k) ? n : n + (v ?? 0)), 0);
 
-/** The tabs on the Projects list: All, NRA, WIP, Revision, Delivered and Cancelled. */
+/** The tabs on the Projects list: All, NRA, WIP, Revision, Delivered, Cancelled and Maintenance. */
 export const TAB_STATUSES = STATUSES.filter(([k]) => k !== 'ISSUES');
 export const statusLabel = (v: string) => STATUSES.find(([k]) => k === v)?.[1] ?? v;
 

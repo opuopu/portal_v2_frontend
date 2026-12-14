@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { canAddDailyLog } from '@/lib/work/my-tasks';
 import { useFeatures } from '@/lib/auth/features';
 import {
+  ONLY_LABEL,
   PROJECTS_TEXT as T,
   canSubmitRow,
   deliveredText,
@@ -23,6 +24,7 @@ import {
   invalidateMyProjects,
   lastWorkText,
   lateText,
+  onlyRows,
   peopleOf,
   projectsLoadError,
   rowTitle,
@@ -31,6 +33,7 @@ import {
   type DeliveredRow,
   type MaintenanceRow,
   type MyProjects as Data,
+  type ProjectsOnly,
   type ProjectsTab,
   type RunningRow,
 } from '@/lib/work/my-projects';
@@ -40,6 +43,9 @@ import { HelperDialog } from './ops-desk-dialogs';
 // Delivered) and one compact line per project; a row opens the project thread. A Member sees their own; a Lead the
 // team with the assignee and a Person filter; a Manager the same rows grouped by team under a header that folds.
 // The turn state (who is waiting on whom) belongs to My tickets and is not shown here.
+// T-347 / ADR 0086: every row names its stage and shows "Open ticket" when its thread waits on Operation. A card or a
+// figure of the Lead's table opens this section with a focus (one person, one filter, one tab); the counts on the tabs
+// are then the rows of that focus, so a figure always equals the list it opens.
 
 const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
 const small = 'h-7 px-2.5 text-[12px]';
@@ -105,7 +111,8 @@ function RunningLine({ row, showPeople, open, dailyLog, start }: RowCtx & { row:
     <Line row={row} attr={{ 'data-project-row': `running:${row.orderId}` }}>
       {row.priority === 'HIGH' && <Chip tone="danger">High</Chip>}
       {row.helper && <Chip>Helper</Chip>}
-      {tag && <Chip tone={tag}>{row.stageLabel}</Chip>}
+      {row.openTicket && <Chip tone="warn">{ONLY_LABEL.ticket}</Chip>}
+      <Chip tone={tag ?? 'neutral'}>{row.stageLabel}</Chip>
       {dailyLog && row.noLogToday && <Chip tone="warn">{T.noLog}</Chip>}
       {showPeople && <Who name={row.assignee?.name ?? null} />}
       {dailyLog && <Bar value={row.progress} />}
@@ -151,6 +158,7 @@ function MaintenanceLine({ row, showPeople, open, now, dailyLog }: RowCtx & { ro
   const title = rowTitle(row).client;
   return (
     <Line row={row} attr={{ 'data-project-row': `maintenance:${row.projectId}` }}>
+      {row.openTicket && <Chip tone="warn">{ONLY_LABEL.ticket}</Chip>}
       {showPeople && <Who name={row.unassigned ? null : row.assignees.map((p) => p.name).join(', ')} />}
       <span data-last-work className="w-36 shrink-0 text-right text-[13px] text-ink-2">
         {lastWorkText(row.lastWorkAt, now)}
@@ -206,21 +214,29 @@ const ofTeam = (d: Lists, teamId: string): Lists => ({
   delivered: d.delivered.filter((r) => r.teamId === teamId),
 });
 
+/** T-347: what a card or a table figure opens the section on. The parent remounts the section (key) for a new focus. */
+export type ProjectsFocus = { person?: string | null; only?: ProjectsOnly | null; tab?: ProjectsTab };
+
 export function MyProjects({
   teamId = null,
   heading = true,
   id = 'my-projects',
+  focus = null,
 }: {
   /** A Manager opened one team's Lead view: the lists of that team only. */
   teamId?: string | null;
   /** The section's own "My projects" heading; off where a tab already names it. */
   heading?: boolean;
   id?: string;
+  focus?: ProjectsFocus | null;
 }) {
   const qc = useQueryClient();
   const q = useMyProjects(teamId);
-  const [tab, setTab] = useState<ProjectsTab>('running');
-  const [person, setPerson] = useState('');
+  const [tab, setTab] = useState<ProjectsTab>(focus?.tab ?? 'running');
+  const [person, setPerson] = useState(focus?.person ?? '');
+  const [only, setOnly] = useState<ProjectsOnly | null>(focus?.only ?? null);
+  // A person picked from the table counts only their own rows; picked from the menu, unassigned Maintenance stays.
+  const [strict, setStrict] = useState(!!focus?.person);
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<Open | null>(null);
   const { dailyLog } = useFeatures();
@@ -255,7 +271,7 @@ export function MyProjects({
   const member = data.role === 'MEMBER';
   const grouped = data.role === 'MANAGER' && !teamId && data.teams.length > 0;
   const picked = !member && !grouped && people.some((p) => p.id === person) ? person : '';
-  const lists = forPerson(data, picked || null);
+  const lists = onlyRows(forPerson(data, picked || null, strict), only);
   const ctx: RowCtx = {
     showPeople: !member,
     open: (o) => {
@@ -303,7 +319,12 @@ export function MyProjects({
         {!member && !grouped && people.length > 0 && (
           <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-2">
             Person
-            <select value={picked} onChange={(e) => setPerson(e.target.value)} className={cn('h-8 max-w-48 rounded-lg border border-line bg-paper px-2 text-[13px] text-ink', ring)}>
+            <select
+              value={picked}
+              onChange={(e) => {
+                setStrict(false);
+                setPerson(e.target.value);
+              }} className={cn('h-8 max-w-48 rounded-lg border border-line bg-paper px-2 text-[13px] text-ink', ring)}>
               <option value="">{T.everyone}</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -314,6 +335,14 @@ export function MyProjects({
           </label>
         )}
       </div>
+      {only && (
+        <p data-only={only} className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+          Showing only <Chip tone={only === 'late' ? 'danger' : 'warn'}>{ONLY_LABEL[only]}</Chip>
+          <button type="button" onClick={() => setOnly(null)} className={cn('rounded font-medium text-brand underline-offset-4 hover:underline', ring)}>
+            Show all
+          </button>
+        </p>
+      )}
       {notice && (
         <p role="status" className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-ink">
           {notice}

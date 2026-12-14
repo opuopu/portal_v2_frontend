@@ -67,23 +67,25 @@ describe('sync warning (KAM-10)', () => {
 });
 
 describe('status tabs', () => {
-  const counts: StatusCounts = { NRA: 1, WIP: 5, DELIVERED: 9, REVISION: 0, ISSUES: 2, CANCELLED: 3 };
+  const counts: StatusCounts = { NRA: 1, WIP: 5, DELIVERED: 9, REVISION: 0, ISSUES: 2, CANCELLED: 3, MAINTENANCE: 4 };
 
   it('shows a count on every tab and the total on All', () => {
     render(<StatusTabs counts={counts} value="" onChange={() => {}} />);
     expect(screen.getByRole('tablist', { name: 'Status' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^All\s*20$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^All\s*24$/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^WIP\s*5$/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Revision\s*0$/ })).toBeTruthy();
-    // T-322: Open is every status but Delivered and Cancelled (1 + 5 + 0 + 2).
-    expect(screen.getByRole('tab', { name: /^Open\s*8$/ })).toBeTruthy();
-    // The tabs are All, Open, NRA, WIP, Revision, Delivered and Cancelled; there is no Issues tab.
-    expect(screen.getAllByRole('tab').map((b) => (b.textContent ?? '').replace(/\s*\d+$/, ''))).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled']);
+    // T-322: Open is every status but Delivered and Cancelled (1 + 5 + 0 + 2 + 4).
+    expect(screen.getByRole('tab', { name: /^Open\s*12$/ })).toBeTruthy();
+    // ADR 0088: Maintenance (once Sales' My Work list) is a pill here.
+    expect(screen.getByRole('tab', { name: /^Maintenance\s*4$/ })).toBeTruthy();
+    // The tabs are All, Open, NRA, WIP, Revision, Delivered, Cancelled and Maintenance; there is no Issues tab.
+    expect(screen.getAllByRole('tab').map((b) => (b.textContent ?? '').replace(/\s*\d+$/, ''))).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled', 'Maintenance']);
   });
 
   it('shows the tabs without counts until the counts arrive', () => {
     render(<StatusTabs counts={undefined} value="" onChange={() => {}} />);
-    expect(screen.getAllByRole('tab').map((b) => b.textContent)).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled']);
+    expect(screen.getAllByRole('tab').map((b) => b.textContent)).toEqual(['All', 'Open', 'NRA', 'WIP', 'Revision', 'Delivered', 'Cancelled', 'Maintenance']);
   });
 
   it('marks the chosen tab and reports a click', () => {

@@ -129,6 +129,8 @@ export type ProjectView = {
   canChangeTeam?: boolean;
   /** ADR 0058: may press "Sync from KAM" (fill empty fields from the sheet). */
   canKamFill?: boolean;
+  /** ADR 0090: may move this delivered project to Maintenance. */
+  canMarkMaintenance?: boolean;
   /** T-280: the held-by line; null when the project has no Sales profile with a team. */
   holding?: {
     profileId: string;
@@ -338,6 +340,8 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
   switch (e.type) {
     case 'KAM_STATUS': {
       const to = metaStr(e, 'to');
+      // ADR 0090: moved by a person in the portal, not by the sheet.
+      if (e.meta?.manual === true) return { text: `${name} moved the project to ${KAM_LABEL[to] ?? to} · ${clock(e.at)}`, tone: 'general' };
       return { text: `Status changed to ${KAM_LABEL[to] ?? to} (KAM sheet)`, tone: 'general' };
     }
     // ADR 0060: the order line, at the point the order was added.
@@ -507,6 +511,9 @@ export type MeetingRow = {
   scheduledBy: Person;
   project: ProjectRef | null;
   canChange: boolean;
+  /** T-355 / ADR 0092: the recording link, and whether this person (Sales side or Super Admin) may set it. */
+  recordingLink?: string | null;
+  canSetRecordingLink?: boolean;
 };
 export type MeetingList = { counts: { upcoming: number; past: number }; items: MeetingRow[] };
 export type TeamOption = { id: string; name: string; side: Side; waiting: number };

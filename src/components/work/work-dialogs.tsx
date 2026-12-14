@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Dialog } from '@/components/ui/dialog';
 import { buttonVariants } from '@/components/ui/button';
-import { hasImage, IssueFilePicker, uploadIssueFiles } from '@/components/work/issue-files';
+import { IssueFilePicker, uploadIssueFiles } from '@/components/work/issue-files';
 import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaToIso, dhakaToday, type IssueReason, type IssueRow, type IssueStatus } from '@/lib/work/v2';
 
 const post = (path: string, body: unknown) => api.request<unknown>(path, { method: 'POST', body });
@@ -270,7 +270,7 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
   const [error, setError] = useState('');
   // ADR 0080: Resolved needs proof: the note and at least one screenshot.
   const resolving = status === 'RESOLVED';
-  const disabled = note.trim() === '' || (resolving && !hasImage(files));
+  const disabled = note.trim() === '' || (resolving && files.length === 0);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (disabled || busy) return;
@@ -313,13 +313,12 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
           <IssueFilePicker
             files={files}
             onChange={setFiles}
-            imagesOnly
             label={
               <>
-                Proof screenshot <span className="font-normal text-ink-3">(required)</span>
+                Proof <span className="font-normal text-ink-3">(required)</span>
               </>
             }
-            hint="Add at least one screenshot that shows it is fixed."
+            hint="Add at least one screenshot or file that shows it is fixed."
           />
         )}
         <Problem text={error} />

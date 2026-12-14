@@ -89,23 +89,22 @@ describe('sync timer', () => {
     await screen.findByRole('button', { name: 'More list actions' });
     expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
     expect(screen.queryByText('Sync again in 30s')).toBeNull();
+    // ADR 0088: Sales has no Show WIP list any more; the project lists (Viewer, Super Admin) keep Refresh all.
     fireEvent.click(screen.getByRole('button', { name: 'More list actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' }));
-    expect(screen.getByRole('button', { name: 'Refresh all' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /^Show / })).toBeNull();
+    cleanup();
+    wrap(<MyWorkScreen side={null} />);
+    expect(await screen.findByRole('button', { name: 'Refresh all' })).toBeTruthy();
   });
 });
 
 describe('Filter popover quick filters', () => {
   const boxes = () => screen.getAllByRole('checkbox').map((c) => (c.closest('label') as HTMLElement).textContent);
-  it('offers only the allowed quick filters', async () => {
+  it('Sales My tickets has no project filter popover (ADR 0088: no WIP, Maintenance or Delivered list)', async () => {
     serve();
     wrap(<MyWorkScreen side="SALES" />);
-    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
-    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
-    fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
-    expect(boxes()).toEqual(['Unread', 'Missing amount', 'Muted']);
+    await screen.findByRole('button', { name: 'More list actions' });
+    expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull();
   });
   it('offers only Unread to someone with no KAM filter', async () => {
     serve({ sides: ['OPERATION'] });

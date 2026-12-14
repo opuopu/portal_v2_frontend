@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// T-183 / ADR 0038: Close on Open rows and in the project header, the open-project rows, the history lines,
-// and the live "work_changed" refresh.
+// T-183 / ADR 0038: the open-project rows, the history lines and the live "work_changed" refresh.
+// ADR 0085: Close project is gone from the rows and from the project header.
 
 vi.mock('../src/lib/api', () => ({
   api: { request: async () => ({ token: 'x' }), requestFull: async () => ({ data: [], meta: { unreadCount: 0 } }) },
@@ -50,15 +50,9 @@ describe('Open tab rows', () => {
   const line = { text: 'Working on it', byId: 'u2', byName: 'Rakib Hasan', at: '2026-11-30T09:00:00Z' };
   const openRow = (over: Partial<OpenProjectRow> = {}): OpenProjectRow => ({ ...head, lastLine: line, newCount: 0, late: false, unread: false, activityAt: null, canClose: true, ...over });
 
-  it('each row has Close (when allowed) that closes its project without opening it', () => {
-    const onOpen = vi.fn();
-    const onClose = vi.fn();
-    render(<OpenProjectList rows={[openRow(), openRow({ id: 'p2', canClose: false })]} selected={null} onOpen={onOpen} onClose={onClose} />);
-    const buttons = screen.getAllByRole('button', { name: /^Close / });
-    expect(buttons).toHaveLength(1);
-    fireEvent.click(buttons[0]);
-    expect(onClose).toHaveBeenCalledWith('p1');
-    expect(onOpen).not.toHaveBeenCalled();
+  it('ADR 0085: rows have no Close button, even when the server still sends canClose', () => {
+    render(<OpenProjectList rows={[openRow(), openRow({ id: 'p2', canClose: false })]} selected={null} onOpen={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryAllByRole('button', { name: /^Close/ })).toHaveLength(0);
   });
 
   it('lists every open project with its latest line and no "waiting on you" heading', () => {
@@ -112,7 +106,7 @@ describe('live refresh', () => {
 });
 
 describe('project header', () => {
-  it('Close posts at once (no confirm) and the button goes away', async () => {
+  it('ADR 0085: the More actions menu has no Close and nothing posts to /close', async () => {
     vi.resetModules();
     const base = {
       project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
@@ -120,7 +114,6 @@ describe('project header', () => {
     };
     const request = vi.fn(async (path: string, _init?: unknown) => {
       if (path === '/work/quick-phrases') return { SALES: [], OPERATION: [] };
-      if (path === '/work/projects/p1/close') return { ...base, open: false, canClose: false, lastEventId: '2', events: [ev({ id: '2' })] };
       if (path === '/notifications/read-item') return { count: 0 };
       return base;
     });
@@ -128,21 +121,16 @@ describe('project header', () => {
     vi.doMock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
     const RQ = await import('@tanstack/react-query');
     const { ProjectPane } = await import('../src/components/work/work-project');
-    const notify = vi.fn();
     render(
       <RQ.QueryClientProvider client={new RQ.QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
+        <ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />
       </RQ.QueryClientProvider>,
     );
-    // T-320: Close sits in the More actions menu.
-    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Close' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/close', { method: 'POST', body: {} }));
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull());
-    expect(screen.getByText('Code Crafters')).toBeTruthy();
-    expect(await screen.findByText(/Nadia \(Sales\) closed it/)).toBeTruthy();
-    expect(notify).toHaveBeenCalledWith({ text: 'Closed · it comes back to Open with the next message' });
+    expect(await screen.findByText('Code Crafters')).toBeTruthy();
+    const more = screen.queryByRole('button', { name: 'More actions' });
+    if (more) fireEvent.click(more);
+    expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull();
+    expect(request.mock.calls.some((c) => String(c[0]).endsWith('/close'))).toBe(false);
   });
 });
 

@@ -2,52 +2,46 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, CalendarClock, ClipboardCheck, FolderX, Inbox, Siren } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { FolderX } from 'lucide-react';
 import { STAT_TINT, StatBoxes, type StatBox } from '@/components/dashboard/team-summary';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { RowMenu } from '@/components/ui/menu';
 import { PageHeader } from '@/components/ui/page';
 import { MyProjects } from './my-projects';
-import { TicketsBlock } from './tickets-block';
-import { useThreadHref } from '@/lib/work/thread-link';
-import { ApiError, api } from '@/lib/api';
+import { EscalationsSection, Num, heading, opsCards, plural, ring, th } from './ops-dashboard';
+import { api } from '@/lib/api';
 import type { StatusCounts } from '@/lib/projects/types';
-import { DESK_TEXT, ageText, orderTitle } from '@/lib/ops/desk';
+import { DESK_TEXT } from '@/lib/ops/desk';
 import { cn } from '@/lib/utils';
-import { DASHBOARD_KEY, delayText, onTimeText, worstFirst, type Escalation, type Oversight, type OversightTeam, type TeamDashboard } from '@/lib/work/dashboard';
-import { invalidateTickets, resolveTicket } from '@/lib/work/tickets';
+import { delayText, onTimeText, worstFirst, type Oversight, type OversightTeam, type TeamDashboard } from '@/lib/work/dashboard';
 
 // T-327 (ADR 0068 §8): My dashboard of an Operation Manager. It is about oversight, not assigning or passing QC: five
 // boxes across every team under the Manager, the team table (worst team first; a row opens that team's Lead view),
 // the escalations the Leads sent up, and the weekly comparison per team. Everything is one answer of
 // GET /work/dashboard, which the server scopes to the caller's own teams. My projects (T-335)
 // lists the teams' projects grouped by team, from GET /work/my-projects. No Manpower here.
+// T-347 / ADR 0086: the cards every Operation dashboard shares, the team table, Escalations, My projects and This
+// week by team. ADR 0091: no Open tickets card, column or tickets block; the project thread is the ticket.
 
-const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
-const heading = 'text-base font-semibold text-ink';
-const th = 'px-3 py-2 text-right text-[12px] font-medium whitespace-nowrap text-ink-2';
 const teamHref = (teamId: string, tab?: string) => `/ops-desk?team=${encodeURIComponent(teamId)}${tab ? `&tab=${tab}` : ''}`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The five boxes, in the shared order (Late, At risk, then the waits and the escalations). */
+/** The shared cards (ADR 0086, 0091), in the one order, across every team under the Manager. */
 export const managerBoxes = (o: Oversight): StatBox[] => {
   const t = o.totals;
   const across = `Across ${plural(o.teams.length, 'team')}`;
-  // A box whose orders all sit in one team opens that team's list; otherwise the table, where each team's number does.
-  const to = (k: 'late' | 'unassignedOver3h' | 'qcOver8h', tab: string) => {
+  // A card whose orders all sit in one team opens that team's list; otherwise the table, where each team's number does.
+  const to = (k: 'late' | 'atRisk' | 'unassignedOver3h' | 'qcWaiting', tab: string) => {
     const hit = o.teams.filter((x) => x[k] > 0);
     return hit.length === 1 ? teamHref(hit[0].teamId, tab) : '#teams';
   };
-  return [
-    { key: 'late', label: 'Late', value: t.late, icon: AlarmClock, tint: STAT_TINT.danger, tone: 'danger', hint: across, href: to('late', 'attention') },
-    { key: 'atRisk', label: 'At risk', value: t.atRisk, icon: CalendarClock, tint: STAT_TINT.warn, tone: 'warn', hint: 'Due in 2 days', href: '#teams' },
-    { key: 'unassigned', label: 'Unassigned > 3 h', value: t.unassignedOver3h, icon: Inbox, tint: STAT_TINT.warn, tone: 'warn', hint: 'Nobody took them', href: to('unassignedOver3h', 'attention') },
-    { key: 'qc', label: 'QC > 8 h', value: t.qcOver8h, icon: ClipboardCheck, tint: STAT_TINT.ack, tone: 'warn', hint: `Of ${t.qcWaiting} in QC`, href: to('qcOver8h', 'qc') },
-    { key: 'escalations', label: 'Escalations', value: t.escalations, icon: Siren, tint: STAT_TINT.danger, tone: 'danger', hint: 'Waiting on you', href: '#escalations' },
-  ];
+  return opsCards({
+    late: { value: t.late, hint: across, href: to('late', 'attention') },
+    atRisk: { value: t.atRisk, hint: 'Due in 2 days', href: to('atRisk', 'board') },
+    unassigned: { value: t.unassignedOver3h, label: 'Unassigned > 3 h', hint: 'Nobody took them', href: to('unassignedOver3h', 'attention') },
+    qc: { value: t.qcWaiting, hint: t.qcOver8h > 0 ? `${t.qcOver8h} over 8 h` : 'None over 8 h', href: to('qcWaiting', 'qc') },
+    escalations: { value: t.escalations, hint: 'Waiting on you', href: '#escalations' },
+  });
 };
 
 /**
@@ -59,25 +53,6 @@ export const noTeamBox = (counts: StatusCounts | undefined): StatBox | null => {
   const open = Object.entries(counts).reduce((n, [status, c]) => (status === 'DELIVERED' || status === 'CANCELLED' ? n : n + c), 0);
   return { key: 'noTeam', label: 'No Ops team yet', value: open, icon: FolderX, tint: STAT_TINT.warn, tone: 'warn', hint: 'Set Delivered By in KAM, then sync', href: '/projects?scope=noteam&status=open' };
 };
-
-function Num({ n, tone, href, label }: { n: number; tone?: 'danger' | 'warn'; href: string; label: string }) {
-  const on = !!tone && n > 0;
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      data-tone={on ? tone : undefined}
-      onClick={(e) => e.stopPropagation()}
-      className={cn(
-        'inline-block min-w-9 rounded-md px-2 py-1 text-center text-[15px] font-semibold tabular-nums hover:underline',
-        on ? (tone === 'danger' ? 'bg-chip-danger-bg text-chip-danger-ink' : 'bg-chip-warn-bg text-chip-warn-ink') : n === 0 ? 'text-ink-3' : 'text-ink',
-        ring,
-      )}
-    >
-      {n}
-    </Link>
-  );
-}
 
 /** The main part: one row per team, the worst first. The row opens that team's Lead view. */
 function TeamTable({ teams }: { teams: OversightTeam[] }) {
@@ -93,7 +68,7 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
             <th scope="col" className={cn(th, 'text-left')}>
               Leader / Backup
             </th>
-            {['Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'Open tickets', 'People in today'].map((c) => (
+            {['Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'People in today'].map((c) => (
               <th key={c} scope="col" className={th}>
                 {c}
               </th>
@@ -141,9 +116,6 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
                 <td className="px-2 py-1.5 text-right">
                   <Num n={t.qcWaiting} tone={t.qcOver8h > 0 ? 'warn' : undefined} href={teamHref(t.teamId, 'qc')} label={`QC waiting: ${t.qcWaiting}, ${t.teamName}`} />
                 </td>
-                <td className="px-2 py-1.5 text-right">
-                  <Num n={t.openTickets} href={teamHref(t.teamId, 'tickets')} label={`Open tickets: ${t.openTickets}, ${t.teamName}`} />
-                </td>
                 <td className={cn('px-3 py-2.5 text-right whitespace-nowrap tabular-nums', t.peopleIn === 0 && t.people > 0 ? 'font-semibold text-chip-warn-ink' : 'text-ink')}>
                   {t.peopleIn} / {t.people}
                 </td>
@@ -165,55 +137,6 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-function EscalationRow({ item, onDone }: { item: Escalation; onDone: (message: string) => void }) {
-  const toThread = useThreadHref();
-  const qc = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const href = toThread(item.projectId);
-  const title = orderTitle(item);
-  const answer = useMutation({
-    mutationFn: () => resolveTicket(item.id),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: DASHBOARD_KEY });
-      invalidateTickets(qc);
-      onDone('Escalation closed.');
-    },
-    onError: (e) => {
-      setError(e instanceof ApiError && [403, 404, 409].includes(e.status) && e.message ? e.message : "Couldn't close the escalation. Try again.");
-      void qc.invalidateQueries({ queryKey: DASHBOARD_KEY });
-    },
-  });
-  return (
-    <li data-escalation={item.id} className="flex flex-col gap-3 rounded-xl border border-chip-danger-ink bg-paper px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <div className="min-w-0 flex-1 space-y-1">
-        <Link href={href} className="text-sm font-medium break-words text-ink underline-offset-4 hover:underline">
-          {title}
-        </Link>
-        <p className="text-[13px] break-words text-ink-2">
-          {[item.teamName, item.openedBy ? `Escalated by ${item.openedBy}` : 'Escalated', `${ageText(item.ageMinutes)} ago`].filter(Boolean).join(' · ')}
-        </p>
-        {error && (
-          <p role="alert" className="text-[13px] text-chip-danger-ink">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {item.canAnswer && (
-          <Button type="button" size="sm" variant="outline" disabled={answer.isPending} aria-label={`Mark answered, ${title}`} onClick={() => answer.mutate()}>
-            {answer.isPending ? 'Closing…' : 'Mark answered'}
-          </Button>
-        )}
-        <Button asChild size="sm">
-          <Link href={href} aria-label={`Answer in thread, ${title}`}>
-            Answer in thread
-          </Link>
-        </Button>
-      </div>
-    </li>
   );
 }
 
@@ -258,7 +181,6 @@ function WeekTable({ teams }: { teams: OversightTeam[] }) {
 
 export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: Oversight } }) {
   const o = data.oversight;
-  const [note, setNote] = useState<string | null>(null);
   const teams = worstFirst(o.teams);
   const parents = [...new Set(o.teams.map((t) => t.parentName).filter((p): p is string => !!p))];
   const where = parents.length > 0 && parents.length <= 2 ? `${plural(o.teams.length, 'team')} under ${parents.join(' and ')}` : plural(o.teams.length, 'team');
@@ -268,7 +190,6 @@ export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: 
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader title={DESK_TEXT.title} subtitle={`${where} · Watch the teams and step in on escalations. Leads assign and pass QC.`} />
-      <TicketsBlock role="MANAGER" />
       <StatBoxes boxes={noTeam ? [...managerBoxes(o), noTeam] : managerBoxes(o)} />
       <section id="teams" aria-labelledby="teams-heading" className="scroll-mt-6 space-y-3">
         <h2 id="teams-heading" className={heading}>
@@ -276,19 +197,10 @@ export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: 
         </h2>
         <TeamTable teams={teams} />
       </section>
-      {/* T-335: the same three tabs as a Lead, grouped by team. */}
-      <MyProjects />
-      <section id="escalations" aria-labelledby="escalations-heading" className="scroll-mt-6 space-y-3">
-        <h2 id="escalations-heading" className={heading}>
-          Escalations <span className="font-sans text-[13px] font-medium text-ink-2">{o.escalations.length}</span>
-        </h2>
-        {note && (
-          <p role="status" className="rounded-xl bg-brand-soft px-4 py-2.5 text-sm text-ink">
-            {note}
-          </p>
-        )}
-        {o.escalations.length === 0 ? (
-          <p data-empty-line className="rounded-xl bg-paper shadow-card px-4 py-2.5 text-sm text-ink-2">
+      <EscalationsSection
+        escalations={o.escalations}
+        empty={
+          <>
             No escalations
             {urgent > 0 && (
               <>
@@ -298,15 +210,11 @@ export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: 
                 </a>
               </>
             )}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {o.escalations.map((e) => (
-              <EscalationRow key={e.id} item={e} onDone={setNote} />
-            ))}
-          </ul>
-        )}
-      </section>
+          </>
+        }
+      />
+      {/* T-335: the same three tabs as a Lead, grouped by team. */}
+      <MyProjects />
       <section aria-labelledby="week-heading" className="space-y-3">
         <h2 id="week-heading" className={heading}>
           This week by team <span className="font-sans text-[13px] font-medium text-ink-2">last 7 days</span>

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 
 // 480px modal with a popover shadow. Escape closes it, focus moves in and returns on close.
-export function Dialog({ title, subtitle, onClose, children }: { title: string; /** A grey line under the title, e.g. the project name. */ subtitle?: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, subtitle, onClose, children, wide = false }: { title: string; /** A wider panel for content such as a details view. */ wide?: boolean; /** A grey line under the title, e.g. the project name. */ subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   // Latest onClose, so an inline handler does not re-run the focus effect on every render.
   const close = useRef(onClose);
@@ -27,7 +27,7 @@ export function Dialog({ title, subtitle, onClose, children }: { title: string; 
 
   return (
     <div className="animate-in fade-in duration-150 fixed inset-0 z-30 flex items-start justify-center bg-ink/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className="animate-in fade-in zoom-in-95 duration-150 w-full max-w-[480px] page-theme rounded-xl bg-paper p-6 shadow-md">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={`animate-in fade-in zoom-in-95 duration-150 w-full ${wide ? 'max-h-[90dvh] max-w-[720px] overflow-y-auto' : 'max-w-[480px]'} page-theme rounded-xl bg-paper p-6 shadow-md`}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2>{title}</h2>

@@ -7,7 +7,7 @@ import { seesDashboard, seesMyDashboard, seesOpsDesk, seesSalesDesk, type Access
 
 export type DashboardSide = 'OPERATION' | 'SALES';
 /** valueCents is whole cents; the server may send it as a number or as text. The totals are counted once per project, so they are never summed from the team rows here. */
-export type DashboardCounts = { openProjects: number; openTickets?: number; runningIssues: number; manpower: number; unassigned: number; valueCents?: number | string | null };
+export type DashboardCounts = { openProjects: number; runningIssues: number; manpower: number; unassigned: number; valueCents?: number | string | null };
 export type DashboardTeam = DashboardCounts & { teamId: string; teamName: string; side: DashboardSide; parentName?: string | null };
 export type TeamDashboard = { scope: 'ALL' | 'MANAGER' | 'LEAD'; teams: DashboardTeam[]; totals: DashboardCounts; /** T-327: sent when the answer holds an Operation team. */ oversight?: Oversight };
 
@@ -31,7 +31,6 @@ export type OversightTeam = {
   qcWaiting: number;
   qcOver8h: number;
   unassignedOver3h: number;
-  openTickets: number;
   escalations: number;
   people: number;
   peopleIn: number;
@@ -52,13 +51,13 @@ export type Escalation = {
   openedBy: string | null;
   canAnswer: boolean;
 };
-export type OversightTotals = Pick<OversightTeam, 'activeOrders' | 'late' | 'atRisk' | 'qcWaiting' | 'qcOver8h' | 'unassignedOver3h' | 'openTickets' | 'escalations'>;
+export type OversightTotals = Pick<OversightTeam, 'activeOrders' | 'late' | 'atRisk' | 'qcWaiting' | 'qcOver8h' | 'unassignedOver3h' | 'escalations'>;
 export type Oversight = { totals: OversightTotals; teams: OversightTeam[]; escalations: Escalation[] };
 
 /** The Manager's view is for someone above the teams (scope MANAGER) with at least one Operation team under them. */
 export const isOpsManagerView = (d: TeamDashboard | undefined): d is TeamDashboard & { oversight: Oversight } => !!d && d.scope === 'MANAGER' && !!d.oversight && d.oversight.teams.length > 0;
 
-/** The worst team first: late orders, then escalations, a missing Lead or backup, at risk, long waits, open tickets. */
+/** The worst team first: late orders, then escalations, a missing Lead or backup, at risk, long waits. */
 export const worstFirst = (teams: OversightTeam[]): OversightTeam[] =>
   [...teams].sort(
     (a, b) =>
@@ -67,7 +66,6 @@ export const worstFirst = (teams: OversightTeam[]): OversightTeam[] =>
       Number(!!b.warning) - Number(!!a.warning) ||
       b.atRisk - a.atRisk ||
       b.unassignedOver3h + b.qcOver8h - (a.unassignedOver3h + a.qcOver8h) ||
-      b.openTickets - a.openTickets ||
       a.teamName.localeCompare(b.teamName),
   );
 
@@ -132,21 +130,17 @@ export const landingPath = (access: Access | undefined): string => {
   return seesDashboard(access) || seesSalesDesk(access) ? '/dashboard' : '/my-work';
 };
 
-export type BoxKey = 'openProjects' | 'openTickets' | 'runningIssues' | 'unassigned' | 'manpower';
+export type BoxKey = 'openProjects' | 'runningIssues' | 'unassigned' | 'manpower';
 
 /**
- * The page each box opens, filtered to the team. A Sales team's Open tickets go to its open projects: the Ops desk
- * is for Operation teams, and a Sales lead cannot open it. Running issues: an issue carries its Operation team, so a
- * Sales team asks by the Sales team of the issue's project.
+ * The page each box opens, filtered to the team. Running issues: an issue carries its Operation team, so a Sales
+ * team asks by the Sales team of the issue's project. ADR 0091: there is no Open tickets box.
  */
-export const boxHref = (team: Pick<DashboardTeam, 'teamId' | 'side'>, box: BoxKey, opsDesk = true, salesDesk = false): string => {
+export const boxHref = (team: Pick<DashboardTeam, 'teamId' | 'side'>, box: BoxKey, opsDesk = true): string => {
   const id = encodeURIComponent(team.teamId);
-  // T-324: a Sales team's Open tickets are the Requests from Operation list of the Sales My dashboard, for someone who has one.
-  if (salesDesk && team.side === 'SALES' && box === 'openTickets') return `/dashboard?team=${id}&box=requests`;
   // Someone who sees the dashboard but cannot open the Ops desk (an Operation Deputy) gets the team's open projects instead.
-  if (!opsDesk && team.side === 'OPERATION' && (box === 'openTickets' || box === 'unassigned')) return `/projects?team=${id}&status=open`;
+  if (!opsDesk && team.side === 'OPERATION' && box === 'unassigned') return `/projects?team=${id}&status=open`;
   if (box === 'openProjects') return `/projects?team=${id}`;
-  if (box === 'openTickets') return team.side === 'OPERATION' ? `/ops-desk?team=${id}&tab=tickets` : `/projects?team=${id}&status=open`;
   if (box === 'runningIssues') return team.side === 'OPERATION' ? `/issues?teamId=${id}` : `/issues?salesTeamId=${id}`;
   if (box === 'manpower') return `/team?unit=${id}`;
   return team.side === 'OPERATION' ? `/ops-desk?team=${id}&tab=new` : `/projects?scope=noteam&team=${id}`;

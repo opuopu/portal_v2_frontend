@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { createContext, useContext, useState } from 'react';
-import { Banknote, ChevronDown, Flag, FolderKanban, Inbox, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { Banknote, ChevronDown, Flag, FolderKanban, Inbox, Users, type LucideIcon } from 'lucide-react';
 import { Skeleton } from '@/components/ui/feedback';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/lib/projects/types';
@@ -16,7 +16,6 @@ type Tone = 'danger' | 'warn';
 type Box = { key: BoxKey; label: string; icon: LucideIcon; tone?: Tone };
 const BOXES: Box[] = [
   { key: 'openProjects', label: 'Open projects', icon: FolderKanban },
-  { key: 'openTickets', label: 'Open tickets', icon: Ticket },
   { key: 'runningIssues', label: 'Running issues', icon: Flag, tone: 'danger' },
   { key: 'unassigned', label: 'Unassigned', icon: Inbox, tone: 'warn' },
   { key: 'manpower', label: 'Manpower', icon: Users },
@@ -44,7 +43,7 @@ export const STAT_TINT = {
   ack: 'bg-theirs-tint text-theirs',
   done: 'bg-done-tint text-done',
 } as const;
-const BOX_TINT: Record<BoxKey, string> = { openProjects: STAT_TINT.neutral, openTickets: STAT_TINT.brand, runningIssues: STAT_TINT.danger, unassigned: STAT_TINT.warn, manpower: STAT_TINT.ack };
+const BOX_TINT: Record<BoxKey, string> = { openProjects: STAT_TINT.neutral, runningIssues: STAT_TINT.danger, unassigned: STAT_TINT.warn, manpower: STAT_TINT.ack };
 
 /** What a click on a team figure does in place, where the page can show the list itself. Return true when handled. */
 export type BoxAction = (team: DashboardTeam, box: BoxKey) => boolean;
@@ -139,15 +138,13 @@ const gridOf = statGrid;
 
 /** Whether the viewer can open the Ops desk; when not, Operation boxes link to the team's open projects instead. */
 export const OpsDeskLinks = createContext(true);
-/** T-324: whether the viewer has the Sales My dashboard; then a Sales team's Open tickets box opens its list there. */
-export const SalesDeskLinks = createContext(false);
 
 /** One team figure as a link, or as a button when the page handles the click itself. */
 function Figure({ team, box, onBox, className, current = false, children }: { team: DashboardTeam; box: Box; onBox?: BoxAction; className: string; current?: boolean; children: React.ReactNode }) {
   const n = team[box.key] ?? 0;
   const tone = toneOf(box.tone, n);
   const name = `${box.label}: ${n}, ${team.teamName}`;
-  const href = boxHref(team, box.key, useContext(OpsDeskLinks), useContext(SalesDeskLinks));
+  const href = boxHref(team, box.key, useContext(OpsDeskLinks));
   // A plain click is handled in place when the page can; the link stays real, so it can still be opened in a new tab.
   return (
     <Link
@@ -276,8 +273,8 @@ function TeamTable({ label, teams, onBox, showValue, boxes }: { label: string; t
  * `onBox` lets the page answer a click in place (the Ops desk switches its own list).
  * `currentTeamId` and `currentBox` mark the box whose list is on screen (ink ring).
  * `foldAfter` hides the teams behind one button when there are more than that (the totals stay), so a long list does not push the page down.
- * `boxes` picks the figures and their order (T-323: My dashboard leads with Open tickets and leaves Open projects
- * to the company Dashboard); every figure, in the usual order, when it is not given.
+ * `boxes` picks the figures and their order (T-323: My dashboard leaves Open projects to the company Dashboard);
+ * every figure, in the usual order, when it is not given.
  * Project value is shown only when the answer covers every team (the Super Admin).
  */
 export function TeamSummary({
@@ -338,8 +335,8 @@ export function TeamSummary({
   );
 }
 
-/** T-323: the figures of My dashboard (Operation member, Lead, Manager): tickets first, no Open projects. */
-export const MY_DASHBOARD_BOXES: BoxKey[] = ['openTickets', 'runningIssues', 'unassigned', 'manpower'];
+/** T-323: the figures of My dashboard (Operation member, Lead, Manager): no Open projects (ADR 0091: no Open tickets). */
+export const MY_DASHBOARD_BOXES: BoxKey[] = ['runningIssues', 'unassigned', 'manpower'];
 
 /** The shape of the summary while it loads. */
 export function TeamSummarySkeleton({ cards = 2, boxes = BOXES.length }: { cards?: number; boxes?: number }) {

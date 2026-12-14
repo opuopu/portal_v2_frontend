@@ -45,7 +45,7 @@ const ticket = (extra: Partial<MyDeskTicket> = {}): MyDeskTicket => ({
   projectId: 'p1', orderId: 'o1', orderNumber: 'FO123', client: 'john_doe', projectName: 'AppCake', canResolve: false, ...extra,
 });
 const desk = (over: Partial<MyDesk> = {}): MyDesk => ({
-  counts: { openOrders: 2, late: 1, dueSoon: 1, openTickets: 2, waitingOnUs: 2, waitingOnSales: 0, runningIssues: 0 },
+  counts: { openOrders: 2, late: 1, dueSoon: 1, waitingOnUs: 2, waitingOnSales: 0, runningIssues: 0 },
   orders: [task({ noLogToday: true, marks: ['No log today'], meetingAt: iso(26 * HOUR) }), task({ projectId: 'p2', orderId: 'o2', orderNumber: 'FO200', client: 'mary', lateMinutes: 120, deadlineText: 'Late by 2 h', deadlineAt: iso(-2 * HOUR) })],
   tickets: [ticket(), ticket({ id: 'k2', type: 'CLIENT_ISSUE', name: 'Client issue', canResolve: true })],
   ...over,
@@ -63,10 +63,10 @@ const trow = (id: string, extra: Record<string, unknown> = {}) => ({
   orderNumber: 'FO123', client: 'john_doe', projectName: 'AppCake', profileName: 'dev_profile', stage: 'IN_PROGRESS', stageLabel: 'In progress', progress: 60, deadlineAt: null, late: false, assignee: null, team: null, lastMessage: null, ...extra,
 });
 const ticketList = (rows: unknown[] = [trow('k1'), trow('k2', { type: 'CLIENT_ISSUE', name: 'Client issue', itemId: 'i9' })], role = 'MEMBER') => ({
-  role, filter: 'WAITING_ON_ME', counts: { waitingOnMe: rows.length, clear: 0 }, teams: [], rows,
+  role, filter: 'WAITING_ON_ME', counts: { waitingOnMe: rows.length, archived: 0 }, teams: [], rows,
 });
 type Opts = { method?: string; body?: unknown };
-const leadDesk = { teams: ['t1'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 0, openTickets: 0 }, newOrders: [], openTickets: [], members: [{ teamId: 't1', members: [] }] };
+const leadDesk = { teams: ['t1'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 0 }, newOrders: [], members: [{ teamId: 't1', members: [] }] };
 const serve = (over: Record<string, unknown> = {}, write: (path: string, opts: Opts) => unknown = () => ({})) =>
   request.mockImplementation(async (path: string, opts?: Opts) => {
     if (opts?.method) return write(path, opts);
@@ -94,9 +94,9 @@ describe('menu', () => {
   it('puts My dashboard first for an Operation member, Lead and Manager, and calls My Work "My tickets"', () => {
     for (const caps of [{ isOpsMember: true }, { isOpsMember: true, canUseOpsDesk: true, canSeeDashboard: true }, { canUseOpsDesk: true, canSeeDashboard: true }]) {
       render(<Menu a={acc(caps)} />);
-      expect(labels()).toEqual(['My dashboard', 'Activity', 'My tickets', 'Meetings', 'Team']);
+      expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
       expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/ops-desk');
-      expect(screen.getByRole('link', { name: 'My tickets' }).getAttribute('href')).toBe('/my-work');
+      expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/my-work');
       expect(labels()).not.toContain('My tasks');
       cleanup();
     }
@@ -107,7 +107,7 @@ describe('menu', () => {
     expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
     cleanup();
     render(<Menu a={acc({ canSeeDashboard: true })} />);
-    expect(labels()).toEqual(['Sales desk', 'Activity', 'My tickets', 'Meetings', 'Team']);
+    expect(labels()).toEqual(['Sales desk', 'Activity', 'Projects', 'Meetings', 'Team']);
     cleanup();
     render(<Menu a={acc({})} />);
     expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Team']);
@@ -135,18 +135,19 @@ describe('row words', () => {
 });
 
 describe('member view', () => {
-  it('shows the counts, then my tickets, then my projects, and none of the Lead’s tools', async () => {
+  it('T-347: shows the shared cards, then my projects, and none of the Lead’s tools (ADR 0091: no tickets block)', async () => {
     serve();
     wrap(<MyDashboardScreen teamName="Code Crafters" />);
     await screen.findByRole('tab', { name: /^Running/ });
-    await waitFor(() => expect(document.querySelector('[data-ticket-row="k2"]')).toBeTruthy());
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
     const summary = within(screen.getByRole('region', { name: 'Summary' }));
-    expect(summary.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 1', 'Due in 2 days: 1', 'Client issues: 0']);
-    expect(summary.getByRole('link', { name: 'Late: 1' }).getAttribute('data-tone')).toBe('danger');
-    expect(summary.getByRole('link', { name: 'Due in 2 days: 1' }).getAttribute('data-tone')).toBe('warn');
+    // Late, At risk and QC waiting open My projects on that filter. A member has no Unassigned and no Escalations card.
+    await waitFor(() => expect([...summary.getAllByRole('button'), ...summary.getAllByRole('link')].map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 1', 'At risk: 0', 'QC waiting: 0', 'Client issues: 0']));
+    expect(summary.getByRole('button', { name: 'Late: 1' }).getAttribute('data-tone')).toBe('danger');
     expect(summary.getByRole('link', { name: 'Client issues: 0' }).getAttribute('data-tone')).toBeNull();
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['My tickets 2 (waiting on me)', 'My projects']);
+    expect(summary.queryByRole('link', { name: /^Unassigned/ })).toBeNull();
+    expect(summary.queryByRole('link', { name: /^Escalations/ })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['My projects']);
 
     // T-335: one line per project. The title opens the thread; the order ID and the turn state are not on the row.
     const firstRow = document.querySelector('[data-project-row="running:o1"]') as HTMLElement;
@@ -159,18 +160,19 @@ describe('member view', () => {
     expect(first.getByRole('button', { name: 'Add log: john_doe' })).toBeTruthy();
     // Submit for QC only from 90%.
     expect(first.queryByRole('button', { name: /^Submit for QC/ })).toBeNull();
-    for (const gone of ['In progress', 'FO123', 'Waiting on Sales']) expect(firstRow.textContent).not.toContain(gone);
+    // T-347: the stage is named on every row.
+    expect(first.getByText('In progress')).toBeTruthy();
+    for (const gone of ['FO123', 'Waiting on Sales']) expect(firstRow.textContent).not.toContain(gone);
     const second = within(document.querySelector('[data-project-row="running:o2"]') as HTMLElement);
     expect(second.getByText('Late 2h')).toBeTruthy();
     expect(second.getByRole('button', { name: 'Submit for QC: mary' })).toBeTruthy();
 
-    // T-329: the tickets block is first; a row opens the exact message (the item), or the thread when it has none.
-    expect(screen.getAllByRole('heading', { level: 2 })[0].textContent).toContain('My tickets');
-    expect(within(document.querySelector('[data-ticket-row="k2"]') as HTMLElement).getByRole('link', { name: /^Open Client issue/ }).getAttribute('href')).toBe('/thread/p1?item=i9&from=%2Fops-desk');
-    expect(within(document.querySelector('[data-ticket-row="k1"]') as HTMLElement).getByRole('link', { name: /^Open No daily log/ }).getAttribute('href')).toBe('/thread/p1?from=%2Fops-desk');
+    // The Late card shows only the late rows.
+    fireEvent.click(summary.getByRole('button', { name: 'Late: 1' }));
+    await waitFor(() => expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o2']));
 
     // A member's page asks only for their own desk, and has no assign, QC pass, board or team lists.
-    expect(reads().sort()).toEqual(['/work/my-desk', '/work/my-projects', '/work/my-tickets?filter=WAITING_ON_ME']);
+    expect(reads().sort()).toEqual(['/work/my-desk', '/work/my-projects']);
     for (const name of [/^Assign/, /^QC pass/, /^Reassign/, /^Move/, /^Send back/]) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByRole('tab', { name: /Board/ })).toBeNull();
   });
@@ -195,11 +197,9 @@ describe('member view', () => {
   });
 
   it('says the empty lists plainly, and the server’s sentence to someone outside the Operation team', async () => {
-    serve({ '/work/my-desk': desk({ counts: { openOrders: 0, dueSoon: 0, openTickets: 0, runningIssues: 0 }, orders: [], tickets: [] }), '/work/my-projects': projects({ running: [] }), '/work/my-tickets?filter=WAITING_ON_ME': ticketList([]) });
+    serve({ '/work/my-desk': desk({ counts: { openOrders: 0, dueSoon: 0, runningIssues: 0 }, orders: [], tickets: [] }), '/work/my-projects': projects({ running: [] }), '/work/my-tickets?filter=WAITING_ON_ME': ticketList([]) });
     wrap(<MyDashboardScreen />);
     expect(await screen.findByText('No running projects. Your Lead assigns new orders.')).toBeTruthy();
-    // T-327: an empty section is one line.
-    expect((await screen.findByText('No tickets waiting on you')).closest('#my-tickets')).toBeTruthy();
     cleanup();
     request.mockReset();
     serve({ '/work/my-desk': new ApiError(403, 'My tasks is for the Operation team.', []) });
@@ -229,7 +229,7 @@ describe('which view the page opens', () => {
   });
 
   it('gives a Lead the desk with their team on top, the team’s projects as a list, and the backup line', async () => {
-    const team = { teamId: 't1', teamName: 'Code Crafters', side: 'OPERATION', parentName: 'Web line', openProjects: 3, openTickets: 1, runningIssues: 0, manpower: 5, unassigned: 0 };
+    const team = { teamId: 't1', teamName: 'Code Crafters', side: 'OPERATION', parentName: 'Web line', openProjects: 3, runningIssues: 0, manpower: 5, unassigned: 0 };
     serve({
       '/auth/me/access': acc({ isOpsMember: true, canUseOpsDesk: true, canSeeDashboard: true }),
       '/work/ops-desk': leadDesk,
@@ -245,7 +245,8 @@ describe('which view the page opens', () => {
     expect(screen.queryByRole('heading', { level: 2, name: 'Your team' })).toBeNull();
     expect(screen.getByText(/^Code Crafters · /)).toBeTruthy();
     const boxes = within(screen.getByRole('region', { name: 'Summary' }));
-    expect(boxes.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['New / Unassigned: 0', 'At risk and late: 0', 'QC waiting: 0']);
+    // T-347: the shared cards; no Escalations card without the team's escalations.
+    await waitFor(() => expect([...boxes.getAllByRole('button'), ...boxes.queryAllByRole('link')].map((b) => b.getAttribute('aria-label'))).toEqual(['Late: 0', 'At risk: 0', 'Unassigned: 0', 'QC waiting: 0']));
     expect(screen.queryByText('Manpower')).toBeNull();
     expect(screen.queryByText('Tap to see the list')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Open projects/ })).toBeNull();
@@ -265,7 +266,7 @@ describe('which view the page opens', () => {
   });
 
   it('calls it "Ops desk" for the Super Admin, with a "Your teams" section and no "My projects"', async () => {
-    const t = (id: string) => ({ teamId: id, teamName: id, side: 'OPERATION', parentName: null, openProjects: 1, openTickets: 0, runningIssues: 0, manpower: 2, unassigned: 0 });
+    const t = (id: string) => ({ teamId: id, teamName: id, side: 'OPERATION', parentName: null, openProjects: 1, runningIssues: 0, manpower: 2, unassigned: 0 });
     serve({
       '/auth/me/access': acc({ canUseOpsDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'),
       '/work/ops-desk': { ...leadDesk, teams: ['t1', 't2'], members: [] },

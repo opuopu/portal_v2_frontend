@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
@@ -9,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
 import { Pager } from '@/components/pager';
 import { SelectField } from '@/components/update-sheet/text-area';
-import { REASONS, type Alias, type PageMeta, type SheetSource, type SyncIssue, type SyncStatus, type Unmapped } from '@/lib/sync/types';
+import { type Alias, type PageMeta, type SheetSource, type SyncStatus, type Unmapped } from '@/lib/sync/types';
 import { statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
-import { AliasList, IssueRows, SourceList, StatusPanel, UnmappedList } from './sync-parts';
+import { AliasList, SourceList, StatusPanel, UnmappedList } from './sync-parts';
+import { ProblemCount } from './problem-count';
 
 /** "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
 const teamOptions = (units: OrgUnitNode[]) =>
@@ -116,8 +118,6 @@ export function SyncPage() {
   // ADR 0058: canSyncNow no longer drives anything; the status button comes from canSyncStatus.
   const canSyncStatus = !!caps?.canSyncStatus;
   const canMap = !!caps?.canMapTeamNames;
-  const [reason, setReason] = useState('');
-  const [page, setPage] = useState(1);
   const [aliasPage, setAliasPage] = useState(1);
   const [message, setMessage] = useState('');
 
@@ -134,11 +134,6 @@ export function SyncPage() {
   const unmapped = useQuery({
     queryKey: ['sync', 'unmapped'],
     queryFn: () => api.request<Unmapped[]>('/sync-issues/unmapped-teams'),
-    enabled: seesIssues,
-  });
-  const issues = useQuery({
-    queryKey: ['sync', 'issues', reason, page],
-    queryFn: () => api.requestFull<SyncIssue[], PageMeta>(`/sync-issues?page=${page}&limit=20${reason ? `&reason=${reason}` : ''}`),
     enabled: seesIssues,
   });
   const aliases = useQuery({
@@ -195,16 +190,11 @@ export function SyncPage() {
       {seesIssues && (
         <div className="space-y-3">
           <h2>Rows not imported</h2>
-          <SelectField id="issue-reason" label="Reason" value={reason} onChange={(e) => { setReason(e.target.value); setPage(1); }}>
-            <option value="">All reasons</option>
-            {REASONS.map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </SelectField>
-          <IssueRows issues={issues.data?.data ?? []} />
-          <Pager meta={issues.data?.meta} onPage={setPage} />
+          {/* ADR 0088: the rows and what to fix in the sheet are listed once, on Sheet problems. */}
+          <Link href="/more/sheet-problems" className="inline-flex items-center gap-2 text-[14px] font-medium text-brand underline-offset-2 hover:underline">
+            Open Sheet problems
+            <ProblemCount />
+          </Link>
         </div>
       )}
 

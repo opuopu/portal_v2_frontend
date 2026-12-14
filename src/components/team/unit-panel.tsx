@@ -47,7 +47,7 @@ export function TeamActivity({ teamId }: { teamId: string }) {
   );
 }
 
-type Form = '' | 'addExisting' | 'rename' | 'close' | 'addUnit' | 'createTeam' | 'changeLead';
+type Form = '' | 'addExisting' | 'rename' | 'close' | 'addUnit' | 'createTeam' | 'changeLead' | 'addSub';
 type Tab = 'members' | 'profiles' | 'cover' | 'activity';
 
 /**
@@ -95,7 +95,9 @@ export function UnitPanel({
   if (isTeam && unit.canManage) items.push({ label: 'Add an existing person', onSelect: () => setForm('addExisting') });
   if (isTeam && unit.canChangeLead) items.push({ label: 'Change Team Lead', onSelect: () => setForm('changeLead') });
   if (unit.canEdit) items.push({ label: 'Rename', onSelect: () => setForm('rename') });
-  if (unit.canAddSubDepartment || unit.canAddTeam) items.push({ label: unit.canAddSubDepartment ? 'Add sub-department' : 'Add team', onSelect: () => setForm('addUnit') });
+  // ADR 0081: Sales offers both a sub-department and a team straight under it.
+  if (unit.canAddSubDepartment) items.push({ label: 'Add sub-department', onSelect: () => setForm('addSub') });
+  if (unit.canAddTeam) items.push({ label: 'Add team', onSelect: () => setForm('addUnit') });
   if (!isTeam && unit.canAddTeam) items.push({ label: 'Create team with a Lead', onSelect: () => setForm('createTeam') });
   if (unit.canEdit) items.push({ label: `Close ${kind}`, danger: true, onSelect: () => setForm('close') });
 
@@ -134,7 +136,8 @@ export function UnitPanel({
         <AddMember startOpen onClose={closeForm} unitId={unit.id} unitName={unit.name} headLabel={unit.canAppointHead && unit.type !== 'DEPARTMENT' ? HEAD_LABEL[unit.type] : undefined} />
       )}
       {(form === 'rename' || form === 'close') && <UnitEdit key={form} unit={unit} start={form} onClose={closeForm} />}
-      {form === 'addUnit' && <AddUnit startOpen onClose={closeForm} type={unit.canAddSubDepartment ? 'SERVICE_LINE' : 'TEAM'} parentId={unit.id} parentName={unit.name} />}
+      {form === 'addSub' && <AddUnit startOpen onClose={closeForm} type="SERVICE_LINE" parentId={unit.id} parentName={unit.name} />}
+      {form === 'addUnit' && <AddUnit startOpen onClose={closeForm} type="TEAM" parentId={unit.id} parentName={unit.name} />}
       {form === 'createTeam' && <CreateTeam startOpen onClose={closeForm} parentId={unit.id} parentName={unit.name} />}
       {form === 'changeLead' && <ChangeLead startOpen onClose={closeForm} teamId={unit.id} teamName={unit.name} />}
 

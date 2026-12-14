@@ -58,6 +58,8 @@
   /* The selected tint is neutral: rows and cards are never filled green. */
   --brand-soft: #eceae6;
   --accent-color: var(--primary);
+  /* Zoom brand blue, for the Zoom mark on meetings only */
+  --zoom: #0b5cff;
   --accent-soft: #eceae6;
   --dark-bg: var(--side);
   --dark-text: var(--side-text);
@@ -204,6 +206,7 @@
 
 @theme inline {
   --color-page: var(--page);
+  --color-zoom: var(--zoom);
   --color-side: var(--side);
   --color-side-text: var(--side-text);
   --color-side-muted: var(--side-muted);
@@ -437,4 +440,50 @@
   background-color: var(--chat-wallpaper);
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23000' stroke-opacity='.045' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M14 18h20a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H22l-6 5v-5h-2a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4z'/><circle cx='88' cy='22' r='7'/><path d='M84 22h8M88 18v8'/><path d='M60 52l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/><path d='M12 78c6-6 12 6 18 0s12 6 18 0'/><rect x='80' y='70' width='22' height='16' rx='3'/><path d='M80 75h22'/><path d='M30 100l8 8M38 100l-8 8'/><circle cx='70' cy='104' r='3'/><path d='M100 104h10M105 99v10'/></svg>");
   background-size: 240px 240px;
+}
+
+/* Range calendar in the Issues and Meetings date filter (react-day-picker): theme through the portal variables. */
+.rdp-root.portal-rdp {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--chip-done-bg);
+  --rdp-range_middle-background-color: var(--brand-soft);
+  --rdp-range_middle-color: var(--ink);
+  --rdp-selected-border: 2px solid var(--primary);
+  --rdp-today-color: var(--primary);
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.rdp-root.portal-rdp .rdp-selected .rdp-day_button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.rdp-root.portal-rdp .rdp-range_middle {
+  background: var(--brand-soft);
+  color: var(--ink);
+}
+.rdp-root.portal-rdp .rdp-range_middle .rdp-day_button {
+  background: transparent;
+  color: var(--ink);
+  border-color: transparent;
+}
+.rdp-root.portal-rdp button {
+  font-family: inherit;
+}
+/* Two months side by side in the date range popover. */
+.rdp-root.portal-rdp .rdp-months {
+  flex-wrap: nowrap;
+  gap: 1.5rem;
+}
+.rdp-root.portal-rdp {
+  font-size: 13px;
+}
+.rdp-root.portal-rdp .rdp-selected {
+  font-size: inherit;
+  font-weight: 500;
+}
+.rdp-root.portal-rdp .rdp-range_start .rdp-day_button,
+.rdp-root.portal-rdp .rdp-range_end .rdp-day_button {
+  font-weight: 700;
 }

@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ListFooter } from '@/components/work/list-footer';
 import { useNow } from '@/components/work/ticket-card';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
+import { Archive, ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { onListSync } from '@/lib/work/paging';
+import { COUNTS_KEY } from '@/lib/work/v2';
 import {
   FILTER_COUNT,
   MY_TICKET_LIST_KEY,
-  TICKET_FILTERS,
+  TICKET_TABS,
   fetchMyTicketList,
   filterEmpty,
   filterLabel,
@@ -19,6 +21,7 @@ import {
   hasScopeToggle,
   scopeFlags,
   scopeHint,
+  setThreadArchived,
   groupHeading,
   groupRows,
   joinTicketPages,
@@ -38,24 +41,70 @@ import {
 
 // T-333 / ADR 0070: the My tickets list, one row per project thread, for Operation and Sales alike. The server's
 // scope decides the rows (my orders or held profiles, my teams, my line), so the counts equal the sidebar badge.
-// T-339 / ADR 0073: Waiting on me, Waiting on Sales / Ops (follow-up, not in the badge) and Clear (last 24 hours).
+// T-339 / ADR 0073: Waiting on me and Waiting on Sales / Ops (follow-up, not in the badge).
+// ADR 0085: Projects (every thread of the scope, the default) and Archived (threads the person hid for themselves);
+// a row in those two tabs has a small Archive / Unarchive button next to it. No Clear tab.
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
-const DOT: Record<RowGroup, string> = { WAITING_ON_ME: 'bg-chip-danger-ink', WAITING_ON_THEM: 'bg-ink-3', CLEARED: 'bg-ink-3' };
-const HEAD_INK: Record<RowGroup, string> = { WAITING_ON_ME: 'text-chip-danger-ink', WAITING_ON_THEM: 'text-ink-2', CLEARED: 'text-ink-2' };
+const DOT: Record<RowGroup, string> = { PROJECTS: 'bg-ink-3', WAITING_ON_ME: 'bg-chip-danger-ink', WAITING_ON_THEM: 'bg-ink-3', ARCHIVED: 'bg-ink-3' };
+const HEAD_INK: Record<RowGroup, string> = { PROJECTS: 'text-ink-2', WAITING_ON_ME: 'text-chip-danger-ink', WAITING_ON_THEM: 'text-ink-2', ARCHIVED: 'text-ink-2' };
+
+/** ADR 0085: Archive (or Unarchive) one thread for me only; the lists and the badge ask again. */
+function ArchiveButton({ row, archived }: { row: MyTicketRow; archived: boolean }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => setThreadArchived(row.projectId, !archived),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: MY_TICKET_LIST_KEY });
+      void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    },
+  });
+  const label = archived ? 'Unarchive' : 'Archive';
+  return (
+    <button
+      type="button"
+      data-archive
+      disabled={m.isPending}
+      aria-label={`${label} ${ticketRowTitle(row)}`}
+      title={m.isError ? "Couldn't save. Try again." : label}
+      onClick={() => m.mutate()}
+      className={cn('mt-2 mr-2 h-6 shrink-0 rounded-full border border-line bg-paper px-2.5 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-60', FOCUS)}
+    >
+      {label}
+    </button>
+  );
+}
 
 /** One thread: the client and the age, then the latest message (or the open Client issue), and LATE under the age. */
-export function TicketRow({ row, role, selected, meId, now, onOpen }: { row: MyTicketRow; role: TicketScopeRole; selected: boolean; meId?: string; now: number; onOpen: (r: MyTicketRow) => void }) {
+export function TicketRow({
+  row,
+  role,
+  selected,
+  meId,
+  now,
+  onOpen,
+  filter,
+}: {
+  row: MyTicketRow;
+  role: TicketScopeRole;
+  selected: boolean;
+  meId?: string;
+  now: number;
+  onOpen: (r: MyTicketRow) => void;
+  /** The tab shown: Projects and Archived add the Archive / Unarchive button. */
+  filter?: TicketFilter;
+}) {
   const mineNow = row.group === 'WAITING_ON_ME';
   const p = rowPreview(row, meId);
-  const age = row.cleared ? shortAge(row.cleared.at, now) : shortAge(row.openedAt, now);
+  const age = shortAge(row.openedAt, now);
   const title = ticketRowTitle(row);
+  const archivable = filter === 'PROJECTS' || filter === 'ARCHIVED';
   return (
-    <li data-ticket-row={row.id} data-group={row.group}>
+    <li data-ticket-row={row.id} data-group={row.group} className={cn('flex items-start rounded-lg border-2 bg-paper shadow-card', selected ? 'border-ink' : 'border-transparent')}>
       <button
         type="button"
         onClick={() => onOpen(row)}
-        className={cn('flex w-full items-start gap-3 rounded-lg border-2 bg-paper px-3 py-2.5 text-left shadow-card hover:bg-surface-2', selected ? 'border-ink' : 'border-transparent', FOCUS)}
+        className={cn('flex min-w-0 flex-1 items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-surface-2', FOCUS)}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[14px] font-bold text-ink" title={title}>
@@ -66,11 +115,6 @@ export function TicketRow({ row, role, selected, meId, now, onOpen }: { row: MyT
             {p.issue && ' · '}
             {p.text}
           </span>
-          {row.cleared && (
-            <span data-cleared className="truncate text-[12px] text-ink-3">
-              ✓ Cleared by {row.cleared.byName}
-            </span>
-          )}
           {/* A Lead sees whose thread it is; a Manager also sees the team. */}
           {role !== 'MEMBER' && (
             <span className="truncate text-[12px] text-ink-3">
@@ -90,19 +134,21 @@ export function TicketRow({ row, role, selected, meId, now, onOpen }: { row: MyT
           )}
         </span>
       </button>
+      {archivable && <ArchiveButton row={row} archived={row.archived ?? filter === 'ARCHIVED'} />}
     </li>
   );
 }
 
 /**
- * The tabs as one compact segmented row that never wraps. The full words show while the row has room (340px or
- * more); a narrower row reads "On me · Clear". Each option's accessible name is the full label and count.
+ * The three tabs as one compact segmented row that never wraps. The full words show while the row has room (400px or
+ * more); a narrower row reads "Projects · On me · On Sales". Each option's accessible name is the full label and count.
+ * Archived is not a tab: a small link under the row opens it (ArchivedLink).
  */
 export function FilterRow({ value, onChange, count, side }: { value: TicketFilter; onChange: (f: TicketFilter) => void; count: (f: TicketFilter) => number | undefined; side?: TicketSide | null }) {
   return (
     <div className="@container">
       <div role="radiogroup" aria-label="Ticket filter" data-filter-row className="flex w-full flex-nowrap gap-1 overflow-hidden whitespace-nowrap rounded-full bg-subtle p-1">
-        {TICKET_FILTERS.map((f) => {
+        {TICKET_TABS.map((f) => {
           const on = value === f;
           const n = count(f);
           const full = filterLabel(f, side);
@@ -121,10 +167,10 @@ export function FilterRow({ value, onChange, count, side }: { value: TicketFilte
                 on ? 'border border-line bg-paper font-semibold text-ink' : 'border border-transparent text-ink-2 hover:text-ink',
               )}
             >
-              <span data-short className="truncate @min-[340px]:hidden">
+              <span data-short className="truncate @min-[400px]:hidden">
                 {filterShortLabel(f, side)}
               </span>
-              <span data-full className="hidden truncate @min-[340px]:inline">
+              <span data-full className="hidden truncate @min-[400px]:inline">
                 {full}
               </span>
               {typeof n === 'number' && (
@@ -173,7 +219,7 @@ export function ScopeToggle({ value, onChange, side, role }: { value: TicketScop
  */
 export function useTicketList({ side = null, q = '', enabled = true }: { side?: TicketSide | null; q?: string; enabled?: boolean } = {}) {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<TicketFilter>('WAITING_ON_ME');
+  const [filter, setFilter] = useState<TicketFilter>('PROJECTS');
   const [teamId, setTeamId] = useState<string | null>(null);
   // T-333: a Lead starts on Mine; T-339: a Manager on Team. Until the person picks, the role decides.
   const [picked, setScope] = useState<TicketScope | null>(null);
@@ -230,14 +276,47 @@ export function useTicketList({ side = null, q = '', enabled = true }: { side?: 
 export type TicketListState = ReturnType<typeof useTicketList>;
 
 /** The filter row for a page header, bound to the list state. */
-export const TicketFilterRow = ({ list }: { list: TicketListState }) => <FilterRow value={list.filter} onChange={list.setFilter} count={list.countOf} side={list.who} />;
+export const TicketFilterRow = ({ list }: { list: TicketListState }) => (
+  <div className="flex flex-col gap-1">
+    <FilterRow value={list.filter} onChange={list.setFilter} count={list.countOf} side={list.who} />
+    <ArchivedLink value={list.filter} onChange={list.setFilter} count={list.countOf('ARCHIVED')} />
+  </div>
+);
+
+/** The way into Archived, kept out of the tabs: a small link; inside Archived it reads "Back to projects". */
+export function ArchivedLink({ value, onChange, count }: { value: TicketFilter; onChange: (f: TicketFilter) => void; count?: number }) {
+  const inside = value === 'ARCHIVED';
+  return (
+    <div className="flex justify-end">
+      <button
+        type="button"
+        onClick={() => onChange(inside ? 'PROJECTS' : 'ARCHIVED')}
+        aria-pressed={inside}
+        className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-ink-2 hover:text-ink', FOCUS)}
+      >
+        {inside ? (
+          <>
+            <ArrowLeft aria-hidden strokeWidth={1.75} className="h-3.5 w-3.5" />
+            Back to projects
+          </>
+        ) : (
+          <>
+            <Archive aria-hidden strokeWidth={1.75} className="h-3.5 w-3.5" />
+            Archived{typeof count === 'number' ? ` ${count}` : ''}
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
 
 /** The Mine | Team toggle for a page's title row: a Lead's and an Ops Manager's; nothing for a Member. */
 export const TicketScopeToggle = ({ list }: { list: TicketListState }) =>
   hasScopeToggle(list.role, list.who) ? <ScopeToggle value={list.scope} onChange={list.setScope} side={list.who} role={list.role} /> : null;
 
 /**
- * The tabs (Waiting on me first, its count in red, then Clear), a Lead's Mine / Team toggle, the Manager's team select, then
+ * The tabs (Projects first and the default, Waiting on me with its count in red, then Waiting on Sales / Ops and
+ * Archived), a Lead's Mine / Team toggle, the Manager's team select, then
  * the rows under their group headings and the reminders box. `q` is the search box text (client, project, profile),
  * matched on the server. `onOpen` gets the row; the thread opens on its message when it has one. A page that shows
  * the filters and the toggle in its own header passes its `list` and `controls={false}`.
@@ -313,7 +392,7 @@ export function MyTicketsList({
             </h3>
             <ul className="flex flex-col gap-2">
               {g.rows.map((r) => (
-                <TicketRow key={r.id} row={r} role={role} selected={selected === r.projectId} meId={meId} now={now} onOpen={onOpen} />
+                <TicketRow key={r.id} row={r} role={role} selected={selected === r.projectId} meId={meId} now={now} onOpen={onOpen} filter={filter} />
               ))}
             </ul>
           </div>

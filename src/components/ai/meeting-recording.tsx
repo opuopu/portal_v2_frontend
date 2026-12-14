@@ -1,100 +1,144 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { PlayCircle } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { Input } from '@/components/ui/input';
+import { ApiError, api } from '@/lib/api';
 import { AI_POLL_MS, aiVisible, useAiStatus } from '@/lib/ai/ai';
-import { AiDraftBox, AiStatusLine, PAUSED_TEXT, WRITING_TEXT, aiErrorLine } from '@/components/ai/ai-bits';
-import { RECORDING_MAX_BYTES, RECORDING_SIZE_TEXT, RECORDING_TYPES, RECORDING_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
+import { AiDraftBox, AiStatusLine, WRITING_TEXT } from '@/components/ai/ai-bits';
 import { cn } from '@/lib/utils';
 
-// T-317 (ADR 0063, T-316): a meeting's recording on the Meetings page. The person who ran the meeting uploads audio;
-// the AI writes a transcript, a 5-line summary and action items, which become tasks for the assignee.
+// T-317 (ADR 0063, T-316), changed by T-355 (ADR 0092): a meeting's recording on the Meetings page. The recording is
+// a link the Sales team adds (Zoom cloud, Google Drive and so on); everyone who sees the meeting can open it. An
+// upload from before the change still opens, read-only, with its AI summary and action items.
 
 export type MeetingTask = { id: string; text: string; done: boolean };
+type Person = { id: string; fullName: string };
 export type RecordingView = {
   meetingId: string;
-  recording: { contentType: string; size: number } | null;
+  recordingLink?: string | null;
+  canSetRecordingLink?: boolean;
+  recording: { contentType: string; size: number; url?: string | null } | null;
   writing: boolean;
   lastStatus: string | null;
   result: { label: string; transcript: string; summary: string[]; actionItems: string[] } | null;
-  assignee: { id: string; fullName: string } | null;
-  tasks: (MeetingTask & { assignee?: { id: string; fullName: string } })[];
+  assignee: Person | null;
+  tasks: (MeetingTask & { assignee?: Person })[];
 };
 export const recordingKey = (meetingId: string) => ['work', 'meeting-recording', meetingId] as const;
 export const MEETING_TASKS_KEY = ['work', 'meeting-tasks'] as const;
 
-export function MeetingRecordingPanel({ meetingId }: { meetingId: string }) {
+/** ADR 0092: the server's rule, checked first so a typo answers at once. */
+export const RECORDING_LINK_MAX = 500;
+export const RECORDING_LINK_ERROR = 'Paste the full recording link, starting with https://';
+const HTTPS_LINK = /^https:\/\/[^\s/?#]+\.[^\s]*$/i;
+export const recordingLinkError = (raw: string): string | null => {
+  const v = raw.trim();
+  if (!v) return null;
+  return v.length > RECORDING_LINK_MAX || !HTTPS_LINK.test(v) ? RECORDING_LINK_ERROR : null;
+};
+const safeHttps = (v: string | null | undefined) => (v && /^https:\/\//i.test(v) ? v : null);
+const saveError = (e: unknown) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : "Couldn't save. Try again.");
+
+export function MeetingRecordingPanel({
+  meetingId,
+  recordingLink = null,
+  canSetRecordingLink = false,
+}: {
+  meetingId: string;
+  /** From the meetings list row, shown before the recording view loads. */
+  recordingLink?: string | null;
+  canSetRecordingLink?: boolean;
+}) {
   const qc = useQueryClient();
   const status = useAiStatus();
-  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const file = useRef<HTMLInputElement>(null);
   const q = useQuery({
     queryKey: recordingKey(meetingId),
     queryFn: () => api.request<RecordingView>(`/work/meetings/${meetingId}/recording`),
-    enabled: open,
     retry: false,
     refetchInterval: (query) => (query.state.data?.writing ? AI_POLL_MS : false),
   });
-  const upload = useMutation({
-    mutationFn: async (f: File) => {
-      const t = await api.request<UploadTicket>(`/work/meetings/${meetingId}/recording/upload-url`, { method: 'POST', body: { contentType: f.type, size: f.size } });
-      try {
-        await putFile(t, f);
-      } catch {
-        throw new Error('upload failed');
-      }
-      return api.request<{ resultId: string | null; message: string | null }>(`/work/meetings/${meetingId}/recording`, { method: 'POST', body: { key: t.key } });
-    },
-    onSuccess: (r) => {
-      setNote(r.message);
-      void qc.invalidateQueries({ queryKey: recordingKey(meetingId) });
-      void qc.invalidateQueries({ queryKey: MEETING_TASKS_KEY });
-    },
-    onError: (e) => setError(e instanceof Error && e.message === 'upload failed' ? UPLOAD_FAILED_TEXT : aiErrorLine(e)),
-  });
-  if (!aiVisible(status.data)) return null;
-  const paused = status.data?.reason === 'CAPPED';
-
-  const pick = (f: File | undefined) => {
-    if (!f) return;
-    setError(null);
-    setNote(null);
-    const bad = checkFile(f, RECORDING_TYPES, RECORDING_MAX_BYTES, RECORDING_TYPE_TEXT, RECORDING_SIZE_TEXT);
-    if (bad) setError(bad);
-    else upload.mutate(f);
-    if (file.current) file.current.value = '';
-  };
-
   const d = q.data;
+  const link = safeHttps(d ? (d.recordingLink ?? null) : recordingLink);
+  const openUrl = link ?? safeHttps(d?.recording?.url);
+  const canSet = d?.canSetRecordingLink ?? canSetRecordingLink;
+  const save = useMutation({
+    mutationFn: (value: string) => api.request(`/work/meetings/${meetingId}/recording-link`, { method: 'PUT', body: { link: value } }),
+    onSuccess: () => {
+      setEditing(false);
+      setError(null);
+      void qc.invalidateQueries({ queryKey: recordingKey(meetingId) });
+      void qc.invalidateQueries({ queryKey: ['work', 'meetings'] });
+    },
+    onError: (e) => setError(saveError(e)),
+  });
+  const startEdit = () => {
+    setDraft(link ?? '');
+    setError(null);
+    setEditing(true);
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const bad = recordingLinkError(draft);
+    if (bad) return setError(bad);
+    save.mutate(draft.trim());
+  };
+  const showAi = aiVisible(status.data) && !!d && (d.writing || !!d.result || (d.lastStatus === 'FAILED' && !!d.recording));
+
   return (
-    <div className="mt-3" aria-label="Meeting recording">
-      {!open ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-          Recording
-        </Button>
-      ) : (
-        <div className="space-y-2">
-          {paused ? (
-            <AiStatusLine>{PAUSED_TEXT}</AiStatusLine>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <input ref={file} type="file" accept={RECORDING_TYPES.join(',')} className="sr-only" aria-label="Meeting recording file" onChange={(e) => pick(e.target.files?.[0])} />
-              <Button type="button" variant="outline" size="sm" disabled={upload.isPending} onClick={() => file.current?.click()}>
-                {upload.isPending ? 'Uploading…' : d?.recording ? 'Upload a new recording' : 'Upload recording'}
-              </Button>
-              <span className="text-[12px] text-ink-2">MP3, M4A, WAV, OGG or WebM, up to 14 MB</span>
-            </div>
-          )}
-          {error && <AiStatusLine alert>{error}</AiStatusLine>}
-          {note && <AiStatusLine>{note}</AiStatusLine>}
-          {q.isLoading && <AiStatusLine>Loading…</AiStatusLine>}
-          {d?.writing && <AiStatusLine>{WRITING_TEXT}</AiStatusLine>}
-          {d && !d.writing && d.lastStatus === 'FAILED' && !d.result && <AiStatusLine alert>AI could not write this. Try again.</AiStatusLine>}
-          {d && !d.writing && d.result && (
+    <div className="mt-4 space-y-2" aria-label="Meeting recording">
+      <div className="flex flex-wrap items-center gap-2">
+        {openUrl && (
+          <Button asChild variant="soft" size="sm">
+            <a href={openUrl} target="_blank" rel="noopener noreferrer">
+              <PlayCircle aria-hidden className="h-3.5 w-3.5" />
+              Open recording
+            </a>
+          </Button>
+        )}
+        {canSet && !editing && (
+          <Button type="button" variant="outline" size="sm" onClick={startEdit}>
+            {link ? 'Change link' : 'Add recording link'}
+          </Button>
+        )}
+        {!openUrl && !canSet && !q.isLoading && <span className="text-[13px] text-ink-2">No recording yet</span>}
+      </div>
+      {editing && (
+        <form className="flex flex-wrap items-center gap-2" onSubmit={submit} noValidate>
+          <Input
+            type="url"
+            inputMode="url"
+            autoFocus
+            value={draft}
+            maxLength={RECORDING_LINK_MAX + 100}
+            placeholder="https://"
+            aria-label="Recording link"
+            aria-invalid={!!error}
+            className="min-w-0 flex-1 basis-60"
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError(null);
+            }}
+          />
+          <Button type="submit" size="sm" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </form>
+      )}
+      {error && <AiStatusLine alert>{error}</AiStatusLine>}
+      {showAi && d && (
+        <>
+          {d.writing && <AiStatusLine>{WRITING_TEXT}</AiStatusLine>}
+          {!d.writing && d.lastStatus === 'FAILED' && !d.result && <AiStatusLine alert>AI could not write this. Try again.</AiStatusLine>}
+          {!d.writing && d.result && (
             <AiDraftBox label={d.result.label}>
               <h3 className="text-[13px] font-medium text-ink">Summary</h3>
               <ul className="mt-1 list-disc pl-5 text-[13px] text-ink">
@@ -118,7 +162,7 @@ export function MeetingRecordingPanel({ meetingId }: { meetingId: string }) {
               </details>
             </AiDraftBox>
           )}
-        </div>
+        </>
       )}
     </div>
   );

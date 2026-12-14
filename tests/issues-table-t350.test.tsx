@@ -1,0 +1,106 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
+vi.mock('../src/lib/api', () => {
+  const request = vi.fn();
+  const requestFull = async (p: string) => {
+    const r = await request(p);
+    return r?.paged ?? { data: r, meta: null };
+  };
+  return { api: { request, requestFull }, ApiError: class extends Error {} };
+});
+
+import { api } from '../src/lib/api';
+import { IssuesView } from '../src/components/work/issues-page';
+
+const request = api.request as unknown as ReturnType<typeof vi.fn>;
+const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+const person = { id: 'u', fullName: 'Nadia Rahman' };
+const issue = {
+  id: 'i1',
+  reason: 'CUSTOM',
+  reasonLabel: 'Client unhappy',
+  summary: 'The client says the logo colours are wrong again.',
+  status: 'RESOLVED',
+  version: 1,
+  createdAt: new Date().toISOString(),
+  raisedBy: person,
+  resolvedBy: { id: 'r', fullName: 'Karim Ops' },
+  resolvedAt: new Date().toISOString(),
+  project: { id: 'p1', orderNumber: 'ORD-1', name: 'Harbor Bites', clientName: 'Harbor', profileName: 'X' },
+  canChangeStatus: true,
+  statusChoices: ['OPEN'],
+  files: [
+    { key: 'a', name: 'brief.pdf', contentType: 'application/pdf', size: 10, proof: false },
+    { key: 'b', name: 'wrong.png', contentType: 'image/png', size: 10, proof: false },
+    { key: 'c', name: 'fixed.png', contentType: 'image/png', size: 10, proof: true },
+  ],
+};
+const calls = (prefix: string) => request.mock.calls.map((c) => c[0] as string).filter((u) => u?.startsWith(prefix));
+
+beforeEach(() => {
+  request.mockReset();
+  request.mockImplementation(async (url: string) => {
+    if (url === '/work/me') return { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [] };
+    if (url.startsWith('/projects?search=')) return [{ id: 'p9', orderNumber: 'ORD-9', clientUserId: 'Acme', profileName: 'shop' }];
+    if (url.startsWith('/files/download-url')) return { url: 'https://files.test/x.png' };
+    return { paged: { data: { counts: { open: 0, resolved: 1 }, items: [issue] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } } };
+  });
+});
+afterEach(cleanup);
+
+describe('Issues table (T-350)', () => {
+  it('shows one compact row with a file count and keeps the long text out of the table', async () => {
+    wrap(<IssuesView />);
+    expect(await screen.findByRole('table', { name: 'Issues' })).toBeTruthy();
+    for (const h of ['Type', 'Project', 'Raised by', 'Status', 'Files']) expect(screen.getByRole('columnheader', { name: h })).toBeTruthy();
+    expect(screen.getByText('Client unhappy')).toBeTruthy();
+    expect(screen.getByLabelText('3 files')).toBeTruthy();
+    expect(screen.queryByText(/logo colours/)).toBeNull();
+    expect(screen.queryByText('wrong.png')).toBeNull();
+  });
+
+  it('View details opens the description, thumbnails, proof, activity and actions', async () => {
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Client unhappy' });
+    expect(dialog.textContent).toContain('The client says the logo colours are wrong again.');
+    expect(dialog.textContent).toContain('Attachments (2)');
+    expect(dialog.textContent).toContain('Proof (1)');
+    expect(screen.getByRole('button', { name: 'Open fixed.png' })).toBeTruthy();
+    expect(dialog.textContent).toContain('Raised by Nadia Rahman');
+    expect(dialog.textContent).toContain('Resolved by Karim Ops');
+    expect(screen.getByRole('link', { name: 'Open project' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change status' }));
+    expect(await screen.findByRole('dialog', { name: /status/i })).toBeTruthy();
+  });
+
+  it('sends the date range and the picked project, and goes back to page 1', async () => {
+    wrap(<IssuesView />);
+    await screen.findByRole('table', { name: 'Issues' });
+    fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(calls('/work/issues').at(-1)).toMatch(/from=\d{4}-\d{2}-\d{2}/));
+    const from = /from=([\d-]+)/.exec(calls('/work/issues').at(-1)!)![1];
+    expect(calls('/work/issues').at(-1)).toMatch(/to=\d{4}-\d{2}-\d{2}/);
+
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'ord' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ORD-9 · Acme · shop' }));
+    await waitFor(() => expect(calls('/work/issues').at(-1)).toContain('projectId=p9'));
+    expect(calls('/work/issues').at(-1)).toContain(`from=${from}`);
+    expect(calls('/projects?search=ord')[0]).toBe('/projects?search=ord&limit=8');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear project' }));
+    await waitFor(() => expect(calls('/work/issues').at(-1)).not.toContain('projectId='));
+  });
+});

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { uploadAttachment } from '@/lib/update-sheet/files';
-import { FileAttachment } from '@/components/work/work-history';
+import { FileAttachment, useDownloadUrl } from '@/components/work/work-history';
+import { openAttachment } from '@/lib/update-sheet/files';
 import type { IssueFile } from '@/lib/work/v2';
 
 // ADR 0080: files on an issue. Sales adds them when raising it; the person resolving it adds a screenshot as proof.
@@ -140,5 +141,59 @@ export function IssueFiles({ files }: { files?: IssueFile[] }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Thumb({ file }: { file: IssueFile }) {
+  const image = file.contentType.startsWith('image/');
+  const q = useDownloadUrl(file.key);
+  return (
+    <button
+      type="button"
+      title={file.name}
+      aria-label={`Open ${file.name}`}
+      onClick={() => (image && q.data ? window.open(q.data, '_blank', 'noopener') : void openAttachment(file.key))}
+      className="flex h-24 w-24 flex-col overflow-hidden rounded-lg bg-paper text-left shadow-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+    >
+      <span className="flex min-h-0 flex-1 items-center justify-center bg-surface text-ink-3">
+        {image && q.data ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={q.data} alt={file.name} className="h-full w-full object-cover" />
+        ) : (
+          <Paperclip aria-hidden className="h-5 w-5" />
+        )}
+      </span>
+      <span className="block truncate px-1.5 py-0.5 text-[11px] text-ink">{file.name}</span>
+    </button>
+  );
+}
+
+/** T-350: the files of an issue as a small thumbnail grid, the proof under its own label. */
+export function IssueThumbs({ files }: { files?: IssueFile[] }) {
+  if (!files?.length) return null;
+  const grid = (list: IssueFile[]) => (
+    <div className="flex flex-wrap gap-2">
+      {list.map((f) => (
+        <Thumb key={f.key} file={f} />
+      ))}
+    </div>
+  );
+  const added = files.filter((f) => !f.proof);
+  const proof = files.filter((f) => f.proof);
+  return (
+    <>
+      {added.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h3 className="text-[12px] font-medium text-ink-2">Attachments ({added.length})</h3>
+          {grid(added)}
+        </section>
+      )}
+      {proof.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h3 className="text-[12px] font-medium text-chip-done-ink">Proof ({proof.length})</h3>
+          {grid(proof)}
+        </section>
+      )}
+    </>
   );
 }

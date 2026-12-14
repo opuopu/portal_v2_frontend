@@ -104,18 +104,7 @@ describe('names and chips', () => {
 });
 
 describe('filters', () => {
-  it('sends missingAmount=1 for Sales and offers no No team yet filter', async () => {
-    serve({ sides: ['SALES'] });
-    wrap(<MyWorkScreen side="SALES" />);
-    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
-    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
-    fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
-    expect(screen.queryByRole('checkbox', { name: 'No team assigned' })).toBeNull();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Missing amount' }));
-    await waitFor(() => expect(urls().some((u) => u.startsWith('/work/projects?') && u.includes('missingAmount=1'))).toBe(true));
-  });
-
+  // ADR 0088: Sales has no WIP / Maintenance / Delivered list in My Work any more, so no Missing amount filter there.
   it('sends noTeam=1 for an Operation manager and offers no Missing amount filter', async () => {
     serve({ sides: ['OPERATION'], isManager: true });
     wrap(<MyWorkScreen side={null} />);
@@ -143,7 +132,7 @@ describe('Refresh all', () => {
     serve({});
     syncStatus = { lastSuccessAt: new Date().toISOString() };
     wrap(<MyWorkScreen side="OPERATION" />);
-    await waitFor(() => expect(screen.getByText('My tickets')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
     expect(screen.queryByText('Synced just now')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();

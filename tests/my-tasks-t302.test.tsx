@@ -247,9 +247,9 @@ describe('My tasks menu item (T-323: it moved into My dashboard)', () => {
 
   it('is gone: an Ops member gets My dashboard first and My tickets, without asking /work/my-tasks', () => {
     wrap(<Menu a={access({ isOpsMember: true })} />);
-    expect(labels()).toEqual(['My dashboard', 'Activity', 'My tickets', 'Meetings', 'Team']);
+    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
     expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/ops-desk');
-    expect(screen.getByRole('link', { name: 'My tickets' }).getAttribute('href')).toBe('/my-work');
+    expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/my-work');
     expect(request).not.toHaveBeenCalledWith('/work/my-tasks');
   });
 

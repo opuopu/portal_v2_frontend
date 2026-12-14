@@ -20,7 +20,7 @@ vi.mock('../src/lib/api', () => ({
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me' } }) }));
 
 import { ApiError } from '../src/lib/api';
-import { ItemTicket, ItemTicketState, MyTicketCount, OpenTickets, TicketCard, TicketsProvider, ownsTicket } from '../src/components/work/ticket-card';
+import { ItemTicket, ItemTicketState, TicketCard, TicketsProvider, ownsTicket, useMyTickets, useProjectTickets } from '../src/components/work/ticket-card';
 import { durationText, resolveError, ticketLogLine, ticketState, type Ticket } from '../src/lib/work/tickets';
 import { invalidateHolderChange, invalidateTicketChange, isTicketLive } from '../src/lib/realtime/holder-events';
 import type { WorkEvent } from '../src/lib/work/v2';
@@ -183,27 +183,6 @@ describe('Resolve', () => {
   });
 });
 
-describe('Project panel and counts', () => {
-  it('lists the open tickets under "Open tickets", or says "No open tickets."', async () => {
-    request.mockResolvedValue({ tickets: [ticket()] });
-    wrap(<OpenTickets projectId="p1" />);
-    await waitFor(() => screen.getByText('Request info'));
-    expect(screen.getByText(/^Open tickets/)).toBeTruthy();
-    expect(screen.getByText('Open · 12 min · 2 h 48 min left')).toBeTruthy();
-    cleanup();
-    request.mockResolvedValue({ tickets: [] });
-    wrap(<OpenTickets projectId="p1" />);
-    await waitFor(() => screen.getByText('No open tickets.'));
-  });
-
-  it('the My Work count reads /tickets/mine', async () => {
-    request.mockResolvedValue({ tickets: [], counts: { mine: 3, team: 7 } });
-    wrap(<MyTicketCount />);
-    await waitFor(() => expect(document.querySelector('[data-my-tickets]')?.textContent).toBe('Open tickets 3 · Team 7'));
-    expect(request).toHaveBeenCalledWith('/tickets/mine');
-  });
-});
-
 describe('ticket log lines', () => {
   it("uses the server's line as written", () => {
     expect(ticketLogLine(ev('TICKET_CLOSED', { line: 'Ticket closed by Nadia · 25 min' }))).toBe('Ticket closed by Nadia · 25 min');
@@ -248,13 +227,12 @@ describe('live events', () => {
     vi.useRealTimers();
     request.mockImplementation(async (path: string) => (path === '/tickets/mine' ? { tickets: [], counts: { mine: 1, team: 0 } } : { tickets: [] }));
     const qc = new QueryClient();
-    wrap(
-      <>
-        <OpenTickets projectId="p1" />
-        <MyTicketCount />
-      </>,
-      qc,
-    );
+    function Probe() {
+      useProjectTickets('p1');
+      useMyTickets();
+      return null;
+    }
+    wrap(<Probe />, qc);
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     act(() => invalidateTicketChange(qc));
     await waitFor(() => expect(request.mock.calls.map((c) => c[0]).sort()).toEqual(['/tickets/mine', '/tickets/mine', '/tickets/projects/p1', '/tickets/projects/p1']));

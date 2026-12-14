@@ -83,10 +83,10 @@ describe('login form', () => {
     expect(document.body.textContent).not.toMatch(/exist|not found|no such|unknown user/i);
   });
 
-  it('goes to My Work after a good login', async () => {
+  it('goes to the home dashboard after a good login', async () => {
     setup(json(200, { success: true, data: { accessToken: 'tok', user: USER } }));
     fill('E1', 'right');
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/my-work'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
   });
 
   it('says to wait when the limit is hit', async () => {

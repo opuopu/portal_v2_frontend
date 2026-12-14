@@ -3,7 +3,6 @@
 import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlarmClock, ClipboardCheck, Inbox } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
@@ -19,7 +18,8 @@ import { TEXT } from '@/lib/shifts';
 import { backupsKey, formatDay, type BackupList } from '@/lib/ops/team';
 import { useMyProjects } from '@/lib/work/my-projects';
 import { MyDashboardScreen } from './my-dashboard';
-import { MyProjects } from './my-projects';
+import { MyProjects, type ProjectsFocus } from './my-projects';
+import { EscalationsSection, MemberTable, heading as sectionHeading, opsCards, type MemberFocus } from './ops-dashboard';
 import {
   ATTENTION_KEY,
   BOARD_KEY,
@@ -45,18 +45,17 @@ import {
   type QcOrder,
   type Stage,
 } from '@/lib/ops/desk';
-import { MY_DASHBOARD_BOXES, STAT_TINT, StatBoxes, TeamSummary, type BoxAction, type StatBox } from '@/components/dashboard/team-summary';
-import { isOpsManagerView, useTeamDashboard } from '@/lib/work/dashboard';
+import { MY_DASHBOARD_BOXES, StatBoxes, TeamSummary, type BoxAction } from '@/components/dashboard/team-summary';
+import { isOpsManagerView, useTeamDashboard, type Escalation } from '@/lib/work/dashboard';
 import { ManagerDashboard } from './manager-dashboard';
 import { ThreadFrom, useThreadHref } from '@/lib/work/thread-link';
-import { TicketsBlock } from './tickets-block';
 import { AskSalesDialog, AssignDialog, ErrorLine, HelperDialog, SendBackDialog } from './ops-desk-dialogs';
 
 // T-303, T-304 (ADR 0060 §6, C8): the Ops desk. Text is from docs/03-design/v4-ui-wording.md 3.5 to 3.11.
 // T-321: one row of pills with counts opens each list; every row is a card with one main action and the rest in "⋯".
 
 // T-323: 'mine' is the Lead's own orders (the old My tasks page), shown only to a Lead who is in an Operation team.
-type View = 'new' | 'tickets' | 'board' | 'attention' | 'qc' | 'mine';
+type View = 'new' | 'board' | 'attention' | 'qc' | 'mine';
 type OrderRef = { orderId: string; projectId: string; client: string; orderNumber: string | null };
 type Open =
   | { kind: 'assign' | 'reassign' | 'ask'; order: OrderRef }
@@ -180,47 +179,6 @@ export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: N
                 )}
               </p>
               <OrderSummary orderId={o.orderId} projectId={o.projectId} summary={o.aiSummary} />
-            </RowCard>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** Open tickets: the ticket and its order, who owns it and how old it is, and Open to answer it in the project. */
-function OpenTickets({ tickets, next }: { tickets: Desk['openTickets']; next?: Next }) {
-  const projectHref = useThreadHref();
-  return (
-    <section aria-labelledby="desk-tickets-heading" className="space-y-3">
-      <h2 id="desk-tickets-heading" className="sr-only">
-        Open tickets
-      </h2>
-      {tickets.length === 0 ? (
-        next ? (
-          <EmptyLine text={DESK_TEXT.noTickets} next={next} />
-        ) : (
-          <EmptyState text={DESK_TEXT.noTickets} />
-        )
-      ) : (
-        <ul className={rows}>
-          {tickets.map((t) => (
-            <RowCard
-              key={t.id}
-              actions={
-                <Button asChild size="sm" variant="outline">
-                  <Link href={projectHref(t.projectId)} aria-label={`Open ticket ${t.name}`}>
-                    Open
-                  </Link>
-                </Button>
-              }
-            >
-              <div className="text-sm">
-                <Link href={projectHref(t.projectId)} className="font-medium break-words text-ink underline-offset-4 hover:underline">
-                  {t.name} · {orderTitle(t)}
-                </Link>
-              </div>
-              <p className={meta}>{[t.projectName, t.ownerLine, t.ageText].filter(Boolean).join(' · ')}</p>
             </RowCard>
           ))}
         </ul>
@@ -628,7 +586,7 @@ export function QcTab(ctx: Ctx) {
   );
 }
 
-const SUBTITLE = 'assign new orders, pass QC and answer tickets.';
+const SUBTITLE = 'assign new orders, pass QC and follow the project threads.';
 
 /**
  * T-323: who covers the Lead, in one line, with the link to the Team page where it is set (Backup and off today).
@@ -660,7 +618,7 @@ function BackupLine({ teamId, client }: { teamId: string; client: ApiClient }) {
 }
 
 /** The Ops desk page. The server decides who may see it; anyone else gets one plain sentence. */
-const VIEWS: View[] = ['new', 'tickets', 'board', 'attention', 'qc', 'mine'];
+const VIEWS: View[] = ['new', 'board', 'attention', 'qc', 'mine'];
 
 export function OpsDeskScreen({
   client = defaultApi,
@@ -672,12 +630,13 @@ export function OpsDeskScreen({
   title = DESK_TEXT.title,
   lead = false,
   onlyTeam = null,
+  escalations = null,
 }: {
   client?: ApiClient;
   teamName?: string | null;
-  /** T-322: start on this team's new orders or tickets (?team=). */
+  /** T-322: start on this team's new orders (?team=). */
   team?: string;
-  /** T-322: start on this list (?tab=new, ?tab=tickets; T-323: ?tab=mine). The page starts on Open tickets when the link names none. */
+  /** T-322: start on this list (?tab=new; T-323: ?tab=mine). The page starts on New orders when the link names none (ADR 0091: no Open tickets tab). */
   tab?: string;
   /** T-322: ask for the team summary; false for someone with no dashboard. */
   withSummary?: boolean;
@@ -689,6 +648,8 @@ export function OpsDeskScreen({
   lead?: boolean;
   /** T-327: a Manager opened this one team's Lead view: every list is asked for that team only. */
   onlyTeam?: { teamId: string; teamName: string } | null;
+  /** T-347: the open Escalations of the team (from GET /work/dashboard); null when the person has no dashboard. */
+  escalations?: Escalation[] | null;
 }) {
   const only = onlyTeam?.teamId ?? null;
   const deskList = listOf(DESK_KEY, '/work/ops-desk', only);
@@ -698,6 +659,8 @@ export function OpsDeskScreen({
   // Manager on one team's Lead view. Anyone else only when they are in an Operation team themself.
   const hasMine = lead || mine;
   const myProjects = useMyProjects(only, hasMine);
+  // T-347 / ADR 0086: a card or a row of the member table opens My projects on a focus (a person, a filter, a tab).
+  const [focus, setFocus] = useState<{ n: number; f: ProjectsFocus | null }>({ n: 0, f: null });
   const view: View = wanted === 'mine' && !hasMine ? 'new' : wanted;
   // T-322: the team summary on top. Someone with no dashboard (the backup standing in) sees no summary, and the page does not ask for it.
   const summary = useTeamDashboard({ client, enabled: withSummary && !lead }).data;
@@ -712,26 +675,22 @@ export function OpsDeskScreen({
   };
 
   const data = desk.data;
-  // The team filter narrows New orders and Open tickets, and only to a team this desk covers.
+  // The team filter narrows New orders, and only to a team this desk covers.
   const team = pickedTeam && data?.teams.includes(pickedTeam) ? pickedTeam : null;
   const newOrders = data ? (team ? data.newOrders.filter((o) => o.teamId === team) : data.newOrders) : [];
-  // A ticket belongs to the team when it owns it (Delivered By) or when the project is the team's (what the summary counts).
-  const tickets = data ? (team ? data.openTickets.filter((t) => t.teamId === team || t.projectTeamId === team) : data.openTickets) : [];
   const teamLabelText = team ? (onlyTeam?.teamName ?? summary?.teams.find((t) => t.teamId === team)?.teamName ?? 'One team') : null;
-  // Unassigned and Open tickets of an Operation team this desk covers open here, in place; everything else follows its link.
+  // Unassigned of an Operation team this desk covers opens here, in place; everything else follows its link.
   const onBox: BoxAction = (t, box) => {
-    if (t.side !== 'OPERATION' || !data?.teams.includes(t.teamId) || (box !== 'unassigned' && box !== 'openTickets')) return false;
+    if (t.side !== 'OPERATION' || !data?.teams.includes(t.teamId) || box !== 'unassigned') return false;
     setPickedTeam(t.teamId);
-    go(box === 'unassigned' ? 'new' : 'tickets');
+    go('new');
     return true;
   };
   const newCount = team ? newOrders.length : (data?.counts.newOrders ?? 0);
-  const ticketCount = team ? tickets.length : (data?.counts.waitingOnUs ?? data?.counts.openTickets ?? 0);
   const atRisk = data?.counts.atRisk ?? 0;
   const late = data?.counts.late ?? 0;
   const qcWaiting = data?.counts.qcWaiting ?? 0;
   // The four counts and the old tab row in one place. At risk opens Needs attention, QC waiting opens QC.
-  // T-323: tickets are the main thing on My dashboard, so Open tickets comes first.
   const pills: { value: View; label: string; count?: number; tone?: 'danger' | 'warn' }[] = lead
     ? [
         { value: 'new', label: 'New / Unassigned', count: newCount, tone: 'warn' },
@@ -741,19 +700,31 @@ export function OpsDeskScreen({
         ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
       ]
     : [
-        { value: 'tickets', label: 'Open tickets', count: ticketCount, tone: 'warn' },
         { value: 'new', label: 'New orders', count: newCount },
         { value: 'qc', label: 'QC waiting', count: qcWaiting },
         { value: 'attention', label: 'At risk', count: atRisk, tone: 'danger' },
         { value: 'board', label: 'Board' },
         ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
       ];
-  // T-327 (ADR 0068 §8): the Lead's four boxes. Each is a button that shows its list below; every urgent number is here.
-  const boxes: StatBox[] = [
-    { key: 'new', label: 'New / Unassigned', value: newCount, icon: Inbox, tint: STAT_TINT.warn, tone: 'warn', hint: 'Orders nobody has yet', onSelect: () => go('new'), current: view === 'new' },
-    { key: 'attention', label: 'At risk and late', value: atRisk, icon: AlarmClock, tint: STAT_TINT.danger, tone: 'danger', hint: late > 0 ? `${late} late` : 'Needs attention', onSelect: () => go('attention'), current: view === 'attention' },
-    { key: 'qc', label: 'QC waiting', value: qcWaiting, icon: ClipboardCheck, tint: STAT_TINT.ack, tone: 'warn', hint: 'Submitted for QC', onSelect: () => go('qc'), current: view === 'qc' },
-  ];
+  // T-347 / ADR 0086: the Lead's cards, the same as the Manager's in the same order. Late and At risk are counted on
+  // the team's My projects rows and open that list on the filter; Unassigned and QC waiting open the desk's own lists
+  // (where the Lead assigns and passes QC); Escalations opens its section below.
+  const toLists = () => setTimeout(() => document.getElementById('ops-lists')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 0);
+  const openProjects = (f: ProjectsFocus) => {
+    setFocus((old) => ({ n: old.n + 1, f }));
+    go('mine');
+    toLists();
+  };
+  const openMember = (f: MemberFocus) => openProjects({ person: f.person, only: f.only ?? null, tab: f.tab ?? 'running' });
+  const pc = myProjects.data?.counts;
+  const onFilter = (only: 'late' | 'atRisk') => view === 'mine' && focus.f?.only === only && !focus.f.person;
+  const boxes = opsCards({
+    late: { value: pc?.late ?? late, hint: 'Deadline passed', onSelect: () => openProjects({ only: 'late', tab: 'running' }), current: onFilter('late') },
+    atRisk: { value: pc?.atRisk ?? 0, hint: 'Due in 2 days', onSelect: () => openProjects({ only: 'atRisk', tab: 'running' }), current: onFilter('atRisk') },
+    unassigned: { value: newCount, hint: 'Orders nobody has yet', onSelect: () => go('new'), current: view === 'new' },
+    qc: { value: qcWaiting, hint: 'Submitted for QC', onSelect: () => go('qc'), current: view === 'qc' },
+    ...(escalations ? { escalations: { value: escalations.length, hint: 'Waiting on the Manager', href: '#escalations' } } : {}),
+  });
   // An empty list points to the next list with something in it.
   const nextFrom = (self: View): Next => {
     const order: { view: View; n: number; text: string }[] = [
@@ -796,8 +767,15 @@ export function OpsDeskScreen({
               You are backup for {b.leadName} until {shortDay(b.until)}.
             </p>
           ))}
-          {lead && <TicketsBlock role={onlyTeam ? 'MANAGER' : 'LEAD'} fixedTeam={only} />}
           {lead && <StatBoxes boxes={boxes} />}
+          {lead && (
+            <section aria-labelledby="members-heading" className="space-y-3">
+              <h2 id="members-heading" className={sectionHeading}>
+                Team <span className="font-sans text-[13px] font-medium text-ink-2">worst first · open a row for that person&apos;s projects</span>
+              </h2>
+              {myProjects.data ? <MemberTable members={myProjects.data.members ?? []} onOpen={openMember} /> : myProjects.isError ? null : <Skeleton className="h-32 rounded-xl" />}
+            </section>
+          )}
           {!lead && summary && summary.teams.length > 0 && (
             <div className="space-y-2">
               {/* A Lead reads one team; a Manager reads the totals, then every team under them. */}
@@ -810,32 +788,34 @@ export function OpsDeskScreen({
                 onBox={onBox}
                 // The box whose list is on screen: the picked team's, or the only team's.
                 currentTeamId={team ?? (summary.teams.length === 1 && data.teams.includes(summary.teams[0].teamId) ? summary.teams[0].teamId : null)}
-                currentBox={view === 'tickets' ? 'openTickets' : view === 'new' ? 'unassigned' : null}
+                currentBox={view === 'new' ? 'unassigned' : null}
                 foldAfter={4}
                 boxes={MY_DASHBOARD_BOXES}
               />
             </div>
           )}
-          <FilterPills label="Ops desk lists" options={pills} value={view} onChange={go} />
+          <div id="ops-lists" className="scroll-mt-6">
+            <FilterPills label="Ops desk lists" options={pills} value={view} onChange={go} />
+          </div>
           {note && (
             <p role="status" className="rounded-lg bg-brand-soft px-4 py-2 text-sm text-ink">
               {note}
             </p>
           )}
-          {(view === 'new' || view === 'tickets') && team && !onlyTeam && (
+          {view === 'new' && team && !onlyTeam && (
             <p className="text-[13px] text-ink-2">
-              {`${view === 'new' ? 'New orders' : 'Open tickets'} of ${teamLabelText} · `}
+              {`New orders of ${teamLabelText} · `}
               <button type="button" onClick={() => setPickedTeam(null)} className="font-semibold underline">
                 Show all teams
               </button>
             </p>
           )}
           {view === 'new' && <NewOrders orders={newOrders} {...ctx} next={nextFrom('new')} />}
-          {view === 'tickets' && <OpenTickets tickets={tickets} next={nextFrom('tickets')} />}
           {view === 'board' && <BoardTab {...ctx} />}
           {view === 'attention' && <AttentionTab {...ctx} next={nextFrom('attention')} />}
           {view === 'qc' && <QcTab {...ctx} />}
-          {view === 'mine' && <MyProjects teamId={only} heading={false} />}
+          {view === 'mine' && <MyProjects key={focus.n} teamId={only} heading={false} focus={focus.f} />}
+          {lead && escalations && <EscalationsSection escalations={escalations} />}
           {data.teams.length === 1 && <BackupLine teamId={data.teams[0]} client={client} />}
         </>
       )}
@@ -868,13 +848,23 @@ export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
   const summary = useTeamDashboard({ enabled: !!a && withSummary && !admin && !member });
   if (access.isPending) return <Loading />;
   if (member) return <MyDashboardScreen teamName={user?.teamName} withSummary={withSummary} />;
-  if (admin) return <OpsDeskScreen teamName={user?.teamName} team={team} tab={tab ?? 'tickets'} withSummary={withSummary} mine={seesMyTasks(a)} title={DESK_TEXT.adminTitle} />;
+  if (admin) return <OpsDeskScreen teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={withSummary} mine={seesMyTasks(a)} title={DESK_TEXT.adminTitle} />;
   if (withSummary && summary.isPending) return <Loading />;
   if (isOpsManagerView(summary.data)) {
     const opened = team ? summary.data.oversight.teams.find((t) => t.teamId === team) : undefined;
     // A team under the Manager opens as its Lead view (read and reassign); any other id falls back to the overview.
-    if (opened) return <OpsDeskScreen key={opened.teamId} lead tab={tab ?? 'attention'} withSummary={false} onlyTeam={{ teamId: opened.teamId, teamName: opened.teamName }} />;
+    if (opened)
+      return (
+        <OpsDeskScreen
+          key={opened.teamId}
+          lead
+          tab={tab ?? 'attention'}
+          withSummary={false}
+          onlyTeam={{ teamId: opened.teamId, teamName: opened.teamName }}
+          escalations={summary.data.oversight.escalations.filter((e) => e.teamId === opened.teamId)}
+        />
+      );
     return <ManagerDashboard data={summary.data} />;
   }
-  return <OpsDeskScreen lead teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={false} mine={seesMyTasks(a)} />;
+  return <OpsDeskScreen lead teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={false} mine={seesMyTasks(a)} escalations={summary.data?.oversight?.escalations ?? null} />;
 }

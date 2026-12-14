@@ -8,7 +8,7 @@ import { joinTicketPages, myTicketListPath, type MyTicketList, type MyTicketRow 
 
 const row = (id: string) => ({ id, projectId: id }) as unknown as MyTicketRow;
 const page = (ids: string[], o: Partial<MyTicketList> = {}): MyTicketList =>
-  ({ role: 'MEMBER', side: 'OPERATION', filter: 'WAITING_ON_ME', counts: { waitingOnMe: 3, clear: 0 }, teams: [], remindersToday: 0, rows: ids.map(row), ...o }) as MyTicketList;
+  ({ role: 'MEMBER', side: 'OPERATION', filter: 'WAITING_ON_ME', counts: { waitingOnMe: 3, archived: 0 }, teams: [], remindersToday: 0, rows: ids.map(row), ...o }) as MyTicketList;
 
 describe('ADR 0079: My tickets pages', () => {
   it('joins the pages: rows in order, each once, counts from the first, hasMore from the last', () => {

@@ -10,7 +10,7 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authen
 vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: { menu: [] } }), seesMyDashboard: () => false, isOperationUser: () => false }));
 vi.mock('../src/lib/shifts', () => ({ useShiftStatus: () => s.shift }));
 vi.mock('../src/components/notifications/bell', () => ({ NotificationBell: () => null }));
-vi.mock('../src/components/notifications/push-prompt', () => ({ PushPrompt: () => null }));
+vi.mock('../src/components/notifications/push-prompt', () => ({ PushPrompt: () => <div role="region" aria-label="Push notifications" /> }));
 vi.mock('../src/components/shifts/shift-card', () => ({ ShiftCard: () => null }));
 vi.mock('../src/components/team/ops-backup', () => ({ BackupBanner: () => null }));
 vi.mock('../src/components/shifts/live-profiles', () => ({ maySeeProfilesBoard: () => false }));
@@ -46,5 +46,17 @@ describe('logout while on shift', () => {
     const all = logOutButtons();
     fireEvent.click(all[all.length - 1]);
     expect(s.logout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('banners and the sidebar', () => {
+  it('a banner sits in the content column, beside the sidebar, so Log out stays on screen', () => {
+    s.shift = 'off';
+    const { container } = render(<AppShell>page</AppShell>);
+    const aside = container.querySelector('aside') as HTMLElement;
+    const banner = screen.getByRole('region', { name: 'Push notifications' });
+    expect(aside.parentElement?.contains(banner)).toBe(true);
+    expect(aside.contains(banner)).toBe(false);
+    expect(banner.parentElement?.querySelector('main')).not.toBeNull();
   });
 });

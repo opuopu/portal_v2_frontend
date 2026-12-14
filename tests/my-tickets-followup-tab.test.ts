@@ -3,7 +3,7 @@ import { filterLabel, filterShortLabel, groupHeading, groupRows, TICKET_FILTERS,
 
 describe('My tickets follow-up tab', () => {
   it('names the tab by side', () => {
-    expect(TICKET_FILTERS).toEqual(['WAITING_ON_ME', 'WAITING_ON_THEM', 'CLEAR']);
+    expect(TICKET_FILTERS).toEqual(['PROJECTS', 'WAITING_ON_ME', 'WAITING_ON_THEM', 'ARCHIVED']);
     expect(filterLabel('WAITING_ON_THEM', 'OPERATION')).toBe('Waiting on Sales');
     expect(filterLabel('WAITING_ON_THEM', 'SALES')).toBe('Waiting on Ops');
     expect(filterShortLabel('WAITING_ON_THEM', 'SALES')).toBe('On Ops');

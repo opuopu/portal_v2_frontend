@@ -28,14 +28,12 @@ export type NewOrder = {
   /** T-313: the AI summary; only sent to the Lead and the backup. Missing = not for this person. */
   aiSummary?: { resultId: string; label: string; text: string | null; writing: boolean } | null;
 };
-export type DeskTicket = { id: string; name: string; client: string; projectName: string; projectId: string; orderNumber: string | null; ageText?: string | null; ownerLine: string | null; /** The team that owns the ticket: Delivered By, else the project's team. */ teamId?: string | null; /** T-322: the project's own Operation team. */ projectTeamId?: string | null };
 export type Desk = {
   teams: string[];
   backupFor: { teamId: string; leadId: string; leadName: string; until: string }[];
-  /** T-327: `late` is the Late rows of the Needs attention list; `waitingOnUs` is the one ticket count (= openTickets). */
-  counts: { newOrders: number; qcWaiting: number; atRisk: number; openTickets: number; late?: number; waitingOnUs?: number };
+  /** T-327: `late` is the Late rows of the Needs attention list; `waitingOnUs` is the one ticket count. */
+  counts: { newOrders: number; qcWaiting: number; atRisk: number; late?: number; waitingOnUs?: number };
   newOrders: NewOrder[];
-  openTickets: DeskTicket[];
   members: { teamId: string; members: DeskMember[] }[];
 };
 
@@ -133,7 +131,6 @@ export const DESK_TEXT = {
   title: 'My dashboard',
   adminTitle: 'Ops desk',
   noNewOrders: 'No new orders.',
-  noTickets: 'No open tickets.',
   deadlineHint: 'Starts at one day before the KAM deadline.',
   pickPerson: 'Pick a person first.',
   askPlaceholder: 'What do you need from Sales?',

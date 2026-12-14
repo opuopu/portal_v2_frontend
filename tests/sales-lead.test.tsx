@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // T-332 (ADR 0069 §2, §5): the Profiles board both roles share (Needs someone first, waiting on Sales, the Lead's
-// People section) and the Sales Lead's team dashboard (six boxes with their lists, the table by station).
+// People section) and the Sales Lead's dashboard (T-348: the one Sales design).
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/dashboard', useSearchParams: () => null }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
@@ -18,8 +18,7 @@ import { api } from '../src/lib/api';
 import { SalesLeadDashboard } from '../src/components/dashboard/sales-lead-dashboard';
 import { freeFor, ProfilesCover, repliesLine, waitPill } from '../src/components/shifts/lead-profiles';
 import type { BoardData, BoardRow } from '../src/components/shifts/profiles-board';
-import type { DeskTicket, SalesDesk } from '../src/lib/work/sales-desk';
-import type { LeadOrder, SalesLeadDesk } from '../src/lib/work/sales-lead-desk';
+import type { SalesBoard } from '../src/lib/work/sales-board';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -226,120 +225,53 @@ describe('T-332 · Live profiles board', () => {
   });
 });
 
-const ticket = (over: Partial<DeskTicket> = {}): DeskTicket => ({
-  id: 't1', type: 'REQUEST_INFO', name: 'Request info', openedAt: ago(13 * HOUR), ageMinutes: 780, dueAt: null, minutesLeft: null, late: false,
-  projectId: 'p1', orderId: 'o1', orderNumber: 'FO123', client: 'harbor_co', projectName: 'Harbor', profileName: 'AppCake', ...over,
-});
-const order = (over: Partial<LeadOrder> = {}): LeadOrder => ({
-  id: 'o1', projectId: 'p1', orderNumber: 'FO123', client: 'harbor_co', projectName: 'Harbor', profileName: 'AppCake', stage: 'IN_PROGRESS', stageLabel: 'In progress', deadlineAt: ago(50 * HOUR), late: true, lateMinutes: 3000, ...over,
-});
-const leadDesk = (over: Partial<SalesLeadDesk> = {}): SalesLeadDesk => ({
-  teams: [{ teamId: 't1', name: 'Code Crafters' }],
-  counts: { freeWithOpenWork: 1, opsRequestsOver12h: 1, clientUpdatesDue: 2, lateOrders: 1, proofPending: 1, deliveredToday: 1 },
-  freeWithOpenWork: [{ profileId: 'pr2', name: 'CodeNest', teamId: 't1', stationId: 's1', stationName: 'Station A', openProjects: 4, openTickets: 1, freeSince: ago(40 * 60_000) }],
-  opsRequestsOver12h: [ticket({ id: 'tk1', projectId: 'p7' })],
-  clientUpdatesDue: [ticket({ id: 'tk2', type: 'CLIENT_UPDATE_DUE', name: 'Client update due', projectId: 'p8' }), ticket({ id: 'tk3', type: 'CLIENT_UPDATE_DUE', name: 'Client update due', projectId: 'p9' })],
-  lateOrders: [order({ id: 'o5', projectId: 'p5' })],
-  proofPending: [order({ id: 'o6', projectId: 'p6', stage: 'DELIVERY_REQUESTED', stageLabel: 'Delivery requested', late: false, lateMinutes: 0 })],
-  deliveredToday: [order({ id: 'o4', projectId: 'p4', stage: 'DELIVERED', stageLabel: 'Delivered', late: false, lateMinutes: 0, deliveredAt: '2026-12-07T12:02:00.000Z' })],
-  stations: [
-    { stationId: 's1', stationName: 'Station A', profiles: 3, holdersOnShift: 2, updatesDue: 2, opsRequests: 3, opsRequestsOver12h: 1, highRiskClients: 1 },
-    { stationId: null, stationName: null, profiles: 1, holdersOnShift: 0, updatesDue: 0, opsRequests: 0, opsRequestsOver12h: 0, highRiskClients: 0 },
-  ],
-  ...over,
-});
-const salesDesk: SalesDesk = {
+// T-348 / ADR 0087: the Lead's dashboard is the one Sales design (cards, then one row per member); the full checks
+// are in sales-desk.test.tsx. Here: the page is wide and left-aligned, and a link's box opens its rows.
+const leadBoard: SalesBoard = {
   lead: true,
-  heldProfileIds: [],
-  counts: { requestsFromOps: 1, clientUpdatesDue: 2, meetingsToday: 0, readyToDeliver: 0, clientIssues: 0 },
-  requestsFromOps: [ticket({ id: 'tk9', projectId: 'p10' })],
-  clientUpdatesDue: [],
+  teams: [{ teamId: 't1', name: 'Code Crafters' }],
+  counts: { waitingOnMe: 0, waitingOnOps: 0, readyToDeliver: 0, clientIssues: 0, meetingsToday: 0, late: 1, clientUpdatesDue: 0 },
+  projects: [
+    {
+      projectId: 'p10', projectName: 'Harbor', client: 'harbor_co', profileId: 'p1', profileName: 'AppCake', orderId: 'o1', orderNumber: 'FO1', stage: 'IN_PROGRESS', stageLabel: 'In progress',
+      waitingOn: null, waitingSince: null, itemId: null, deadlineAt: ago(30 * HOUR), late: true, lateMinutes: 30 * 60, readyToDeliver: false, clientIssue: false, holderId: 'u2', holderName: 'Rahim',
+    },
+  ],
   meetingsToday: [],
-  readyToDeliver: [],
-  clientIssues: [],
+  clientUpdatesDue: [],
+  members: [{ userId: 'u2', name: 'Rahim', onShift: true, profiles: [{ id: 'p1', name: 'AppCake' }], projects: 1, waitingOnMe: 0, readyToDeliver: 0, clientIssues: 0, late: 1 }],
 };
-const serve = (lead: SalesLeadDesk | Error) =>
-  request.mockImplementation(async (path: string) => {
-    if (path === '/work/sales-lead-desk') {
-      if (lead instanceof Error) throw lead;
-      return lead;
-    }
-    if (path === '/work/sales-desk') return salesDesk;
-    throw new Error(`unexpected ${path}`);
-  });
-const list = () => document.getElementById('sales-dashboard-list') as HTMLElement;
-const hrefs = () => within(list()).getAllByRole('link', { name: /^Open / }).map((a) => a.getAttribute('href'));
-const TEAM_KEYS = ['freeWithOpenWork', 'opsRequestsOver12h', 'clientUpdatesDue', 'lateOrders', 'proofPending', 'deliveredToday'] as const;
 
-describe('T-332 · Sales Lead team dashboard', () => {
-  it('shows the six team boxes in order, Free profiles with open work first and its list open', async () => {
-    serve(leadDesk());
-    wrap(<SalesLeadDashboard />);
-    await waitFor(() => expect(document.querySelector('[data-box="team-freeWithOpenWork"]')).toBeTruthy());
-    const boxes = [...screen.getByRole('region', { name: 'Team' }).querySelectorAll('[data-box]')];
-    expect(boxes.map((b) => b.getAttribute('data-box'))).toEqual(TEAM_KEYS.map((k) => `team-${k}`));
-    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Free profiles with open work: 1', 'Ops requests unanswered over 12 h: 1', 'Client updates due: 2', 'Late orders: 1', 'Proof pending: 1', 'Delivered today: 1',
-    ]);
-    // The whole box is the button.
-    expect(boxes.every((b) => b.tagName === 'BUTTON')).toBe(true);
-    expect(boxes[0].getAttribute('aria-pressed')).toBe('true');
-    expect(within(list()).getByRole('heading', { name: /Free profiles with open work/ })).toBeTruthy();
-    expect(within(list()).getByText('CodeNest')).toBeTruthy();
-    expect(within(list()).getByText('4 open projects · 1 open ticket · Station A · Free for 40 min')).toBeTruthy();
-    expect(hrefs()).toEqual(['/live-profiles']);
-  });
-
-  it('every box opens its own list, as long as its number', async () => {
-    const d = leadDesk();
-    serve(d);
-    wrap(<SalesLeadDashboard />);
-    await waitFor(() => expect(document.querySelector('[data-box="team-lateOrders"]')).toBeTruthy());
-    const expected: Record<(typeof TEAM_KEYS)[number], string[]> = {
-      freeWithOpenWork: ['/live-profiles'],
-      opsRequestsOver12h: ['/thread/p7?from=%2Fdashboard'],
-      clientUpdatesDue: ['/thread/p8?from=%2Fdashboard', '/thread/p9?from=%2Fdashboard'],
-      lateOrders: ['/thread/p5?from=%2Fdashboard'],
-      proofPending: ['/thread/p6?from=%2Fdashboard'],
-      deliveredToday: ['/thread/p4?from=%2Fdashboard'],
-    };
-    for (const k of TEAM_KEYS) {
-      fireEvent.click(document.querySelector(`[data-box="team-${k}"]`) as HTMLElement);
-      expect(hrefs()).toEqual(expected[k]);
-      expect(hrefs()).toHaveLength(d.counts[k]);
-    }
-    fireEvent.click(document.querySelector('[data-box="team-lateOrders"]') as HTMLElement);
-    expect(within(list()).getByText(/Late by 2 d/)).toBeTruthy();
-  });
-
-  it('shows the table by station and keeps the other team lists', async () => {
-    serve(leadDesk());
-    wrap(<SalesLeadDashboard />);
-    const table = await screen.findByRole('table', { name: 'By station' });
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Station', 'Profiles', 'Holders on shift', 'Updates due', 'Unanswered Ops requests', 'High-risk clients']);
-    const a = table.querySelector('[data-station="s1"]') as HTMLElement;
-    expect([...a.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['3', '2', '2', '31 over 12 h', '1']);
-    expect(within(table).getByText('No station')).toBeTruthy();
-    fireEvent.click(document.querySelector('[data-box="requestsFromOps"]') as HTMLElement);
-    expect(hrefs()).toEqual(['/thread/p10?from=%2Fdashboard']);
-    expect(screen.getByText('Your team at a glance. Your own work is in My Work.')).toBeTruthy();
-  });
-
-  it('is wide and left-aligned, and opens the list a link names', async () => {
-    serve(leadDesk());
+describe('T-348 · Sales Lead dashboard', () => {
+  it('is wide and left-aligned, and opens the rows a link names', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/work/sales-board') return leadBoard;
+      throw new Error(`unexpected ${path}`);
+    });
     wrap(<SalesLeadDashboard box="late" />);
-    await waitFor(() => expect(document.querySelector('[data-box="team-lateOrders"]')?.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(document.querySelector('[data-box="late"]')?.getAttribute('aria-pressed')).toBe('true'));
+    expect(within(screen.getByRole('table', { name: 'Projects' })).getByText('Late by 30 h')).toBeTruthy();
     const root = document.querySelector('[data-desk-scope]') as HTMLElement;
     expect(root.className).toContain('w-full');
     expect(root.className).not.toMatch(/mx-auto|max-w-/);
   });
-
-  it('keeps the other lists when the server gives no team boxes', async () => {
-    const { ApiError } = await import('../src/lib/api');
-    serve(new ApiError(403, 'Only a Sales Lead can see this.', []));
+});
+describe('Sales board · Waiting on me over 12 h', () => {
+  it('notes how many requests from Operation have waited more than 12 hours', async () => {
+    const row = leadBoard.projects[0];
+    const board: SalesBoard = {
+      ...leadBoard,
+      counts: { ...leadBoard.counts, waitingOnMe: 2 },
+      projects: [
+        { ...row, projectId: 'a', waitingOn: 'SALES', waitingSince: ago(13 * HOUR) },
+        { ...row, projectId: 'b', waitingOn: 'SALES', waitingSince: ago(2 * HOUR) },
+      ],
+    };
+    request.mockImplementation(async (path: string) => {
+      if (path === '/work/sales-board') return board;
+      throw new Error(`unexpected ${path}`);
+    });
     wrap(<SalesLeadDashboard />);
-    await waitFor(() => expect(hrefs()).toEqual(['/thread/p10?from=%2Fdashboard']));
-    expect(screen.queryByRole('region', { name: 'Team' })).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-box="waitingOnMe"]')?.textContent).toContain('1 over 12 h'));
   });
 });
