@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
+import { Calendar, Check, CheckCheck, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -167,6 +167,22 @@ const REPLY: Record<ReplyHow, { label: string; tone: string }> = {
   DONE: { label: 'Done', tone: 'bg-chip-done-bg text-chip-done-ink' },
   SENT_TO_CLIENT: { label: 'Sent to client', tone: 'bg-chip-done-bg text-chip-done-ink' },
 };
+
+/**
+ * 2026-12-14: every Acknowledged, Done or Sent to client press stays as a small log line under the message, with an
+ * icon in the answer's colour, for both sides. The ticket itself stays open until someone presses Close ticket.
+ */
+function MarkLine({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
+  const Icon = how === 'ACKNOWLEDGED' ? Check : CheckCheck;
+  return (
+    <div data-mark={how} className="flex items-center gap-1 text-xs text-ink-2">
+      <Icon aria-hidden className={cn('h-3.5 w-3.5 shrink-0', how === 'ACKNOWLEDGED' ? 'text-chip-ack-ink' : 'text-chip-done-ink')} />
+      <span>
+        <span className="font-medium text-ink">{REPLY[how].label}</span> by {by} · {clock(at)}
+      </span>
+    </div>
+  );
+}
 
 /** The other side's answer on a message, in colour, so both sides see at a glance that it was handled. */
 function ReplyChip({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
@@ -470,6 +486,9 @@ export function ItemBubble({
   // by X". Other ticket lines, status moves and take-overs stay in the Full log.
   // The other side's answer (Acknowledged, Done, Sent to client) is a coloured chip in the header; its grey line goes.
   const reply = replyOf(events);
+  const marks = events
+    .filter(isReplyEvent)
+    .map((e) => ({ id: e.id, how: String(e.meta?.how) as ReplyHow, by: String(e.meta?.by || e.actor?.fullName || 'Someone'), at: e.at }));
   const lines = events
     .filter((e) => !isReplyEvent(e))
     .map(threadLine)
@@ -488,7 +507,7 @@ export function ItemBubble({
   // The connector line shows only when something sits under the bubble.
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
-  const hasBelow = visible.length > 0 || notOpened || seen || item.canTakeOver || !!turnHere;
+  const hasBelow = marks.length > 0 || visible.length > 0 || notOpened || seen || item.canTakeOver || !!turnHere;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -578,6 +597,9 @@ export function ItemBubble({
               Take over
             </button>
           )}
+          {marks.map((m) => (
+            <MarkLine key={m.id} how={m.how} by={m.by} at={m.at} />
+          ))}
           {visible.map((l, i) => (
             <LogLine key={i}>{l}</LogLine>
           ))}

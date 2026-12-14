@@ -243,6 +243,9 @@ const REASON: Record<string, string> = {
 };
 
 export const MIN_TEXT = 3;
+/** 2026-12-14 client rule: a written message needs at least 2 words (the server checks it too). */
+export const MIN_WORDS = 2;
+export const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const POLL_MS = 60_000;
 export const UNDO_MS = 5_000;

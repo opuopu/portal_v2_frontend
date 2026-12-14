@@ -95,6 +95,8 @@ export type ThreadTurn = {
   line: string;
   /** The caller is the receiver: Acknowledged and Done show (T-339 / ADR 0073). */
   canAct: boolean;
+  /** 2026-12-14: the answers already pressed on the latest message (they only log a line; the ticket stays open). */
+  marked?: ('ACKNOWLEDGED' | 'DONE' | 'SENT_TO_CLIENT')[];
   /** Clear shows: either side, on a waiting thread or one marked Acknowledged, Done or Sent to client. */
   canClear: boolean;
   /** A Sales receiver: Sent to client shows too. */

@@ -107,6 +107,17 @@ describe('composer types for Operation', () => {
     expect(pickerTypes('SALES', { lead: true })).toEqual(['MESSAGE', 'CLIENT_MESSAGE', 'CLIENT_ISSUE', 'MEETING']);
   });
 
+  it('2026-12-14: sends only when the text has at least 2 words', () => {
+    panel();
+    const send = () => screen.getByRole('button', { name: 'Post update' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked' } });
+    expect(send().disabled).toBe(true);
+    expect(screen.getByText('Write at least 2 words')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked it' } });
+    expect(send().disabled).toBe(false);
+    expect(screen.queryByText('Write at least 2 words')).toBeNull();
+  });
+
   it('hides Daily log while the switch is off and shows it again when on', () => {
     flags.dailyLog = false;
     const { unmount } = panel();
@@ -667,8 +678,8 @@ describe('whose turn (T-333)', () => {
     );
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
     expect(screen.getByText('Noted by Rafi')).toBeTruthy();
-    // The other side's answer is a coloured chip in the header now, with who and when on hover; no grey line.
-    expect(screen.queryByText('Sent to client by Rina')).toBeNull();
+    // The other side's answer is a coloured chip in the header, and (2026-12-14) a log line with an icon under the message.
+    expect(document.querySelector('[data-mark="SENT_TO_CLIENT"]')?.textContent).toMatch(/^Sent to client by Rina · /);
     const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
     expect(chip?.textContent).toBe('Sent to client · Rina');
     expect(chip?.getAttribute('title')).toMatch(/^Sent to client by Rina · /);
@@ -691,7 +702,30 @@ describe('whose turn (T-333)', () => {
     );
     expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
     expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
-    expect(screen.queryByText(/Acknowledged by|Done by/)).toBeNull();
+    // 2026-12-14: every press also stays as a log line under the message, with an icon, in order.
+    expect([...document.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['ACKNOWLEDGED', 'DONE']);
+    expect(document.querySelector('[data-mark="DONE"]')?.textContent).toMatch(/^Done by Sabbir Khan · /);
+    expect(document.querySelector('[data-mark="DONE"] svg')).toBeTruthy();
     expect(screen.getByText('✓ Ticket closed by Sabbir Khan')).toBeTruthy();
+  });
+
+  it('2026-12-14: hides an answer already pressed on the latest message; the others stay', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const slot = (t: ThreadTurn) => ({ itemId: 'i1', node: <TurnButtons projectId="p1" turn={t} /> });
+    const { rerender } = wrap(
+      <TurnSlot.Provider value={slot(turn({ marked: ['ACKNOWLEDGED'] }))}>
+        <ItemBubble item={item({ mine: false, fromSide: 'SALES' })} events={[]} mySide="OPERATION" first actions={actions} />
+      </TurnSlot.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <TurnSlot.Provider value={slot(turn({ marked: ['ACKNOWLEDGED', 'DONE'] }))}>
+          <ItemBubble item={item({ mine: false, fromSide: 'SALES' })} events={[]} mySide="OPERATION" first actions={actions} />
+        </TurnSlot.Provider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole('group', { name: 'Reply to this message' })).toBeNull();
   });
 });

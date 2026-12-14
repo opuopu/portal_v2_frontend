@@ -295,6 +295,11 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
   const { clientUpdates } = useFeatures();
   // Close lives in the thread's ⋯ menu (always there); under the message only the receiver's answers show.
   if (!turn.canAct) return null;
+  // 2026-12-14: an answer already pressed on this message is not offered again; its log line sits under the message.
+  const pressed = new Set<string>(turn.marked ?? []);
+  const offer = (action: TurnAction) => !pressed.has(action);
+  const showSent = turn.canSendToClient && clientUpdates && offer('SENT_TO_CLIENT');
+  if (!offer('ACKNOWLEDGED') && !offer('DONE') && !showSent && !error) return null;
   const act = async (action: TurnAction) => {
     setBusy(action);
     setError(null);
@@ -320,9 +325,9 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
   );
   return (
     <div data-turn-buttons role="group" aria-label="Reply to this message" className="flex flex-wrap items-center gap-1.5">
-      {turn.canAct && btn('ACKNOWLEDGED', 'Acknowledged')}
-      {turn.canAct && btn('DONE', 'Done')}
-      {turn.canSendToClient && clientUpdates && btn('SENT_TO_CLIENT', 'Sent to client')}
+      {offer('ACKNOWLEDGED') && btn('ACKNOWLEDGED', 'Acknowledged')}
+      {offer('DONE') && btn('DONE', 'Done')}
+      {showSent && btn('SENT_TO_CLIENT', 'Sent to client')}
       {error && (
         <span role="alert" className="text-[12px] text-chip-danger-ink">
           {error}
