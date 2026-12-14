@@ -248,3 +248,37 @@ describe('Manager', () => {
     expect(document.querySelector('[data-project-team="t2"] [data-project-row]')).toBeTruthy();
   });
 });
+
+describe('paging (20 a page)', () => {
+  it('shows 20 rows, pages with Next and Previous, and starts again on page 1 for another tab', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => run(i + 1));
+    serve(answer({ running: many, delivered: [done(1)] }));
+    wrap(<MyProjects />);
+    await waitFor(() => expect(rowKeys()).toHaveLength(20));
+    expect(rowKeys()[0]).toBe('running:o1');
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+    // The tab still counts every row, not one page.
+    expect(screen.getByRole('tab', { name: /^Running/ }).textContent).toContain('45');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowKeys()[0]).toBe('running:o21');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowKeys()).toHaveLength(5);
+    expect(screen.getByText('Page 3 of 3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(rowKeys()[0]).toBe('running:o21');
+    fireEvent.click(screen.getByRole('tab', { name: /^Delivered/ }));
+    expect(rowKeys()).toEqual(['delivered:od1']);
+    expect(document.querySelector('[data-projects-pager]')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Running/ }));
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+  });
+
+  it('pages each team on its own in the Manager view', async () => {
+    const t1 = Array.from({ length: 25 }, (_, i) => run(i + 1));
+    serve(answer({ role: 'MANAGER', teams: [{ teamId: 't1', teamName: 'Code Crafters', running: 25, late: 0, maintenance: 0, delivered: 0 }, { teamId: 't2', teamName: 'Pixel Team', running: 1, late: 0, maintenance: 0, delivered: 0 }], running: [...t1, run(99, { teamId: 't2' })] }));
+    wrap(<MyProjects />);
+    await waitFor(() => expect(document.querySelectorAll('[data-project-team="t1"] [data-project-row]')).toHaveLength(20));
+    expect(document.querySelectorAll('[data-project-team="t2"] [data-project-row]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-projects-pager]')).toHaveLength(1);
+  });
+});

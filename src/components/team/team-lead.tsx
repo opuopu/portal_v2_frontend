@@ -10,12 +10,12 @@ import { errorText } from '@/lib/org/org';
 type Candidate = { id: string; employeeId: string; fullName: string };
 
 /** Search by name or employee ID, then pick one person. */
-function LeadPicker({ id, picked, onPick }: { id: string; picked: Candidate | null; onPick: (c: Candidate | null) => void }) {
+function LeadPicker({ id, picked, onPick, teamId }: { id: string; picked: Candidate | null; onPick: (c: Candidate | null) => void; /** Picking this team's Lead: its own members are offered too. */ teamId?: string }) {
   const [q, setQ] = useState('');
   const search = q.trim();
   const candidates = useQuery({
-    queryKey: ['candidates', search],
-    queryFn: () => api.request<Candidate[]>(`/memberships/candidates?q=${encodeURIComponent(search)}`),
+    queryKey: ['candidates', search, teamId ?? null],
+    queryFn: () => api.request<Candidate[]>(`/memberships/candidates?q=${encodeURIComponent(search)}${teamId ? `&teamId=${encodeURIComponent(teamId)}` : ''}`),
     enabled: search.length >= 2 && !picked,
   });
   if (picked) {
@@ -34,6 +34,14 @@ function LeadPicker({ id, picked, onPick }: { id: string; picked: Candidate | nu
         Team Lead (name or employee ID)
       </label>
       <Input placeholder="Search by name or ID" id={id} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      {search.length > 0 && search.length < 2 && <p className="text-[12px] text-ink-3">Type at least 2 characters.</p>}
+      {search.length >= 2 && candidates.isFetching && !candidates.data && <p className="text-[12px] text-ink-3">Searching…</p>}
+      {candidates.isError && (
+        <p role="alert" className="text-[12px] text-late-text">
+          {errorText(candidates.error)}
+        </p>
+      )}
+      {search.length >= 2 && candidates.data?.length === 0 && <p className="text-[12px] text-ink-3">No one found. A person in another team must leave it first.</p>}
       <ul>
         {(candidates.data ?? []).map((c) => (
           <li key={c.id}>
@@ -108,7 +116,7 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose }: { paren
 }
 
 /** Change a team's Lead in one step. Shown only where the tree says canChangeLead. */
-export function ChangeLead({ teamId, teamName, startOpen, onClose }: { teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void }) {
+export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = true }: { teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void; /** False: the team has no Lead yet, so the form adds one. */ hasLead?: boolean }) {
   const [open, setOpenState] = useState(!!startOpen);
   const setOpen = (v: boolean) => {
     setOpenState(v);
@@ -127,7 +135,7 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose }: { teamId: s
   if (!open) {
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Change Team Lead
+        {hasLead ? 'Change Team Lead' : 'Add Team Lead'}
       </Button>
     );
   }
@@ -139,8 +147,8 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose }: { teamId: s
         if (lead) change.mutate();
       }}
     >
-      <p className="text-[13px] font-medium">New Lead for {teamName}</p>
-      <LeadPicker id={`lead-${teamId}`} picked={lead} onPick={setLead} />
+      <p className="text-[13px] font-medium">{hasLead ? `New Lead for ${teamName}` : `Add a Lead to ${teamName}`}</p>
+      <LeadPicker id={`lead-${teamId}`} picked={lead} onPick={setLead} teamId={teamId} />
       {change.isError && (
         <p role="alert" className="text-[13px] text-late-text">
           {errorText(change.error)}

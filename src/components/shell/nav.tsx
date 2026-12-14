@@ -8,14 +8,11 @@ import { useChatUnread } from '@/lib/realtime/chat-events';
 import { CHAT_ENABLED } from '@/lib/env';
 import { NavItem } from './nav-item';
 import { LayoutDashboard } from 'lucide-react';
-import { Gauge } from 'lucide-react';
 import type { HomeItem } from '@/lib/work/dashboard';
 
 type Entry = { key: MenuKey | 'meetings' | 'activity' | 'live-profiles' | 'ops-desk' | 'dashboard'; label: string; href: string; icon: LucideIcon };
 // T-322: the first item for the Super Admin ("Dashboard") and for a Sales lead or manager with no Ops desk ("Sales desk"); the shell passes `home`.
 const HOME: Record<Exclude<HomeItem, null>, Entry> = {
-  dashboard: { key: 'dashboard', label: 'Dashboard', href: '/dashboard', icon: Gauge },
-  sales: { key: 'dashboard', label: 'Sales desk', href: '/dashboard', icon: Gauge },
   // T-324: Sales members and Leads: their own "My dashboard", first in the menu like the Operation one.
   mine: { key: 'dashboard', label: 'My dashboard', href: '/dashboard', icon: LayoutDashboard },
 };
@@ -75,7 +72,7 @@ export function Nav({
   // T-333 / ADR 0070: requestsFromOps is now the Sales "Waiting on me" thread count.
   const sales = !ops ? (counts?.sales ?? null) : null;
   // T-333: My Work reads "My tickets" for Operation and for Sales (a Sales home item, or the Sales counts).
-  const ticketsLabel = ops || home === 'mine' || home === 'sales' || !!sales;
+  const ticketsLabel = ops || home === 'mine' || !!sales;
   const rest = ITEMS.filter(
     (i) => (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'ops-desk' ? desk && !ops : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key as MenuKey))),
   );

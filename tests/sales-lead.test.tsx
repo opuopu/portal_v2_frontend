@@ -275,3 +275,20 @@ describe('Sales board · Waiting on me over 12 h', () => {
     await waitFor(() => expect(document.querySelector('[data-box="waitingOnMe"]')?.textContent).toContain('1 over 12 h'));
   });
 });
+
+describe('Sales board · projects 20 a page', () => {
+  it('shows 20 projects, then the rest on page 2 (a member sees the projects straight away)', async () => {
+    const row = leadBoard.projects[0];
+    const board: SalesBoard = { ...leadBoard, lead: false, members: [], projects: Array.from({ length: 25 }, (_, i) => ({ ...row, projectId: `p${i + 1}` })) };
+    request.mockImplementation(async (path: string) => {
+      if (path === '/work/sales-board') return board;
+      throw new Error(`unexpected ${path}`);
+    });
+    wrap(<SalesLeadDashboard />);
+    await waitFor(() => expect(document.querySelectorAll('[data-project]')).toHaveLength(20));
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(document.querySelectorAll('[data-project]')).toHaveLength(5);
+    expect(document.querySelector('[data-project]')?.getAttribute('data-project')).toBe('p21');
+  });
+});

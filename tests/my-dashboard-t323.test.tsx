@@ -102,12 +102,12 @@ describe('menu', () => {
     }
   });
 
-  it('keeps Dashboard first, "Ops desk" and "My Work" for the Super Admin; Sales reads "My tickets" (T-333)', () => {
+  it('gives the Super Admin "Ops desk" and "My Work" and no Dashboard (ADR 0093); Sales reads "Projects"', () => {
     render(<Menu a={acc({ canUseOpsDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN')} />);
-    expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
+    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
     cleanup();
-    render(<Menu a={acc({ canSeeDashboard: true })} />);
-    expect(labels()).toEqual(['Sales desk', 'Activity', 'Projects', 'Meetings', 'Team']);
+    render(<Menu a={acc({ canSeeDashboard: true, canSeeSalesDesk: true })} />);
+    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
     cleanup();
     render(<Menu a={acc({})} />);
     expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Team']);

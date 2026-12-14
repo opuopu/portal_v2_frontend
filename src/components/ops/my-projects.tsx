@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useThreadHref } from '@/lib/work/thread-link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, UserRound } from 'lucide-react';
+import { PickPill } from '@/components/ui/pick-pill';
 import { Button } from '@/components/ui/button';
 import { Chip, type ChipTone } from '@/components/ui/display';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
@@ -37,6 +38,7 @@ import {
   type ProjectsTab,
   type RunningRow,
 } from '@/lib/work/my-projects';
+import { Pager } from '@/components/pager';
 import { HelperDialog } from './ops-desk-dialogs';
 
 // T-335: "My projects" on the Member, Lead and Manager dashboards. Three tabs with counts (Running, Maintenance,
@@ -208,6 +210,29 @@ function Rows({ lists, tab, ctx, now, emptyText }: { lists: Lists; tab: Projects
   );
 }
 
+/** Rows per page in each list (and in each team of a Manager's grouped view). */
+export const PROJECTS_PAGE_SIZE = 20;
+
+/** One list, 20 rows a page, with Previous and Next under it. The parent remounts it (key) when the tab or filter changes. */
+function PagedRows({ lists, tab, ctx, now, emptyText }: { lists: Lists; tab: ProjectsTab; ctx: RowCtx; now: number; emptyText: string | null }) {
+  const [page, setPage] = useState(1);
+  const total = lists[tab].length;
+  const totalPage = Math.max(1, Math.ceil(total / PROJECTS_PAGE_SIZE));
+  const at = Math.min(page, totalPage);
+  const start = (at - 1) * PROJECTS_PAGE_SIZE;
+  const shown = { ...lists, [tab]: lists[tab].slice(start, start + PROJECTS_PAGE_SIZE) } as Lists;
+  return (
+    <>
+      <Rows lists={shown} tab={tab} ctx={ctx} now={now} emptyText={emptyText} />
+      {totalPage > 1 && (
+        <div data-projects-pager className="border-t border-line px-3 py-2">
+          <Pager meta={{ page: at, limit: PROJECTS_PAGE_SIZE, total, totalPage }} onPage={setPage} />
+        </div>
+      )}
+    </>
+  );
+}
+
 const ofTeam = (d: Lists, teamId: string): Lists => ({
   running: d.running.filter((r) => r.teamId === teamId),
   maintenance: d.maintenance.filter((r) => r.teamId === teamId),
@@ -272,6 +297,8 @@ export function MyProjects({
   const grouped = data.role === 'MANAGER' && !teamId && data.teams.length > 0;
   const picked = !member && !grouped && people.some((p) => p.id === person) ? person : '';
   const lists = onlyRows(forPerson(data, picked || null, strict), only);
+  // A new tab, person or filter starts again on page 1.
+  const pageKey = `${tab}|${picked}|${strict}|${only ?? ''}`;
   const ctx: RowCtx = {
     showPeople: !member,
     open: (o) => {
@@ -317,22 +344,18 @@ export function MyProjects({
           ]}
         />
         {!member && !grouped && people.length > 0 && (
-          <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-2">
-            Person
-            <select
-              value={picked}
-              onChange={(e) => {
-                setStrict(false);
-                setPerson(e.target.value);
-              }} className={cn('h-8 max-w-48 rounded-lg border border-line bg-paper px-2 text-[13px] text-ink', ring)}>
-              <option value="">{T.everyone}</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PickPill
+            className="ml-auto"
+            label="Person"
+            allLabel={T.everyone}
+            icon={UserRound}
+            options={people}
+            value={picked || null}
+            onChange={(id) => {
+              setStrict(false);
+              setPerson(id ?? '');
+            }}
+          />
         )}
       </div>
       {only && (
@@ -376,7 +399,7 @@ export function MyProjects({
                 </button>
                 {isOpen && own[tab].length > 0 && (
                   <div className="border-t border-line">
-                    <Rows lists={own} tab={tab} ctx={ctx} now={now} emptyText={null} />
+                    <PagedRows key={pageKey} lists={own} tab={tab} ctx={ctx} now={now} emptyText={null} />
                   </div>
                 )}
               </div>
@@ -385,7 +408,7 @@ export function MyProjects({
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl bg-paper shadow-card">
-          <Rows lists={lists} tab={tab} ctx={ctx} now={now} emptyText={empty[tab]} />
+          <PagedRows key={pageKey} lists={lists} tab={tab} ctx={ctx} now={now} emptyText={empty[tab]} />
         </div>
       )}
       {dialog?.kind === 'log' && <DailyLogDialog task={dialog.task} hideProgress={dialog.hideProgress} onClose={() => setDialog(null)} onDone={done} />}

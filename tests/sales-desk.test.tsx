@@ -301,16 +301,17 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
 });
 
 describe('Sales My dashboard: /dashboard by role, the menu and the landing page', () => {
-  it('gives Sales My dashboard and the Super Admin the company Dashboard', async () => {
+  it('gives Sales My dashboard and sends the Super Admin to the Ops desk (ADR 0093: no company Dashboard)', async () => {
     serve({ '/auth/me/access': acc({ canSeeSalesDesk: true }), '/work/sales-board': salesBoard(), '/tickets/mine': NO_TICKETS });
     wrap(<DashboardHome />);
     expect(await screen.findByRole('heading', { level: 1, name: 'My dashboard' })).toBeTruthy();
     expect(request.mock.calls.some((c) => c[0] === '/work/dashboard')).toBe(false);
     cleanup();
     request.mockReset();
-    serve({ '/auth/me/access': acc({ canSeeDashboard: true, canSeeSalesDesk: true }, 'SUPER_ADMIN'), '/work/dashboard': { ...board, scope: 'ALL' } });
+    serve({ '/auth/me/access': acc({ canSeeDashboard: true, canSeeSalesDesk: true, canUseOpsDesk: true }, 'SUPER_ADMIN') });
     wrap(<DashboardHome />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/ops-desk'));
+    expect(screen.queryByRole('heading', { level: 1, name: 'Dashboard' })).toBeNull();
     expect(request.mock.calls.some((c) => String(c[0]).startsWith('/work/sales-'))).toBe(false);
   });
 
@@ -328,7 +329,7 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
     // Operation people keep their own My dashboard; the Super Admin keeps the company Dashboard.
     expect(homeItem(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBeNull();
     expect(landingPath(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBe('/ops-desk');
-    expect(homeItem(acc({ canSeeSalesDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'))).toBe('dashboard');
+    expect(homeItem(acc({ canSeeSalesDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'))).toBeNull();
     expect(homeItem(acc({}))).toBeNull();
     expect(landingPath(acc({}))).toBe('/my-work');
   });

@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { seesDashboard, seesSalesDesk, useAccess } from '@/lib/auth/access';
-import { Dashboard } from './dashboard';
+import { landingPath } from '@/lib/work/dashboard';
 import { SalesLeadDashboard } from './sales-lead-dashboard';
 import { SalesMemberDashboard } from './sales-member-dashboard';
 import { TeamSummarySkeleton } from './team-summary';
@@ -28,19 +30,23 @@ export function SalesDashboardScreen({
 }
 
 /**
- * /dashboard, by role: the company Dashboard for the Super Admin (and for anyone with no Sales desk), My dashboard
- * for Sales members and Leads. The access answer decides; each page's own route checks again.
+ * /dashboard is the Sales My dashboard only (ADR 0093). There is no company Dashboard any more: the Super Admin and
+ * everyone else are sent to their own home (My dashboard at /ops-desk, or My Work). Each page's route checks again.
  */
 export function DashboardHome({ team, box }: { team?: string | null; box?: string | null }) {
   const access = useAccess();
-  if (access.isPending) {
+  const router = useRouter();
+  const a = access.data;
+  const sales = !!a && a.systemRole !== 'SUPER_ADMIN' && seesSalesDesk(a);
+  useEffect(() => {
+    if (!access.isPending && !sales) router.replace(landingPath(a));
+  }, [access.isPending, sales, a, router]);
+  if (access.isPending || !sales) {
     return (
       <section className="w-full space-y-5">
         <TeamSummarySkeleton />
       </section>
     );
   }
-  const a = access.data;
-  if (!a || a.systemRole === 'SUPER_ADMIN' || !seesSalesDesk(a)) return <Dashboard />;
   return <SalesDashboardScreen withSummary={seesDashboard(a)} team={team} box={box} />;
 }
