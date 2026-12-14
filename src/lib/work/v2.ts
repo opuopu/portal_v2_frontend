@@ -105,6 +105,7 @@ export type WorkEvent = {
     | 'INSTRUCTION_SHEET'
     | 'ORDER_ADDED'
     | 'TURN_CLEARED'
+    | 'TICKET_OPENED'
     | 'STAGE_CHANGED'
     | 'QC_PASSED'
     | 'QC_SENT_BACK';
@@ -378,6 +379,16 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       const side = e.actor?.side === 'SALES' ? 'Sales' : e.actor?.side === 'OPERATION' ? 'Operation' : null;
       return { text: `${name}${side ? ` (${side})` : ''} closed it · ${clock(e.at)}`, tone: 'general' };
     }
+    // 2026-12-14: the ticket's open and close are centred lines in the thread, like closed it / Reopened.
+    case 'TURN_CLEARED': {
+      if (metaStr(e, 'how') !== 'CLEARED') return null;
+      const side = e.actor?.side === 'SALES' ? 'Sales' : e.actor?.side === 'OPERATION' ? 'Operation' : null;
+      return { text: `${name}${side ? ` (${side})` : ''} closed the ticket · ${clock(e.at)}`, tone: 'resolved' };
+    }
+    case 'TICKET_OPENED': {
+      if (metaStr(e, 'type') !== 'THREAD') return null;
+      return { text: `${metaStr(e, 'line') || 'Ticket opened'} · ${clock(e.at)}`, tone: 'general' };
+    }
     case 'REOPENED': {
       const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
       return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
@@ -395,6 +406,10 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       return null;
   }
 };
+
+/** 2026-12-14: "Ticket opened" and "closed the ticket" sit in the thread as centred notes, not under a message. */
+export const isTicketNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
+  (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED') || (e.type === 'TICKET_OPENED' && e.meta?.type === 'THREAD');
 
 /** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
 export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
@@ -433,7 +448,8 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
   for (const e of view.events) {
-    if (e.itemId !== null) continue;
+    // The ticket's open and close lines are centred notes even though they name the message they belong to.
+    if (e.itemId !== null && !isTicketNote(e)) continue;
     if (e.type === 'INSTRUCTION_SHEET') {
       const url = metaStr(e, 'url');
       if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });

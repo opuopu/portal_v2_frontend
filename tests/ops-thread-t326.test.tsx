@@ -28,7 +28,7 @@ import { ItemBubble, TurnSlot, seenLineIds } from '../src/components/work/work-h
 import { ageIsRed, ageText, filterShortLabel, groupRows, lateByText, phrasesFor, shortAge, type MyTicketList, type MyTicketRow, type PhraseList } from '../src/lib/work/ops-thread';
 import type { ThreadTurn } from '../src/lib/work/sales-desk';
 import { threadLine } from '../src/lib/work/tickets';
-import type { Item, ProjectHead } from '../src/lib/work/v2';
+import { buildTimeline, type Item, type ProjectHead } from '../src/lib/work/v2';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -706,16 +706,22 @@ describe('whose turn (T-333)', () => {
     expect([...document.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['ACKNOWLEDGED', 'DONE']);
     expect(document.querySelector('[data-mark="DONE"]')?.textContent).toMatch(/^Done by Sabbir Khan · /);
     expect(document.querySelector('[data-mark="DONE"] svg')).toBeTruthy();
-    expect(document.querySelector('[data-ticket-line="closed"]')?.textContent).toBe('Ticket closed by Sabbir Khan');
-    expect(document.querySelector('[data-ticket-line="closed"] svg')).toBeTruthy();
+    // 2026-12-14: Close is a centred note in the thread now, not a line under the message.
+    expect(screen.queryByText(/Ticket closed by/)).toBeNull();
   });
 
-  it('2026-12-14: shows "Ticket opened" with its icon under the message that opened it', () => {
-    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
-    const opened = { id: 'o1', itemId: 'i1', type: 'TICKET_OPENED', meta: { type: 'THREAD', side: 'OPERATION', line: 'Ticket opened · waiting on Operation' }, at: '2026-12-07T10:30:00.000Z', actor: null } as never;
-    render(<ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[opened]} mySide="SALES" first actions={actions} />);
-    expect(document.querySelector('[data-ticket-line="opened"]')?.textContent).toBe('Ticket opened · waiting on Operation');
-    expect(document.querySelector('[data-ticket-line="opened"] svg')).toBeTruthy();
+  it('2026-12-14: the ticket opening and closing are centred notes in the thread, like "closed it" and "Reopened"', () => {
+    const at = '2026-12-07T10:30:00.000Z';
+    const msg = item({ id: 'i1', mine: false, fromSide: 'SALES', createdAt: at });
+    const events = [
+      { id: 'o1', itemId: 'i1', type: 'TICKET_OPENED', meta: { type: 'THREAD', side: 'OPERATION', line: 'Ticket opened · waiting on Operation' }, at, actor: null },
+      { id: 'c1', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Sabbir Khan' }, at: '2026-12-07T11:00:00.000Z', actor: { id: 'a', fullName: 'Sabbir Khan', side: 'OPERATION' } },
+      { id: 'd1', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Sabbir Khan' }, at, actor: null },
+    ];
+    const notes = buildTimeline({ items: [msg], events } as never).filter((t) => t.kind === 'note').map((t) => (t as { text: string }).text);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^Ticket opened · waiting on Operation · /);
+    expect(notes[1]).toMatch(/^Sabbir \(Operation\) closed the ticket · /);
   });
 
   it('2026-12-14: hides an answer already pressed on the latest message; the others stay', () => {
