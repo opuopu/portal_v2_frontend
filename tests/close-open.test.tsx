@@ -166,11 +166,11 @@ describe('own post refreshes the Open list', () => {
     off();
   });
 
-  const closeCase = async (canClear: boolean) => {
+  const closeCase = async (canClear: boolean, extra: Record<string, unknown> = {}) => {
     vi.resetModules();
     const base = {
       project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
-      items: [], events: [], open: true, canClose: true,
+      items: [], events: [], open: true, canClose: true, ...extra,
     };
     const turn = {
       side: canClear ? 'OPERATION' : null, since: null, ageMinutes: null, preview: null, latestItemId: null, cleared: null, clientIssue: null,
@@ -205,6 +205,24 @@ describe('own post refreshes the Open list', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
     // A closed ticket leaves the thread (no onClosed given here, so Back).
     await waitFor(() => expect(onBack).toHaveBeenCalled());
+  });
+
+  it('ADR 0096: Leave thread shows only for someone who kept the thread, asks first, then leaves it', async () => {
+    const { request, notify, onBack } = await closeCase(false, { mySide: 'OPERATION', canLeave: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Leave thread' }));
+    expect(screen.getByText('Leave this thread?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave thread' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/leave', expect.objectContaining({ method: 'POST' })));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'You left the thread' }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('ADR 0096: no Leave thread for the project team itself', async () => {
+    await closeCase(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    expect(screen.queryByRole('menuitem', { name: 'Leave thread' })).toBeNull();
   });
 
   it('ADR 0095 §6: no Close ticket while the thread waits on nobody', async () => {

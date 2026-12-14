@@ -106,6 +106,7 @@ export type WorkEvent = {
     | 'ORDER_ADDED'
     | 'TURN_CLEARED'
     | 'TICKET_OPENED'
+    | 'THREAD_LEFT'
     | 'STAGE_CHANGED'
     | 'QC_PASSED'
     | 'QC_SENT_BACK';
@@ -120,6 +121,8 @@ export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
   readOnly: boolean;
+  /** ADR 0096: the caller kept this thread after the project changed team, so Leave thread shows. */
+  canLeave?: boolean;
   /** ADR 0078: read-only because the project was delivered more than 14 days ago. */
   archived?: boolean;
   lockAt?: string | null;
@@ -389,6 +392,9 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       if (metaStr(e, 'type') !== 'THREAD') return null;
       return { text: `${metaStr(e, 'line') || 'Ticket opened'} · ${clock(e.at)}`, tone: 'general' };
     }
+    // ADR 0096: someone who kept the thread after a team change left it.
+    case 'THREAD_LEFT':
+      return { text: `${metaStr(e, 'line') || `${name} left the thread`} · ${clock(e.at)}`, tone: 'general' };
     case 'REOPENED': {
       const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
       return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
