@@ -123,6 +123,9 @@ export type ProjectView = {
   readOnly: boolean;
   /** ADR 0096: the caller kept this thread after the project changed team, so Leave thread shows. */
   canLeave?: boolean;
+  /** ADR 0097 §12: the project team's Lead sees who kept the thread from the old team and may remove them. */
+  canRemoveFollowers?: boolean;
+  followers?: { userId: string; name: string }[];
   /** ADR 0078: read-only because the project was delivered more than 14 days ago. */
   archived?: boolean;
   lockAt?: string | null;

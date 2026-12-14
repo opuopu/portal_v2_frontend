@@ -134,7 +134,8 @@ export function ProjectPane({
     failed: 'older' | 'newer' | null;
   }>({ dir: null, failed: null });
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | 'maintenance' | 'leave' | null>(null);
+  const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | 'maintenance' | 'leave' | 'followers' | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   // T-320: Orders sit behind "Details" (ADR 0091: no Open tickets list), closed by default, so the messages keep the room.
   const [details, setDetails] = useState(false);
@@ -638,6 +639,7 @@ export function ProjectPane({
       : []),
     // ADR 0096: kept after the project moved to another team; leaving is the person's own choice.
     ...(view.canLeave ? [{ label: 'Leave thread', onSelect: () => setDialog('leave') }] : []),
+    ...(view.canRemoveFollowers && view.followers?.length ? [{ label: 'People from the old team', onSelect: () => setDialog('followers') }] : []),
     ...(mute.ready
       ? [
           {
@@ -877,6 +879,40 @@ export function ProjectPane({
           </div>
         </Dialog>
       )}
+      {dialog === 'followers' && (
+        <Dialog title="People from the old team" subtitle="They kept this thread after the project moved to your team. Remove anyone who no longer needs it." onClose={() => setDialog(null)}>
+          <ul className="mt-3 flex flex-col gap-2">
+            {(view.followers ?? []).map((f) => (
+              <li key={f.userId} data-follower={f.userId} className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2">
+                <span className="text-[14px] text-ink">{f.name}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={removing !== null}
+                  onClick={() => {
+                    setRemoving(f.userId);
+                    void api.request<{ message: string }>(`/work/projects/${projectId}/followers/${f.userId}`, { method: 'DELETE' }).then(
+                      () => {
+                        setRemoving(null);
+                        notify({ text: `${f.name} was removed from the thread` });
+                        void q.refetch();
+                        if ((view.followers?.length ?? 0) <= 1) setDialog(null);
+                      },
+                      (e: unknown) => {
+                        setRemoving(null);
+                        notify({ text: e instanceof ApiError && e.message ? e.message : "Couldn't remove. Try again.", error: true });
+                      },
+                    );
+                  }}
+                >
+                  {removing === f.userId ? 'Removing…' : 'Remove'}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
       {dialog === 'leave' && (
         <Dialog title="Leave this thread?" subtitle="The project moved to another team. You stop seeing it, and the thread shows that you left." onClose={() => setDialog(null)}>
           <div className="mt-4 flex justify-end gap-2">
@@ -936,7 +972,7 @@ export function ProjectPane({
       {editing && (
         <Dialog
           title={editing.item.kind === 'DAILY_LOG' ? 'Edit Daily log' : 'Edit message'}
-          subtitle={editing.item.kind === 'DAILY_LOG' ? 'You can edit a Daily log for 15 minutes after sending it.' : 'You can edit a message for 24 hours after sending it.'}
+          subtitle={editing.item.kind === 'DAILY_LOG' ? 'You can edit a Daily log for 15 minutes after sending it.' : 'You can edit a message for 20 minutes after sending it.'}
           onClose={() => setEditing(null)}
         >
           {editing.item.kind === 'DAILY_LOG' && (

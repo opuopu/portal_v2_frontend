@@ -218,6 +218,23 @@ describe('own post refreshes the Open list', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it('ADR 0097 §12: the new Lead sees People from the old team and removes one', async () => {
+    const { request, notify } = await closeCase(true, { canRemoveFollowers: true, followers: [{ userId: 'u9', name: 'Nusrat' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'People from the old team' }));
+    expect(screen.getByText('Nusrat')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/followers/u9', expect.objectContaining({ method: 'DELETE' })));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Nusrat was removed from the thread' }));
+  });
+
+  it('ADR 0097 §12: no People from the old team without the right or without followers', async () => {
+    await closeCase(true, { canRemoveFollowers: false, followers: [{ userId: 'u9', name: 'Nusrat' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    expect(screen.queryByRole('menuitem', { name: 'People from the old team' })).toBeNull();
+  });
+
   it('ADR 0096: no Leave thread for the project team itself', async () => {
     await closeCase(true);
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
