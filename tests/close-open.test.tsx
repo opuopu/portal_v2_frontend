@@ -187,21 +187,24 @@ describe('own post refreshes the Open list', () => {
     const RQ = await import('@tanstack/react-query');
     const { ProjectPane } = await import('../src/components/work/work-project');
     const notify = vi.fn();
+    const onBack = vi.fn();
     render(
       <RQ.QueryClientProvider client={new RQ.QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
+        <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={onBack} />
       </RQ.QueryClientProvider>,
     );
-    return { request, notify };
+    return { request, notify, onBack };
   };
 
   it('Close ticket is in the More actions menu while the ticket is open and posts CLEAR, so nobody has to reply first', async () => {
-    const { request, notify } = await closeCase(true);
+    const { request, notify, onBack } = await closeCase(true);
     await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Close ticket' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
+    // A closed ticket leaves the thread (no onClosed given here, so Back).
+    await waitFor(() => expect(onBack).toHaveBeenCalled());
   });
 
   it('ADR 0095 §6: no Close ticket while the thread waits on nobody', async () => {

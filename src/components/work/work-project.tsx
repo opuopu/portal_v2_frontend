@@ -68,7 +68,22 @@ function Skeleton() {
 
 const post = <T,>(path: string, body?: unknown) => api.request<T>(path, { method: 'POST', body: body ?? {} });
 
-export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { projectId: string; focusId: string | null; notify: Notify; offline: boolean; onBack: () => void }) {
+/** `onClosed`: where to go after Close ticket (2026-12-14: the list's Projects tab); Back when not given. */
+export function ProjectPane({
+  projectId,
+  focusId,
+  notify,
+  offline,
+  onBack,
+  onClosed,
+}: {
+  projectId: string;
+  focusId: string | null;
+  notify: Notify;
+  offline: boolean;
+  onBack: () => void;
+  onClosed?: () => void;
+}) {
   const qc = useQueryClient();
   const key = projectKey(projectId);
   const q = useQuery({
@@ -501,8 +516,9 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       const r = await postTurn(projectId, 'CLEAR');
       turnDone(r?.turn);
       notify({ text: 'Ticket closed' });
-      // The "Ticket closed by X" line shows under the message at once.
-      void pull(false).catch(() => undefined);
+      // 2026-12-14: a closed ticket is done with, so leave the thread for the Projects tab. The "Ticket closed by X"
+      // line is in the thread for the next time it opens.
+      (onClosed ?? onBack)();
     } catch (e) {
       notify({ text: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't close the ticket. Try again.", error: true });
     } finally {
