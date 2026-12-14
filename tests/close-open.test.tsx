@@ -165,4 +165,89 @@ describe('own post refreshes the Open list', () => {
     await waitFor(() => expect(synced).toHaveBeenCalled());
     off();
   });
+
+  const closeCase = async (canClear: boolean, extra: Record<string, unknown> = {}) => {
+    vi.resetModules();
+    const base = {
+      project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
+      items: [], events: [], open: true, canClose: true, ...extra,
+    };
+    const turn = {
+      side: canClear ? 'OPERATION' : null, since: null, ageMinutes: null, preview: null, latestItemId: null, cleared: null, clientIssue: null,
+      line: canClear ? 'Waiting on Operation · 1m' : 'All clear', turnLine: '', canAct: false, marked: [], canClear, canSendToClient: false, canResolveIssue: false, reopenable: null,
+    };
+    const request = vi.fn(async (path: string, _init?: unknown) => {
+      if (path.includes('/work-stage')) return { ...base, turn };
+      if (path === '/work/quick-phrases') return { SALES: [], OPERATION: [] };
+      if (path === '/notifications/read-item') return { count: 0 };
+      return base;
+    });
+    vi.doMock('../src/lib/api', async () => ({ ...(await vi.importActual<typeof import('../src/lib/api')>('../src/lib/api')), api: { request, requestFull: async (p: string) => ({ data: await request(p), meta: null }) } }));
+    vi.doMock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+    const RQ = await import('@tanstack/react-query');
+    const { ProjectPane } = await import('../src/components/work/work-project');
+    const notify = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <RQ.QueryClientProvider client={new RQ.QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={onBack} />
+      </RQ.QueryClientProvider>,
+    );
+    return { request, notify, onBack };
+  };
+
+  it('Close ticket is in the More actions menu while the ticket is open and posts CLEAR, so nobody has to reply first', async () => {
+    const { request, notify, onBack } = await closeCase(true);
+    await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close ticket' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
+    // A closed ticket leaves the thread (no onClosed given here, so Back).
+    await waitFor(() => expect(onBack).toHaveBeenCalled());
+  });
+
+  it('ADR 0096: Leave thread shows only for someone who kept the thread, asks first, then leaves it', async () => {
+    const { request, notify, onBack } = await closeCase(false, { mySide: 'OPERATION', canLeave: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Leave thread' }));
+    expect(screen.getByText('Leave this thread?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave thread' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/leave', expect.objectContaining({ method: 'POST' })));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'You left the thread' }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('ADR 0097 §12: the new Lead sees People from the old team and removes one', async () => {
+    const { request, notify } = await closeCase(true, { canRemoveFollowers: true, followers: [{ userId: 'u9', name: 'Nusrat' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'People from the old team' }));
+    expect(screen.getByText('Nusrat')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/followers/u9', expect.objectContaining({ method: 'DELETE' })));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Nusrat was removed from the thread' }));
+  });
+
+  it('ADR 0097 §12: no People from the old team without the right or without followers', async () => {
+    await closeCase(true, { canRemoveFollowers: false, followers: [{ userId: 'u9', name: 'Nusrat' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    expect(screen.queryByRole('menuitem', { name: 'People from the old team' })).toBeNull();
+  });
+
+  it('ADR 0096: no Leave thread for the project team itself', async () => {
+    await closeCase(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    expect(screen.queryByRole('menuitem', { name: 'Leave thread' })).toBeNull();
+  });
+
+  it('ADR 0095 §6: no Close ticket while the thread waits on nobody', async () => {
+    const { request } = await closeCase(false);
+    await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
+    // The menu may have nothing else in it, so it may not show at all.
+    const more = screen.queryByRole('button', { name: 'More actions' });
+    if (more) fireEvent.click(more);
+    expect(screen.queryByRole('menuitem', { name: 'Close ticket' })).toBeNull();
+  });
 });

@@ -8,6 +8,7 @@ import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { api, ApiError } from '@/lib/api';
 import { useAccess, type Access } from '@/lib/auth/access';
+import { isLeadViewer } from '@/lib/auth/wording';
 import { cn } from '@/lib/utils';
 import {
   clock,
@@ -56,11 +57,15 @@ export function ReleaseDialog({ row, own = false, onClose }: { row: LiveRow; own
   const mine = useShiftActions().release;
   const action = own ? mine : release;
   const [error, setError] = useState<string | null>(null);
+  // 2026-12-14: a Lead releasing their own profile is the Lead; tickets nobody takes stay with them.
+  const lead = isLeadViewer(useAccess().data);
   return (
     <Dialog title={`Release ${row.name}?`} onClose={onClose}>
       <p className="text-sm text-ink">
         {own
-          ? 'You will stop holding it. Open tickets move to the next holder or your Lead.'
+          ? lead
+            ? 'You will stop holding it. Open tickets move to the next holder, or stay with you as the Lead.'
+            : 'You will stop holding it. Open tickets move to the next holder or your Lead.'
           : `${row.holder?.name ?? 'The holder'} will stop holding it. Open tickets come to you until someone takes it.`}
       </p>
       <ErrorLine text={error} />

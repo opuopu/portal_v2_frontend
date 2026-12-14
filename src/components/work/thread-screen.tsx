@@ -70,7 +70,7 @@ export function ThreadScreen({ projectId, item, from }: { projectId: string; ite
         </p>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        <ProjectPane projectId={projectId} focusId={item} notify={notify} offline={offline} onBack={() => router.push(back)} />
+        <ProjectPane projectId={projectId} focusId={item} notify={notify} offline={offline} onBack={() => router.push(back)} onClosed={() => router.push('/my-work')} />
       </div>
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex flex-col items-center gap-2">
         {toasts.map((t) => (

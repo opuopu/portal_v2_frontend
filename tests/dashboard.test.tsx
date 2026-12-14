@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// T-322: the team summary, the company dashboard and the Sales desk, the first menu item, where "/" lands,
+// T-322: the team summary (ADR 0093: no company dashboard, no Sales desk item), the first menu item, where "/" lands,
 // the summary on top of the Ops desk and the list pages that start on the linked team.
 
 const nav = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -12,7 +12,6 @@ vi.mock('../src/lib/api', async (original) => ({ ...(await original<typeof impor
 const session = vi.hoisted(() => ({ status: 'authenticated' as string }));
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: session.status, user: { id: 'u1', name: 'Asha', employeeId: '1' }, mustChangePassword: false, logout: vi.fn() }) }));
 
-import { Dashboard } from '../src/components/dashboard/dashboard';
 import { Landing } from '../src/components/dashboard/landing';
 import { TeamSummary } from '../src/components/dashboard/team-summary';
 import { OpsDeskScreen } from '../src/components/ops/ops-desk';
@@ -130,51 +129,6 @@ describe('team summary', () => {
   });
 });
 
-describe('dashboard page', () => {
-  it('shows a skeleton while loading', () => {
-    wrap(<Dashboard client={fakeClient(() => new Promise(() => {}))} />);
-    expect(screen.getByRole('status', { name: 'Loading…' })).toBeTruthy();
-  });
-
-  it('is the company dashboard for the Super Admin: totals from the server, a table per side, Project value not a link', async () => {
-    const client = fakeClient(() => dash({ scope: 'ALL' }));
-    wrap(<Dashboard client={client} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
-    expect((client.request as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('/work/dashboard');
-    const totals = await screen.findByRole('group', { name: 'Totals for 2 teams' });
-    // The server's total (deduped), not the sum of the two rows ($1,500.00).
-    expect(within(totals).getByText('$1,234.50')).toBeTruthy();
-    for (const label of ['Open projects', 'Running issues', 'Unassigned', 'Manpower', 'Project value']) expect(within(totals).getByText(label)).toBeTruthy();
-    const ops = screen.getByRole('table', { name: 'Operation teams' });
-    expect(within(ops).getByText('$1,000.00').closest('a')).toBeNull();
-    expect(screen.getByRole('table', { name: 'Sales teams' })).toBeTruthy();
-    expect(within(totals).queryByText('Open tickets')).toBeNull();
-    expect(href('Manpower: 6, Deal Makers')).toBe(`/team?unit=${SALES}`);
-    expect(screen.getByRole('link', { name: 'Running issues: 2, Code Crafters' }).getAttribute('data-tone')).toBe('danger');
-    expect(screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' }).getAttribute('data-tone')).toBe('warn');
-  });
-
-  it('is the Sales desk for a Sales lead, with the team name as the subtitle and no Project value', async () => {
-    wrap(<Dashboard client={fakeClient(() => dash({ scope: 'LEAD', teams: [salesTeam()] }))} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sales desk' })).toBeTruthy();
-    expect(screen.getByText('Deal Makers', { selector: 'p' })).toBeTruthy();
-    expect(screen.queryByText('Project value')).toBeNull();
-    expect(screen.queryByRole('table')).toBeNull();
-  });
-
-  it('sends someone the server refuses to My Work', async () => {
-    wrap(
-      <Dashboard
-        client={fakeClient(() => {
-          throw new ApiError(403, 'Not allowed');
-        })}
-      />,
-    );
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/my-work'));
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
-
 describe('menu and landing', () => {
   const labels = () => screen.getAllByRole('link').map((a) => a.textContent);
 
@@ -186,14 +140,14 @@ describe('menu and landing', () => {
     expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk']);
   });
 
-  it('puts Dashboard first for the Super Admin and Sales desk first for a Sales lead', () => {
+  it('has no Dashboard or Sales desk item: the Super Admin keeps the Ops desk, a Sales Lead gets My dashboard', () => {
     render(<Nav menu={['my-work']} desk home={homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN'))} />);
-    expect(labels()[0]).toBe('Dashboard');
-    expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('href')).toBe('/dashboard');
+    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk']);
     cleanup();
-    render(<Nav menu={['my-work']} home={homeItem(acc({ canSeeDashboard: true }))} />);
-    expect(labels()[0]).toBe('Sales desk');
-    expect(screen.getByRole('link', { name: 'Sales desk' }).getAttribute('href')).toBe('/dashboard');
+    render(<Nav menu={['my-work']} home={homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }))} />);
+    expect(labels()[0]).toBe('My dashboard');
+    expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/dashboard');
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
   });
 
   it('gives an Operation Deputy My dashboard first and no Sales desk', () => {
@@ -213,8 +167,9 @@ describe('menu and landing', () => {
     expect(homeItem(acc({ canSeeDashboard: true, isOpsMember: true }))).toBeNull();
     expect(homeItem(acc({ isOpsMember: true }))).toBeNull();
     expect(homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }))).toBeNull();
-    expect(homeItem(acc({ canSeeDashboard: true }))).toBe('sales');
-    expect(homeItem(acc({ canSeeDashboard: true, isOpsMember: false, canUseOpsDesk: false }))).toBe('sales');
+    expect(homeItem(acc({ canSeeDashboard: true }))).toBeNull();
+    expect(homeItem(acc({ canSeeSalesDesk: true }))).toBe('mine');
+    expect(homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }, 'SUPER_ADMIN'))).toBeNull();
     expect(landingPath(undefined)).toBe('/my-work');
     expect(landingPath(acc({}))).toBe('/my-work');
     // T-323: everyone on the Operation side lands on My dashboard: the backup standing in (the desk, no team
@@ -223,11 +178,12 @@ describe('menu and landing', () => {
     expect(landingPath(acc({ canSeeDashboard: false, canUseOpsDesk: true }))).toBe('/ops-desk');
     expect(landingPath(acc({ isOpsMember: true }))).toBe('/ops-desk');
     expect(landingPath(acc({ canSeeDashboard: true, isOpsMember: true }))).toBe('/ops-desk');
-    // The Super Admin keeps the company dashboard, whatever else is true.
-    expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }, 'SUPER_ADMIN'))).toBe('/dashboard');
-    expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN'))).toBe('/dashboard');
+    // ADR 0093: no company dashboard. The Super Admin lands on the Ops desk; only Sales lands on /dashboard.
+    expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }, 'SUPER_ADMIN'))).toBe('/ops-desk');
+    expect(landingPath(acc({ canSeeDashboard: true }, 'SUPER_ADMIN'))).toBe('/my-work');
     expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true }))).toBe('/ops-desk');
-    expect(landingPath(acc({ canSeeDashboard: true }))).toBe('/dashboard');
+    expect(landingPath(acc({ canSeeDashboard: true }))).toBe('/my-work');
+    expect(landingPath(acc({ canSeeSalesDesk: true }))).toBe('/dashboard');
   });
 
   const land = async (capabilities: Record<string, boolean>, systemRole = 'USER') => {
@@ -244,9 +200,9 @@ describe('menu and landing', () => {
   };
 
   it('lands each kind of person on their own page from "/", without asking the dashboard', async () => {
-    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/dashboard');
+    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/ops-desk');
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/ops-desk');
-    expect(await land({ canSeeDashboard: true })).toBe('/dashboard');
+    expect(await land({ canSeeSalesDesk: true })).toBe('/dashboard');
     expect(await land({})).toBe('/my-work');
     expect(await land({ canUseOpsDesk: true })).toBe('/ops-desk');
     expect(await land({ isOpsMember: true })).toBe('/ops-desk');
@@ -339,7 +295,7 @@ describe('projects list from a dashboard link', () => {
     expect(paths().every((p) => p.includes('status=open'))).toBe(true);
     expect(screen.getByRole('tab', { name: /^Open/ }).getAttribute('aria-selected')).toBe('true');
     expect(paths().every((p) => !p.includes('operationTeam'))).toBe(true);
-    expect(await screen.findByText('Code Crafters')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove team filter' }).parentElement?.textContent).toContain('Code Crafters'));
     probe.requestFull.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Remove team filter' }));
     await waitFor(() => expect(paths().length).toBeGreaterThan(0));
@@ -352,6 +308,19 @@ describe('projects list from a dashboard link', () => {
     await waitFor(() => expect(paths().some((p) => p.includes(`teamId=${SALES}`) && p.includes('operationTeam=none'))).toBe(true));
     expect(screen.getByText('No Operation team')).toBeTruthy();
     expect(paths().every((p) => p.includes('status=open'))).toBe(true);
+  });
+
+  it('ADR 0094: a Manager picks a team from the Team menu, and All teams takes it off', async () => {
+    mock();
+    wrap(<ProjectList />);
+    const menu = (await screen.findByRole('combobox', { name: 'Team' })) as HTMLSelectElement;
+    expect([...menu.options].map((o) => o.textContent)).toEqual(['All teams', 'Code Crafters', 'Deal Makers']);
+    fireEvent.change(menu, { target: { value: OPS } });
+    await waitFor(() => expect(paths().some((p) => p.includes(`teamId=${OPS}`))).toBe(true));
+    probe.requestFull.mockClear();
+    fireEvent.change(menu, { target: { value: '' } });
+    await waitFor(() => expect(paths().length).toBeGreaterThan(0));
+    expect(paths().every((p) => !p.includes('teamId='))).toBe(true);
   });
 
   it('starts on All without a team, honours ?status=, and does not ask the dashboard for someone without one', async () => {

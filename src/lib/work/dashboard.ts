@@ -3,7 +3,7 @@
 // T-322: the team summary for Leads, Managers and the Super Admin (GET /work/dashboard).
 import { useQuery } from '@tanstack/react-query';
 import { api as defaultApi, ApiError, type ApiClient } from '@/lib/api';
-import { seesDashboard, seesMyDashboard, seesOpsDesk, seesSalesDesk, type Access } from '@/lib/auth/access';
+import { seesMyDashboard, seesOpsDesk, seesSalesDesk, type Access } from '@/lib/auth/access';
 
 export type DashboardSide = 'OPERATION' | 'SALES';
 /** valueCents is whole cents; the server may send it as a number or as text. The totals are counted once per project, so they are never summed from the team rows here. */
@@ -32,6 +32,9 @@ export type OversightTeam = {
   qcOver8h: number;
   unassignedOver3h: number;
   escalations: number;
+  /** ADR 0094: open project threads whose turn is on Operation (or with an open Client issue), and on Sales. */
+  waitingOnOps: number;
+  waitingOnSales: number;
   people: number;
   peopleIn: number;
   week: OversightWeek;
@@ -51,7 +54,7 @@ export type Escalation = {
   openedBy: string | null;
   canAnswer: boolean;
 };
-export type OversightTotals = Pick<OversightTeam, 'activeOrders' | 'late' | 'atRisk' | 'qcWaiting' | 'qcOver8h' | 'unassignedOver3h' | 'escalations'>;
+export type OversightTotals = Pick<OversightTeam, 'activeOrders' | 'late' | 'atRisk' | 'qcWaiting' | 'qcOver8h' | 'unassignedOver3h' | 'escalations' | 'waitingOnOps' | 'waitingOnSales'>;
 export type Oversight = { totals: OversightTotals; teams: OversightTeam[]; escalations: Escalation[] };
 
 /** The Manager's view is for someone above the teams (scope MANAGER) with at least one Operation team under them. */
@@ -105,29 +108,24 @@ export function useTeamDashboard({ client = defaultApi, enabled = true }: { clie
 export const isDashboardForbidden = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
 /**
- * What the menu shows first: "Dashboard" for the Super Admin, "Sales desk" for a Sales lead or manager, nothing extra
- * for anyone else. Nobody on the Operation side (member, Deputy, backup, Lead, Manager) gets "Sales desk": they have
- * My dashboard, even when the server also gives them the team summary.
+ * What the menu shows first besides My dashboard (/ops-desk): only the Sales "My dashboard" at /dashboard, for Sales
+ * members and Leads. ADR 0093: there is no company Dashboard and no "Sales desk" item any more.
  */
-export type HomeItem = 'dashboard' | 'sales' | 'mine' | null;
+export type HomeItem = 'mine' | null;
 export const homeItem = (access: Access | undefined): HomeItem => {
-  if (access?.systemRole === 'SUPER_ADMIN') return seesDashboard(access) ? 'dashboard' : null;
+  if (access?.systemRole === 'SUPER_ADMIN') return null;
   if (seesMyDashboard(access)) return null;
-  // T-324: Sales members and Leads have "My dashboard" at /dashboard.
-  if (seesSalesDesk(access)) return 'mine';
-  return seesDashboard(access) ? 'sales' : null;
+  return seesSalesDesk(access) ? 'mine' : null;
 };
 
 /**
- * Where "/" sends a person: the company dashboard for the Super Admin; My dashboard (/ops-desk) for everyone on the
- * Operation side (member, Lead, the backup, Manager; T-323); the Sales desk for Sales leads and managers; My Work
- * for everyone else.
+ * Where "/" sends a person (ADR 0093): My dashboard at /ops-desk for the Super Admin and everyone on the Operation
+ * side; the Sales My dashboard (/dashboard) for Sales members and Leads; My Work for everyone else.
  */
 export const landingPath = (access: Access | undefined): string => {
-  if (access?.systemRole === 'SUPER_ADMIN') return seesDashboard(access) ? '/dashboard' : seesOpsDesk(access) ? '/ops-desk' : '/my-work';
+  if (access?.systemRole === 'SUPER_ADMIN') return seesOpsDesk(access) ? '/ops-desk' : '/my-work';
   if (seesMyDashboard(access)) return '/ops-desk';
-  // T-324: Sales members and Leads land on their My dashboard.
-  return seesDashboard(access) || seesSalesDesk(access) ? '/dashboard' : '/my-work';
+  return seesSalesDesk(access) ? '/dashboard' : '/my-work';
 };
 
 export type BoxKey = 'openProjects' | 'runningIssues' | 'unassigned' | 'manpower';

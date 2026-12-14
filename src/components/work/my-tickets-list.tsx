@@ -5,7 +5,8 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { ListFooter } from '@/components/work/list-footer';
 import { useNow } from '@/components/work/ticket-card';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
-import { Archive, ArrowLeft } from 'lucide-react';
+import { Archive, ArrowLeft, Users } from 'lucide-react';
+import { PickPill } from '@/components/ui/pick-pill';
 import { cn } from '@/lib/utils';
 import { onListSync } from '@/lib/work/paging';
 import { COUNTS_KEY } from '@/lib/work/v2';
@@ -276,11 +277,22 @@ export function useTicketList({ side = null, q = '', enabled = true }: { side?: 
 export type TicketListState = ReturnType<typeof useTicketList>;
 
 /** The filter row for a page header, bound to the list state. */
-export const TicketFilterRow = ({ list }: { list: TicketListState }) => (
-  <div className="flex flex-col gap-1">
-    <FilterRow value={list.filter} onChange={list.setFilter} count={list.countOf} side={list.who} />
-    <ArchivedLink value={list.filter} onChange={list.setFilter} count={list.countOf('ARCHIVED')} />
-  </div>
+export const TicketFilterRow = ({ list }: { list: TicketListState }) => {
+  const teams = list.data?.teams ?? [];
+  return (
+    <div className="flex flex-col gap-1">
+      <FilterRow value={list.filter} onChange={list.setFilter} count={list.countOf} side={list.who} />
+      <div className="flex items-center justify-between gap-2">
+        {list.role === 'MANAGER' && teams.length > 1 ? <TeamPicker teams={teams} value={list.teamId ?? null} onChange={list.setTeamId} /> : <span />}
+        <ArchivedLink value={list.filter} onChange={list.setFilter} count={list.countOf('ARCHIVED')} />
+      </div>
+    </div>
+  );
+};
+
+/** The Manager's team filter: a small pill beside Archived, not a full-width form field. */
+export const TeamPicker = ({ teams, value, onChange }: { teams: { id: string; name: string }[]; value: string | null; onChange: (id: string | null) => void }) => (
+  <PickPill label="Team" allLabel="All teams" icon={Users} options={teams} value={value} onChange={onChange} />
 );
 
 /** The way into Archived, kept out of the tabs: a small link; inside Archived it reads "Back to projects". */
@@ -355,22 +367,10 @@ export function MyTicketsList({
           <TicketScopeToggle list={list} />
         </div>
       )}
-      {role === 'MANAGER' && teams.length > 1 && (
-        <label className="flex items-center gap-2 text-[12px] text-ink-2">
-          Team
-          <select
-            value={teamId ?? ''}
-            onChange={(e) => setTeamId(e.target.value || null)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[13px] text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-          >
-            <option value="">All teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      {!controls && role === 'MANAGER' && teams.length > 1 && !given && (
+        <div>
+          <TeamPicker teams={teams} value={teamId ?? null} onChange={setTeamId} />
+        </div>
       )}
       {query.isLoading ? (
         <p className="py-2 text-center text-[13px] text-ink-2">Loading…</p>

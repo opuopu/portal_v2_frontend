@@ -2,7 +2,7 @@
 
 import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
@@ -189,45 +189,14 @@ export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: N
 
 /** The Move menu on a board card. Every other column is offered; the server refuses the ones a Lead may not use. */
 function MoveMenu({ card, onMove, disabled }: { card: BoardCard; onMove: (stage: Stage) => void; disabled: boolean }) {
-  const [shown, setShown] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!shown) return;
-    const away = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setShown(false);
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setShown(false);
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', key);
-    };
-  }, [shown]);
+  // The shared menu draws its list outside the board's scroll box, so a column never clips it.
   return (
-    <div ref={box} className="relative">
-      <Button size="sm" variant="outline" aria-haspopup="menu" aria-expanded={shown} aria-label={`Move ${orderTitle(card)}`} disabled={disabled} onClick={() => setShown((v) => !v)}>
-        Move
-      </Button>
-      {shown && (
-        <div role="menu" className="absolute top-full left-0 z-20 mt-1 min-w-44 rounded-lg bg-paper shadow-card p-1">
-          {BOARD_STAGES.filter((s) => s !== card.stage).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="menuitem"
-              className="flex h-8 w-full items-center rounded-md px-2 text-left text-sm text-ink hover:bg-surface"
-              onClick={() => {
-                setShown(false);
-                onMove(s);
-              }}
-            >
-              {STAGE_LABEL[s]}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <RowMenu
+      text="Move"
+      label={`Move ${orderTitle(card)}`}
+      disabled={disabled}
+      items={BOARD_STAGES.filter((s) => s !== card.stage).map((s) => ({ label: STAGE_LABEL[s], onSelect: () => onMove(s) }))}
+    />
   );
 }
 

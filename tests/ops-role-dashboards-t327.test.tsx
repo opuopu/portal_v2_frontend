@@ -61,13 +61,13 @@ const reminder = (extra: Partial<TaskReminder> = {}): TaskReminder => ({ id: 'r1
 const week = (extra: Partial<OversightTeam['week']> = {}) => ({ delivered: 0, onTimePct: null, revisions: 0, avgDelayHours: null, ...extra });
 const team = (teamId: string, extra: Partial<OversightTeam> = {}): OversightTeam => ({
   teamId, teamName: teamId, parentName: 'Web line', leader: { id: 'l', name: 'Imran' }, leaderAway: false, backup: { id: 'b', name: 'Bina' }, backupOff: false, warning: null,
-  activeOrders: 4, late: 0, atRisk: 0, qcWaiting: 0, qcOver8h: 0, unassignedOver3h: 0, escalations: 0, people: 5, peopleIn: 5, week: week(), lastWeek: week(), ...extra,
+  activeOrders: 4, late: 0, atRisk: 0, qcWaiting: 0, qcOver8h: 0, unassignedOver3h: 0, escalations: 0, waitingOnOps: 0, waitingOnSales: 0, people: 5, peopleIn: 5, week: week(), lastWeek: week(), ...extra,
 });
 const oversight = (): Oversight => ({
-  totals: { activeOrders: 12, late: 3, atRisk: 2, qcWaiting: 4, qcOver8h: 1, unassignedOver3h: 2, escalations: 1 },
+  totals: { activeOrders: 12, late: 3, atRisk: 2, qcWaiting: 4, qcOver8h: 1, unassignedOver3h: 2, escalations: 1, waitingOnOps: 6, waitingOnSales: 2 },
   teams: [
     team('Calm', { week: week({ delivered: 4, onTimePct: 100 }), lastWeek: week({ delivered: 2, onTimePct: 50 }) }),
-    team('Burning', { late: 3, escalations: 1, warning: 'Leader away, no backup', leaderAway: true, backup: null, peopleIn: 3, week: week({ delivered: 5, onTimePct: 60, revisions: 2, avgDelayHours: 30 }) }),
+    team('Burning', { late: 3, escalations: 1, waitingOnOps: 6, waitingOnSales: 2, warning: 'Leader away, no backup', leaderAway: true, backup: null, peopleIn: 3, week: week({ delivered: 5, onTimePct: 60, revisions: 2, avgDelayHours: 30 }) }),
     team('Risky', { atRisk: 2, qcWaiting: 4, qcOver8h: 1, unassignedOver3h: 2 }),
   ],
   escalations: [{ id: 'e1', projectId: 'p9', orderId: 'o9', orderNumber: '77', client: 'late_client', projectName: 'Late site', teamId: 'Burning', teamName: 'Burning', openedAt: iso(-3 * HOUR), ageMinutes: 180, openedBy: 'Imran', canAnswer: true }],
@@ -298,11 +298,16 @@ describe('Manager', () => {
   const serveManager = (write?: (path: string, opts: Opts) => unknown) =>
     serve({ '/auth/me/access': acc({ canUseOpsDesk: true, canSeeDashboard: true }), '/work/dashboard': managerAnswer(), '/work/ops-desk?teamId=Burning': { teams: ['Burning'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 3, late: 3 }, newOrders: [], members: [] }, '/work/needs-attention?teamId=Burning': { teams: ['Burning'], orders: [] } }, write);
 
-  it('T-354 / ADR 0091: no Open tickets card, column or tickets block on the Manager dashboard', async () => {
+  it('ADR 0094: an Open tickets card (waiting on Ops, with the Sales count) and two waiting columns per team; no tickets block', async () => {
     serveManager();
     wrap(<OpsDesk />);
-    await screen.findByRole('table', { name: 'Teams' });
-    expect(document.body.textContent).not.toMatch(/Open tickets/i);
+    const table = await screen.findByRole('table', { name: 'Teams' });
+    const boxes = within(screen.getByRole('region', { name: 'Summary' }));
+    expect(boxes.getByRole('link', { name: 'Open tickets: 6' }).getAttribute('href')).toBe('#teams');
+    expect(boxes.getByText('Waiting on Ops · 2 on Sales')).toBeTruthy();
+    const burning = within(table.querySelector('[data-team-row="Burning"]') as HTMLElement);
+    expect(burning.getByRole('link', { name: 'Waiting on Ops: 6, Burning' }).getAttribute('data-tone')).toBe('warn');
+    expect(burning.getByRole('link', { name: 'Waiting on Sales: 2, Burning' }).getAttribute('href')).toBe('/ops-desk?team=Burning');
     expect(document.getElementById('my-tickets')).toBeNull();
   });
 
@@ -310,7 +315,7 @@ describe('Manager', () => {
     serveManager();
     wrap(<OpsDesk />);
     const boxes = within(await screen.findByRole('region', { name: 'Summary' }));
-    expect(boxes.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 3', 'At risk: 2', 'Unassigned > 3 h: 2', 'QC waiting: 4', 'Escalations: 1']);
+    expect(boxes.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 3', 'At risk: 2', 'Unassigned > 3 h: 2', 'QC waiting: 4', 'Escalations: 1', 'Open tickets: 6']);
     expect(boxes.getByRole('link', { name: 'Escalations: 1' }).getAttribute('href')).toBe('#escalations');
     expect(boxes.getByRole('link', { name: 'Unassigned > 3 h: 2' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention');
     expect(boxes.getByRole('link', { name: 'QC waiting: 4' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=qc');
@@ -320,7 +325,7 @@ describe('Manager', () => {
     expect(screen.getByText(/Watch the teams and step in on escalations/)).toBeTruthy();
     const table = screen.getByRole('table', { name: 'Teams' });
     expect([...table.querySelectorAll('[data-team-row]')].map((r) => r.getAttribute('data-team-row'))).toEqual(['Burning', 'Risky', 'Calm']);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Team', 'Leader / Backup', 'Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'People in today', 'Actions']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Team', 'Leader / Backup', 'Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'Waiting on Ops', 'Waiting on Sales', 'People in today', 'Actions']);
     // E2E finding: Unassigned > 3 h opens a list. One team has them, so the box opens its Needs attention; each row's number does too.
     expect(within(table.querySelector('[data-team-row="Risky"]') as HTMLElement).getByRole('link', { name: 'Unassigned over 3 hours: 2, Risky' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention');
     const worst = within(table.querySelector('[data-team-row="Burning"]') as HTMLElement);

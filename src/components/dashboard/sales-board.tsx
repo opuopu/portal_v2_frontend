@@ -1,5 +1,7 @@
 'use client';
 
+import { Pager } from '@/components/pager';
+
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { CalendarClock, CalendarDays, Clock, Flag, Hourglass, PackageCheck, Ticket, type LucideIcon } from 'lucide-react';
@@ -158,7 +160,7 @@ export function SalesBoardView({ data, firstBox = null }: { data: SalesBoard; /*
         ) : showMembers ? (
           <MemberTable members={data.members} onPick={pickMember} />
         ) : (
-          <ProjectTable rows={rows} lead={lead} empty={cardDef?.empty ?? (lead ? 'No open projects here.' : 'No open projects on the profiles you hold.')} />
+          <ProjectTable key={`${picked ?? ''}|${member ? (member.userId ?? 'none') : ''}`} rows={rows} lead={lead} empty={cardDef?.empty ?? (lead ? 'No open projects here.' : 'No open projects on the profiles you hold.')} />
         )}
       </section>
     </>
@@ -227,8 +229,15 @@ function MemberTable({ members, onPick }: { members: BoardMember[]; onPick: (m: 
 }
 
 /** The projects table: client, profile, order, stage, whose turn, and the due date or how late. */
-function ProjectTable({ rows, lead, empty }: { rows: BoardProject[]; lead: boolean; empty: string }) {
-  if (rows.length === 0) {
+const PAGE = 20;
+
+function ProjectTable({ rows: all, lead, empty }: { rows: BoardProject[]; lead: boolean; empty: string }) {
+  // 20 rows a page; a shorter list after a filter change falls back to its last page.
+  const [page, setPage] = useState(1);
+  const totalPage = Math.max(1, Math.ceil(all.length / PAGE));
+  const at = Math.min(page, totalPage);
+  const rows = all.slice((at - 1) * PAGE, at * PAGE);
+  if (all.length === 0) {
     return (
       <div className="rounded-xl bg-paper shadow-card">
         <EmptyState text={empty} />
@@ -281,6 +290,11 @@ function ProjectTable({ rows, lead, empty }: { rows: BoardProject[]; lead: boole
           ))}
         </tbody>
       </table>
+      {totalPage > 1 && (
+        <div data-projects-pager className="border-t border-line px-4 py-2">
+          <Pager meta={{ page: at, limit: PAGE, total: all.length, totalPage }} onPage={setPage} />
+        </div>
+      )}
     </div>
   );
 }

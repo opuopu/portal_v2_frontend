@@ -28,7 +28,7 @@ import { ItemBubble, TurnSlot, seenLineIds } from '../src/components/work/work-h
 import { ageIsRed, ageText, filterShortLabel, groupRows, lateByText, phrasesFor, shortAge, type MyTicketList, type MyTicketRow, type PhraseList } from '../src/lib/work/ops-thread';
 import type { ThreadTurn } from '../src/lib/work/sales-desk';
 import { threadLine } from '../src/lib/work/tickets';
-import type { Item, ProjectHead } from '../src/lib/work/v2';
+import { buildTimeline, type Item, type ProjectHead } from '../src/lib/work/v2';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -105,6 +105,17 @@ describe('composer types for Operation', () => {
     expect(choices()).toEqual(['Message', 'Request info', 'Daily log', 'Draft', 'Delivery', 'Meeting']);
     expect(pickerTypes('OPERATION')).not.toContain('SUBMIT_QC');
     expect(pickerTypes('SALES', { lead: true })).toEqual(['MESSAGE', 'CLIENT_MESSAGE', 'CLIENT_ISSUE', 'MEETING']);
+  });
+
+  it('2026-12-14: sends only when the text has at least 2 words', () => {
+    panel();
+    const send = () => screen.getByRole('button', { name: 'Post update' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked' } });
+    expect(send().disabled).toBe(true);
+    expect(screen.getByText('Write at least 2 words')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked it' } });
+    expect(send().disabled).toBe(false);
+    expect(screen.queryByText('Write at least 2 words')).toBeNull();
   });
 
   it('hides Daily log while the switch is off and shows it again when on', () => {
@@ -606,7 +617,7 @@ describe('whose turn (T-333)', () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith('/tickets/tk9/reopen', { method: 'POST', body: { reason: 'Still the old colour' } }));
   });
 
-  it('T-339: shows Acknowledged · Done · Close under the latest message for the receiver, Sent to client for Sales, Close only for the sender', async () => {
+  it('shows Acknowledged · Done under the latest message for the receiver and Sent to client for Sales; Close is in the ⋯ menu, never here', async () => {
     request.mockResolvedValue({ turn: turn({ side: null, canAct: false }) });
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const slot = (t: ThreadTurn) => ({ itemId: 'i1', node: <TurnButtons projectId="p1" turn={t} /> });
@@ -621,7 +632,7 @@ describe('whose turn (T-333)', () => {
     expect(screen.queryByRole('button', { name: 'On it' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Noted' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'DONE' } }));
@@ -633,7 +644,7 @@ describe('whose turn (T-333)', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
-    // The sender: the thread waits on the other side, so only Close shows (ADR 0085: it sends CLEAR).
+    // The sender: the thread waits on the other side, so nothing shows under the message.
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <TurnSlot.Provider value={slot(turn({ canAct: false, canClear: true }))}>
@@ -641,10 +652,7 @@ describe('whose turn (T-333)', () => {
         </TurnSlot.Provider>
       </QueryClientProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
+    expect(screen.queryByRole('group', { name: 'Reply to this message' })).toBeNull();
   });
 
   it('has no status control, and keeps only the turn, Sent to client and Resolved grey lines', () => {
@@ -670,8 +678,8 @@ describe('whose turn (T-333)', () => {
     );
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
     expect(screen.getByText('Noted by Rafi')).toBeTruthy();
-    // The other side's answer is a coloured chip in the header now, with who and when on hover; no grey line.
-    expect(screen.queryByText('Sent to client by Rina')).toBeNull();
+    // The other side's answer is a coloured chip in the header, and (2026-12-14) a log line with an icon under the message.
+    expect(document.querySelector('[data-mark="SENT_TO_CLIENT"]')?.textContent).toMatch(/^Sent to client by Rina · /);
     const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
     expect(chip?.textContent).toBe('Sent to client · Rina');
     expect(chip?.getAttribute('title')).toMatch(/^Sent to client by Rina · /);
@@ -694,7 +702,45 @@ describe('whose turn (T-333)', () => {
     );
     expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
     expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
-    expect(screen.queryByText(/Acknowledged by|Done by/)).toBeNull();
-    expect(screen.getByText('✓ Ticket closed by Sabbir Khan')).toBeTruthy();
+    // 2026-12-14: every press also stays as a log line under the message, with an icon, in order.
+    expect([...document.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['ACKNOWLEDGED', 'DONE']);
+    expect(document.querySelector('[data-mark="DONE"]')?.textContent).toMatch(/^Done by Sabbir Khan · /);
+    expect(document.querySelector('[data-mark="DONE"] svg')).toBeTruthy();
+    // 2026-12-14: Close is a centred note in the thread now, not a line under the message.
+    expect(screen.queryByText(/Ticket closed by/)).toBeNull();
+  });
+
+  it('2026-12-14: the ticket opening and closing are centred notes in the thread, like "closed it" and "Reopened"', () => {
+    const at = '2026-12-07T10:30:00.000Z';
+    const msg = item({ id: 'i1', mine: false, fromSide: 'SALES', createdAt: at });
+    const events = [
+      { id: 'o1', itemId: 'i1', type: 'TICKET_OPENED', meta: { type: 'THREAD', side: 'OPERATION', line: 'Ticket opened · waiting on Operation' }, at, actor: null },
+      { id: 'c1', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Sabbir Khan' }, at: '2026-12-07T11:00:00.000Z', actor: { id: 'a', fullName: 'Sabbir Khan', side: 'OPERATION' } },
+      { id: 'd1', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Sabbir Khan' }, at, actor: null },
+    ];
+    const notes = buildTimeline({ items: [msg], events } as never).filter((t) => t.kind === 'note').map((t) => (t as { text: string }).text);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^Ticket opened · waiting on Operation · /);
+    expect(notes[1]).toMatch(/^Sabbir \(Operation\) closed the ticket · /);
+  });
+
+  it('2026-12-14: hides an answer already pressed on the latest message; the others stay', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const slot = (t: ThreadTurn) => ({ itemId: 'i1', node: <TurnButtons projectId="p1" turn={t} /> });
+    const { rerender } = wrap(
+      <TurnSlot.Provider value={slot(turn({ marked: ['ACKNOWLEDGED'] }))}>
+        <ItemBubble item={item({ mine: false, fromSide: 'SALES' })} events={[]} mySide="OPERATION" first actions={actions} />
+      </TurnSlot.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <TurnSlot.Provider value={slot(turn({ marked: ['ACKNOWLEDGED', 'DONE'] }))}>
+          <ItemBubble item={item({ mine: false, fromSide: 'SALES' })} events={[]} mySide="OPERATION" first actions={actions} />
+        </TurnSlot.Provider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole('group', { name: 'Reply to this message' })).toBeNull();
   });
 });

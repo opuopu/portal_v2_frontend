@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Toast, TOAST_MS } from '@/components/ui/feedback';
 import { useFeatures } from '@/lib/auth/features';
+import { useAccess } from '@/lib/auth/access';
+import { isLeadViewer } from '@/lib/auth/wording';
 import { HandoverNoteDialog } from '@/components/ai/handover-note';
 import type { AiRunStart } from '@/lib/ai/ai';
 import { cn } from '@/lib/utils';
@@ -87,6 +89,7 @@ export function ShiftCard({ collapsed = false, onNavigate }: { collapsed?: boole
 
 export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartData; onNavigate?: () => void; bare?: boolean }) {
   const session = data.session;
+  const lead = isLeadViewer(useAccess().data);
   const { add, release, takeOver, end } = useShiftActions();
   const [taking, setTaking] = useState<StartProfile | null>(null);
   const [adding, setAdding] = useState(false);
@@ -207,7 +210,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
       {note && <HandoverNoteDialog note={note} fallback={plural(session.openRequests, 'open ticket')} onClose={() => setNote(null)} />}
       {confirm && (
         <Dialog title="End shift?" onClose={() => setConfirm(false)}>
-          <p className="text-sm text-ink">{endShiftText(session.openRequests)}</p>
+          <p className="text-sm text-ink">{endShiftText(session.openRequests, lead)}</p>
           <div className="mt-5 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
               Cancel

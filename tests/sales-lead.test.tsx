@@ -96,7 +96,8 @@ describe('T-332 · Live profiles board', () => {
     expect([boxValue('cover'), boxValue('held'), boxValue('free'), boxValue('people')]).toEqual(['2', '2', '1', '1 / 2']);
     expect(document.querySelector('[data-box="cover"]')?.getAttribute('data-tone')).toBe('danger');
     expect(within(document.querySelector('[data-box="held"]') as HTMLElement).getByText('1 with replies waiting')).toBeTruthy();
-    expect(within(document.querySelector('[data-box="people"]') as HTMLElement).getByText('1 rostered, not started').className).toContain('text-chip-warn-ink');
+    expect(within(document.querySelector('[data-box="people"]') as HTMLElement).getByText('1 rostered, not started')).toBeTruthy();
+    expect(document.querySelector('[data-box="people"]')?.getAttribute('data-tone')).toBe('warn');
     for (const id of ['board-cover', 'board-held', 'board-free', 'board-people']) expect(document.getElementById(id)).toBeTruthy();
   });
 
@@ -133,7 +134,8 @@ describe('T-332 · Live profiles board', () => {
   it('Held now: longest wait first, an amber waiting pill or a grey All clear, the holder with since and ends', () => {
     wrap(<ProfilesCover data={board()} />);
     const held = screen.getByRole('list', { name: 'Held now' });
-    expect(held.className).toContain('minmax(min(280px,100%),1fr)');
+    // One list, the same row layout as Needs someone and Free (profile, held by, action).
+    expect(held.closest('[data-section="held"]')).toBeTruthy();
     expect([...held.querySelectorAll('[data-held]')].map((c) => c.getAttribute('data-held'))).toEqual(['p1', 'p5']);
     const appCake = within(held).getByRole('listitem', { name: 'AppCake, held' });
     expect(within(appCake).getByText('2 waiting · 3 h').className).toContain('bg-chip-warn-bg');
@@ -273,5 +275,22 @@ describe('Sales board · Waiting on me over 12 h', () => {
     });
     wrap(<SalesLeadDashboard />);
     await waitFor(() => expect(document.querySelector('[data-box="waitingOnMe"]')?.textContent).toContain('1 over 12 h'));
+  });
+});
+
+describe('Sales board · projects 20 a page', () => {
+  it('shows 20 projects, then the rest on page 2 (a member sees the projects straight away)', async () => {
+    const row = leadBoard.projects[0];
+    const board: SalesBoard = { ...leadBoard, lead: false, members: [], projects: Array.from({ length: 25 }, (_, i) => ({ ...row, projectId: `p${i + 1}` })) };
+    request.mockImplementation(async (path: string) => {
+      if (path === '/work/sales-board') return board;
+      throw new Error(`unexpected ${path}`);
+    });
+    wrap(<SalesLeadDashboard />);
+    await waitFor(() => expect(document.querySelectorAll('[data-project]')).toHaveLength(20));
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(document.querySelectorAll('[data-project]')).toHaveLength(5);
+    expect(document.querySelector('[data-project]')?.getAttribute('data-project')).toBe('p21');
   });
 });

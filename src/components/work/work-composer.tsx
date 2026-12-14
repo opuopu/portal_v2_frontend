@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
-import { MAX_FILE_BYTES, MIN_TEXT, SIDE_NAME, otherSide, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
+import { MAX_FILE_BYTES, MIN_TEXT, MIN_WORDS, SIDE_NAME, wordCount, otherSide, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
 import { useFeatures } from '@/lib/auth/features';
 
 /** T-300 (v4 wording 3.1): what the person picks above the text box. Fixed once sent. */
@@ -332,7 +332,11 @@ export function PostPanel({
 
   const to = SIDE_NAME[otherSide(side)];
   const { kind, updateType } = postKind(type);
-  const long = text.trim().length >= MIN_TEXT;
+  // 2026-12-14: written text needs at least 2 words; no text at all is fine where files or a meeting time carry it.
+  const words = wordCount(text);
+  const textOk = words === 0 || words >= MIN_WORDS;
+  const long = text.trim().length >= MIN_TEXT && words >= MIN_WORDS;
+  const tooShort = words > 0 && words < MIN_WORDS && !isQcType(type);
   // T-308: Request info carries text and files again, both optional; a Meeting needs only its time.
   const qc = isQcType(type);
   const enough =
@@ -342,7 +346,7 @@ export function PostPanel({
         ? QC_TICKS.every((k) => ticks[k])
         : type === 'QC_FAIL'
           ? text.trim().length > 0
-          : type === 'REQUEST_INFO' || (type === 'MEETING' ? meeting.time !== '' : type === 'DAILY_LOG' ? long : long || files.length > 0);
+          : textOk && (type === 'REQUEST_INFO' || (type === 'MEETING' ? meeting.time !== '' : type === 'DAILY_LOG' ? long : long || files.length > 0));
   const canPost = enough && !sending;
   const dirty = text.trim().length > 0 || files.length > 0 || (type === 'MEETING' && (meeting.time !== '' || meeting.link.trim() !== '' || meeting.joinIds.length > 0));
 
@@ -409,7 +413,7 @@ export function PostPanel({
     } catch (e) {
       setSending(false);
       // The API's own 400 and 403 lines are written for people ("Only Sales can send this").
-      setError(e instanceof ApiError && (e.status === 400 || e.status === 403 || e.status === 409) && e.message ? e.message : "Couldn't save. Try again.");
+      setError(e instanceof ApiError && (e.status === 400 || e.status === 403 || e.status === 409 || e.status === 429) && e.message ? e.message : "Couldn't save. Try again.");
     }
   };
 
@@ -550,6 +554,11 @@ export function PostPanel({
         </p>
       )}
       <div className="mt-3 flex items-center justify-end gap-2 border-t border-line pt-3">
+        {tooShort && (
+          <span data-too-short className="mr-auto text-[12px] text-ink-2">
+            Write at least 2 words
+          </span>
+        )}
         <Button type="button" variant="ghost" onClick={close}>
           Cancel
         </Button>

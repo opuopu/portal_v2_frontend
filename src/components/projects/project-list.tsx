@@ -8,6 +8,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { X } from 'lucide-react';
 import { useTeamDashboard } from '@/lib/work/dashboard';
+import { TeamPicker } from '@/components/work/my-tickets-list';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,7 +27,9 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
   const [noOps, setNoOps] = useState(scope === 'noteam');
   const access = useAccess().data;
   // The team's name comes from the dashboard answer the person just left; without it (or without a dashboard) the chip says "One team".
-  const teamName = useTeamDashboard({ enabled: !!team && access?.capabilities?.canSeeDashboard === true }).data?.teams.find((t) => t.teamId === team)?.teamName ?? 'One team';
+  // ADR 0094: a Manager, Lead or the Super Admin also picks a team from a menu (the teams of their dashboard).
+  const myTeams = useTeamDashboard({ enabled: access?.capabilities?.canSeeDashboard === true }).data?.teams ?? [];
+  const teamName = myTeams.find((t) => t.teamId === team)?.teamName ?? 'One team';
   // The dashboard boxes count open projects, so a team link starts on Open.
   const [status, setStatus] = useState<StatusFilter>(statusFilterOf(statusParam) ?? (teamParam ? 'open' : ''));
   const [show, setShow] = useState<Show>('all');
@@ -130,6 +133,18 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
             Search
           </Button>
         </form>
+
+        {myTeams.length > 1 && (
+          <TeamPicker
+            teams={myTeams.map((t) => ({ id: t.teamId, name: t.teamName }))}
+            value={team}
+            onChange={(id) => {
+              setTeam(id);
+              setNoOps(false);
+              reset();
+            }}
+          />
+        )}
 
         <Button
           type="button"

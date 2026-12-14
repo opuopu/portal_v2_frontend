@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { useFeatures } from '@/lib/auth/features';
 import { cn } from '@/lib/utils';
 import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, type TurnAction } from '@/lib/work/ops-thread';
 import { fetchWorkStage, workStageKey, type ProjectWorkStage, type ThreadTurn } from '@/lib/work/sales-desk';
@@ -153,7 +152,7 @@ export function OpsThreadHeader({
 // ───────── T-333 / ADR 0070: whose turn ─────────
 
 /** Write the new turn into the work-stage answer at once, then ask every count again. */
-const useTurnDone = (projectId: string) => {
+export const useTurnDone = (projectId: string) => {
   const qc = useQueryClient();
   return (turn?: ThreadTurn) => {
     if (turn) qc.setQueryData<ProjectWorkStage>(workStageKey(projectId), (cur) => (cur ? { ...cur, turn } : cur));
@@ -287,19 +286,26 @@ const TURN_ERROR = "Couldn't save. Try again.";
  * tickets and waits on nobody until the next message), Close for either side (ADR 0085: it ends the ticket, the thread
  * stays in Projects) and, for a Sales receiver, Sent to client.
  */
-export function TurnButtons({ projectId, turn }: { projectId: string; turn: ThreadTurn }) {
+/** `onDone`: the thread pulls its new events, so the log line under the message shows at once (2026-12-14). */
+export function TurnButtons({ projectId, turn, onDone }: { projectId: string; turn: ThreadTurn; onDone?: () => void }) {
   const done = useTurnDone(projectId);
   const [busy, setBusy] = useState<TurnAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   // T-337: Sent to client is part of FEATURE_CLIENT_UPDATES (the server also sends canSendToClient false).
-  const { clientUpdates } = useFeatures();
-  if (!turn.canAct && !turn.canClear) return null;
+  // Close lives in the thread's ⋯ menu (always there); under the message only the receiver's answers show.
+  if (!turn.canAct) return null;
+  // 2026-12-14: an answer already pressed on this message is not offered again; its log line sits under the message.
+  const pressed = new Set<string>(turn.marked ?? []);
+  const offer = (action: TurnAction) => !pressed.has(action);
+  const showSent = turn.canSendToClient && offer('SENT_TO_CLIENT');
+  if (!offer('ACKNOWLEDGED') && !offer('DONE') && !showSent && !error) return null;
   const act = async (action: TurnAction) => {
     setBusy(action);
     setError(null);
     try {
       const r = await postTurn(projectId, action);
       done(r?.turn);
+      onDone?.();
     } catch (e) {
       setError(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : TURN_ERROR);
     } finally {
@@ -319,10 +325,9 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
   );
   return (
     <div data-turn-buttons role="group" aria-label="Reply to this message" className="flex flex-wrap items-center gap-1.5">
-      {turn.canAct && btn('ACKNOWLEDGED', 'Acknowledged')}
-      {turn.canAct && btn('DONE', 'Done')}
-      {turn.canClear && btn('CLEAR', 'Close')}
-      {turn.canSendToClient && clientUpdates && btn('SENT_TO_CLIENT', 'Sent to client')}
+      {offer('ACKNOWLEDGED') && btn('ACKNOWLEDGED', 'Acknowledged')}
+      {offer('DONE') && btn('DONE', 'Done')}
+      {showSent && btn('SENT_TO_CLIENT', 'Sent to client')}
       {error && (
         <span role="alert" className="text-[12px] text-chip-danger-ink">
           {error}

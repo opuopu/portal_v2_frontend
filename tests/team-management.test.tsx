@@ -95,6 +95,18 @@ describe('members list', () => {
     expect(screen.getByRole('menuitem', { name: 'Change Team Lead' })).toBeTruthy();
   });
 
+  it('offers Add Team Lead on a team with no Lead, and searches that team\'s own members', async () => {
+    routes = (path) => (path.startsWith('/memberships/candidates') ? ok([{ id: 'u2', employeeId: 'E2', fullName: 'Mia Member' }]) : ok(null));
+    const noLead = team({ canChangeLead: true, members: team().members.filter((m) => m.position !== 'HEAD') }, true);
+    renderTeam(tree(noLead, 'SUPER_ADMIN'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Team Lead' }));
+    expect(screen.getByText('Add a Lead to Alpha')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Team Lead (name or employee ID)'), { target: { value: 'E2' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Mia Member\s?E2$/ }));
+    expect(calls.some((c) => c.path.startsWith('/memberships/candidates?q=E2&teamId=t1'))).toBe(true);
+    expect((screen.getByRole('button', { name: 'Make Lead' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('adds a member and shows the one-time password', async () => {
     routes = (path, method) =>
       path === '/teams/t1/members' && method === 'POST'

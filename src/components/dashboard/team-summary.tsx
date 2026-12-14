@@ -90,6 +90,8 @@ export type StatBox = {
   key: string;
   label: string;
   value: number;
+  /** What the big figure shows when it is not the bare value ("1 / 2"); `value` still names it and sets the tone. */
+  display?: string;
   icon: LucideIcon;
   tint: string;
   tone?: Tone;
@@ -109,7 +111,7 @@ export function StatBoxes({ boxes, label = 'Summary', className }: { boxes: Stat
       {boxes.map((b) => {
         const tone = toneOf(b.tone, b.value);
         const cls = statBoxClass({ link: true, current: b.current });
-        const body = <StatBody value={b.value} label={b.label} hint={b.hint} icon={b.icon} tint={b.tint} tone={tone} />;
+        const body = <StatBody value={b.display ?? b.value} label={b.label} hint={b.hint} icon={b.icon} tint={b.tint} tone={tone} />;
         const name = `${b.label}: ${b.value}`;
         const shared = { 'aria-label': name, 'data-tone': tone ?? undefined, 'data-box': b.key, className: cls };
         if (b.onSelect)
@@ -133,7 +135,7 @@ export function StatBoxes({ boxes, label = 'Summary', className }: { boxes: Stat
   );
 }
 
-export const statGrid = (n: number) => cn('grid grid-cols-2 gap-4', n > 5 ? 'md:grid-cols-3 lg:grid-cols-6' : n === 5 ? 'md:grid-cols-3 lg:grid-cols-5' : n === 3 ? 'md:grid-cols-3' : 'md:grid-cols-4');
+export const statGrid = (n: number) => cn('grid grid-cols-2 gap-4', n > 6 ? 'md:grid-cols-4 xl:grid-cols-7' : n > 5 ? 'md:grid-cols-3 lg:grid-cols-6' : n === 5 ? 'md:grid-cols-3 lg:grid-cols-5' : n === 3 ? 'md:grid-cols-3' : 'md:grid-cols-4');
 const gridOf = statGrid;
 
 /** Whether the viewer can open the Ops desk; when not, Operation boxes link to the team's open projects instead. */

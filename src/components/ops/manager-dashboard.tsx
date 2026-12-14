@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { FolderX } from 'lucide-react';
+import { FolderX, MessagesSquare } from 'lucide-react';
 import { STAT_TINT, StatBoxes, type StatBox } from '@/components/dashboard/team-summary';
 import { Chip } from '@/components/ui/display';
 import { RowMenu } from '@/components/ui/menu';
@@ -23,6 +23,7 @@ import { delayText, onTimeText, worstFirst, type Oversight, type OversightTeam, 
 // lists the teams' projects grouped by team, from GET /work/my-projects. No Manpower here.
 // T-347 / ADR 0086: the cards every Operation dashboard shares, the team table, Escalations, My projects and This
 // week by team. ADR 0091: no Open tickets card, column or tickets block; the project thread is the ticket.
+// ADR 0094: the Manager gets Open tickets back, counted from the threads: waiting on Operation, and waiting on Sales.
 
 const teamHref = (teamId: string, tab?: string) => `/ops-desk?team=${encodeURIComponent(teamId)}${tab ? `&tab=${tab}` : ''}`;
 
@@ -43,6 +44,18 @@ export const managerBoxes = (o: Oversight): StatBox[] => {
     escalations: { value: t.escalations, hint: 'Waiting on you', href: '#escalations' },
   });
 };
+
+/** ADR 0094: the threads of the Manager's teams whose turn is on Operation; the hint says how many wait on Sales. */
+export const openTicketsBox = (o: Oversight): StatBox => ({
+  key: 'openTickets',
+  label: 'Open tickets',
+  value: o.totals.waitingOnOps ?? 0,
+  icon: MessagesSquare,
+  tint: STAT_TINT.warn,
+  tone: 'warn',
+  hint: `Waiting on Ops · ${o.totals.waitingOnSales ?? 0} on Sales`,
+  href: '#teams',
+});
 
 /**
  * E2E finding: every Operation manager sees the same count of open projects with no Operation team yet (blank
@@ -68,7 +81,7 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
             <th scope="col" className={cn(th, 'text-left')}>
               Leader / Backup
             </th>
-            {['Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'People in today'].map((c) => (
+            {['Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'Waiting on Ops', 'Waiting on Sales', 'People in today'].map((c) => (
               <th key={c} scope="col" className={th}>
                 {c}
               </th>
@@ -115,6 +128,12 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
                 </td>
                 <td className="px-2 py-1.5 text-right">
                   <Num n={t.qcWaiting} tone={t.qcOver8h > 0 ? 'warn' : undefined} href={teamHref(t.teamId, 'qc')} label={`QC waiting: ${t.qcWaiting}, ${t.teamName}`} />
+                </td>
+                <td className="px-2 py-1.5 text-right">
+                  <Num n={t.waitingOnOps ?? 0} tone="warn" href={teamHref(t.teamId)} label={`Waiting on Ops: ${t.waitingOnOps ?? 0}, ${t.teamName}`} />
+                </td>
+                <td className="px-2 py-1.5 text-right">
+                  <Num n={t.waitingOnSales ?? 0} href={teamHref(t.teamId)} label={`Waiting on Sales: ${t.waitingOnSales ?? 0}, ${t.teamName}`} />
                 </td>
                 <td className={cn('px-3 py-2.5 text-right whitespace-nowrap tabular-nums', t.peopleIn === 0 && t.people > 0 ? 'font-semibold text-chip-warn-ink' : 'text-ink')}>
                   {t.peopleIn} / {t.people}
@@ -190,7 +209,7 @@ export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: 
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader title={DESK_TEXT.title} subtitle={`${where} · Watch the teams and step in on escalations. Leads assign and pass QC.`} />
-      <StatBoxes boxes={noTeam ? [...managerBoxes(o), noTeam] : managerBoxes(o)} />
+      <StatBoxes boxes={[...managerBoxes(o), openTicketsBox(o), ...(noTeam ? [noTeam] : [])]} />
       <section id="teams" aria-labelledby="teams-heading" className="scroll-mt-6 space-y-3">
         <h2 id="teams-heading" className={heading}>
           Teams <span className="font-sans text-[13px] font-medium text-ink-2">worst first · open a row for the team&apos;s Lead view</span>

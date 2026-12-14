@@ -591,7 +591,18 @@ export function MyWorkScreen({
 
         <section className={cn('min-w-0 flex-1 flex-col', selected ? 'flex' : 'hidden min-[800px]:flex')}>
           {selected ? (
-            <ProjectPane key={selected} projectId={selected} focusId={focus} notify={notify} offline={offline} onBack={() => setSelected(null)} />
+            <ProjectPane
+              key={selected}
+              projectId={selected}
+              focusId={focus}
+              notify={notify}
+              offline={offline}
+              onBack={() => setSelected(null)}
+              onClosed={() => {
+                setSelected(null);
+                ticketList.setFilter('PROJECTS');
+              }}
+            />
           ) : (
             <div className="flex flex-1 items-center justify-center bg-surface text-[14px] text-ink-2">Pick a project to see its history.</div>
           )}

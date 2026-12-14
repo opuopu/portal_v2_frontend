@@ -105,6 +105,8 @@ export type WorkEvent = {
     | 'INSTRUCTION_SHEET'
     | 'ORDER_ADDED'
     | 'TURN_CLEARED'
+    | 'TICKET_OPENED'
+    | 'THREAD_LEFT'
     | 'STAGE_CHANGED'
     | 'QC_PASSED'
     | 'QC_SENT_BACK';
@@ -119,6 +121,11 @@ export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
   readOnly: boolean;
+  /** ADR 0096: the caller kept this thread after the project changed team, so Leave thread shows. */
+  canLeave?: boolean;
+  /** ADR 0097 §12: the project team's Lead sees who kept the thread from the old team and may remove them. */
+  canRemoveFollowers?: boolean;
+  followers?: { userId: string; name: string }[];
   /** ADR 0078: read-only because the project was delivered more than 14 days ago. */
   archived?: boolean;
   lockAt?: string | null;
@@ -243,6 +250,9 @@ const REASON: Record<string, string> = {
 };
 
 export const MIN_TEXT = 3;
+/** 2026-12-14 client rule: a written message needs at least 2 words (the server checks it too). */
+export const MIN_WORDS = 2;
+export const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const POLL_MS = 60_000;
 export const UNDO_MS = 5_000;
@@ -375,6 +385,19 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       const side = e.actor?.side === 'SALES' ? 'Sales' : e.actor?.side === 'OPERATION' ? 'Operation' : null;
       return { text: `${name}${side ? ` (${side})` : ''} closed it · ${clock(e.at)}`, tone: 'general' };
     }
+    // 2026-12-14: the ticket's open and close are centred lines in the thread, like closed it / Reopened.
+    case 'TURN_CLEARED': {
+      if (metaStr(e, 'how') !== 'CLEARED') return null;
+      const side = e.actor?.side === 'SALES' ? 'Sales' : e.actor?.side === 'OPERATION' ? 'Operation' : null;
+      return { text: `${name}${side ? ` (${side})` : ''} closed the ticket · ${clock(e.at)}`, tone: 'resolved' };
+    }
+    case 'TICKET_OPENED': {
+      if (metaStr(e, 'type') !== 'THREAD') return null;
+      return { text: `${metaStr(e, 'line') || 'Ticket opened'} · ${clock(e.at)}`, tone: 'general' };
+    }
+    // ADR 0096: someone who kept the thread after a team change left it.
+    case 'THREAD_LEFT':
+      return { text: `${metaStr(e, 'line') || `${name} left the thread`} · ${clock(e.at)}`, tone: 'general' };
     case 'REOPENED': {
       const by = metaStr(e, 'byName') ? metaStr(e, 'byName').split(/\s+/)[0] : name;
       return { text: `Reopened by ${by}'s message · ${clock(e.at)}`, tone: 'general' };
@@ -392,6 +415,10 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
       return null;
   }
 };
+
+/** 2026-12-14: "Ticket opened" and "closed the ticket" sit in the thread as centred notes, not under a message. */
+export const isTicketNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
+  (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED') || (e.type === 'TICKET_OPENED' && e.meta?.type === 'THREAD');
 
 /** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
 export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
@@ -430,7 +457,8 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
   for (const e of view.events) {
-    if (e.itemId !== null) continue;
+    // The ticket's open and close lines are centred notes even though they name the message they belong to.
+    if (e.itemId !== null && !isTicketNote(e)) continue;
     if (e.type === 'INSTRUCTION_SHEET') {
       const url = metaStr(e, 'url');
       if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });

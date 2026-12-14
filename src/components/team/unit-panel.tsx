@@ -93,7 +93,7 @@ export function UnitPanel({
   const kind = UNIT_LABEL[unit.type].toLowerCase();
   const items: MenuItem[] = [];
   if (isTeam && unit.canManage) items.push({ label: 'Add an existing person', onSelect: () => setForm('addExisting') });
-  if (isTeam && unit.canChangeLead) items.push({ label: 'Change Team Lead', onSelect: () => setForm('changeLead') });
+  if (isTeam && unit.canChangeLead) items.push({ label: lead ? 'Change Team Lead' : 'Add Team Lead', onSelect: () => setForm('changeLead') });
   if (unit.canEdit) items.push({ label: 'Rename', onSelect: () => setForm('rename') });
   // ADR 0081: Sales offers both a sub-department and a team straight under it.
   if (unit.canAddSubDepartment) items.push({ label: 'Add sub-department', onSelect: () => setForm('addSub') });
@@ -120,6 +120,11 @@ export function UnitPanel({
           <p className="mt-0.5 text-[13px] text-ink-2">{facts}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {isTeam && unit.canChangeLead && !lead && form !== 'changeLead' && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setForm('changeLead')}>
+              Add Team Lead
+            </Button>
+          )}
           {unit.canManage &&
             (isTeam ? (
               <AddTeamMember team={unit} primary />
@@ -139,7 +144,7 @@ export function UnitPanel({
       {form === 'addSub' && <AddUnit startOpen onClose={closeForm} type="SERVICE_LINE" parentId={unit.id} parentName={unit.name} />}
       {form === 'addUnit' && <AddUnit startOpen onClose={closeForm} type="TEAM" parentId={unit.id} parentName={unit.name} />}
       {form === 'createTeam' && <CreateTeam startOpen onClose={closeForm} parentId={unit.id} parentName={unit.name} />}
-      {form === 'changeLead' && <ChangeLead startOpen onClose={closeForm} teamId={unit.id} teamName={unit.name} />}
+      {form === 'changeLead' && <ChangeLead startOpen onClose={closeForm} teamId={unit.id} teamName={unit.name} hasLead={!!lead} />}
 
       {tabs.length > 1 && (
         <FilterPills label={`${unit.name} sections`} options={tabs} value={active} onChange={setTab} className="[&>button:not([aria-selected=true])]:bg-surface" />

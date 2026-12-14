@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useAccess, type Access } from '@/lib/auth/access';
+import { forViewer } from '@/lib/auth/wording';
 
 // T-283 (ADR 0060 §5): Start shift page and the shift card. All text is from docs/03-design/v4-ui-wording.md.
 
@@ -63,9 +64,9 @@ const KNOWN: RegExp[] = [
 export function shiftError(e: unknown): string {
   if (!(e instanceof ApiError)) return TEXT.noConnection;
   if (e.status === 429) return TEXT.tooMany;
-  if (KNOWN.some((r) => r.test(e.message))) return e.message;
-  if (e.status === 403) return TEXT.notAllowed;
-  return TEXT.unexpected;
+  if (KNOWN.some((r) => r.test(e.message))) return forViewer(e.message);
+  if (e.status === 403) return forViewer(TEXT.notAllowed);
+  return forViewer(TEXT.unexpected);
 }
 
 const clockFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' });
@@ -83,8 +84,11 @@ export const wallClock = (hhmm: string): string => {
 export const shiftHint = (s: Pick<ShiftTime, 'startTime' | 'endTime'>): string => `${wallClock(s.startTime)} to ${wallClock(s.endTime)}`;
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 export const cardHeading = (s: ShiftSession | null): string => (s ? `On shift · ${s.shiftName} · since ${clock(s.startedAt)}` : 'Not on shift');
-export const endShiftText = (openRequests: number): string =>
-  openRequests > 0 ? `${plural(openRequests, 'open ticket')} will move to the next holder or your Lead` : 'Your profiles will be released.';
+/** `lead`: the person ending the shift leads the team, so tickets nobody takes stay with them, not "your Lead". */
+export const endShiftText = (openRequests: number, lead = false): string =>
+  openRequests > 0
+    ? `${plural(openRequests, 'open ticket')} will move to the next holder${lead ? ', or stay with you as the Lead' : ' or your Lead'}`
+    : 'Your profiles will be released.';
 export const heldText = (h: ProfileHolder): string => `Held by ${h.name} since ${clock(h.since)}`;
 
 // ───────────── Who sees Start shift ─────────────
