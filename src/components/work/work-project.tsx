@@ -452,7 +452,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
       notify({ text });
     } catch (e) {
       // The API's own 409 is written for people ("This quick reply does not fit an order in QC.").
-      if (e instanceof ApiError && e.status === 409 && e.message) notify({ text: e.message, error: true });
+      if (e instanceof ApiError && (e.status === 409 || e.status === 429) && e.message) notify({ text: e.message, error: true });
       else fail();
     } finally {
       setBusy(false);
