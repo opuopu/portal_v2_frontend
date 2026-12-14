@@ -577,9 +577,16 @@ export function OrgChart({
                     }
                   />
                 )}
-                {(selUnit.canAddSubDepartment || selUnit.canAddTeam) && (
+                {selUnit.canAddSubDepartment && (
                   <AddUnit
-                    type={selUnit.canAddSubDepartment ? "SERVICE_LINE" : "TEAM"}
+                    type="SERVICE_LINE"
+                    parentId={selUnit.id}
+                    parentName={selUnit.name}
+                  />
+                )}
+                {selUnit.canAddTeam && (
+                  <AddUnit
+                    type="TEAM"
                     parentId={selUnit.id}
                     parentName={selUnit.name}
                   />

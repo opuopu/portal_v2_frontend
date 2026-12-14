@@ -112,7 +112,9 @@ describe('Member', () => {
     expect(second.getByRole('button', { name: 'Submit for QC: client_2' })).toBeTruthy();
     // Medium priority, the order ID, the internal deadline, reminders and the turn state are gone; a member has no assignee column.
     const section = document.querySelector('[data-my-projects]') as HTMLElement;
-    for (const gone of ['Medium', 'Priority', 'Internal deadline', 'Reminders', 'Sales sends the client update', 'Waiting on Sales', 'In progress', '#', 'Open thread']) expect(section.textContent).not.toContain(gone);
+    for (const gone of ['Medium', 'Priority', 'Internal deadline', 'Reminders', 'Sales sends the client update', 'Waiting on Sales', '#', 'Open thread']) expect(section.textContent).not.toContain(gone);
+    // T-347 / ADR 0086: the stage is named on every row.
+    expect(first.getByText('In progress')).toBeTruthy();
     expect(document.querySelector('[data-assignee]')).toBeNull();
     expect(screen.queryByLabelText('Person')).toBeNull();
   });

@@ -355,7 +355,7 @@ describe('My tickets list (T-333: one list of threads)', () => {
     role: 'MEMBER',
     side: 'OPERATION',
     filter: 'WAITING_ON_ME',
-    counts: { waitingOnMe: 3, clear: 1 },
+    counts: { projects: 5, waitingOnMe: 3, waitingOnThem: 0, archived: 1 },
     teams: [],
     remindersToday: 2,
     rows: [
@@ -367,15 +367,25 @@ describe('My tickets list (T-333: one list of threads)', () => {
   });
   const urls = () => request.mock.calls.map((c) => c[0] as string);
 
-  it('T-339: has only Waiting on me and Clear, and shows You:, Client issue, the age and LATE', async () => {
-    request.mockResolvedValue(answer());
+  it('ADR 0085: starts on Projects, has three tabs, and Waiting on me shows You:, Client issue, the age and LATE', async () => {
+    // Built before the first render, so the ages read against the list's clock.
+    const waiting = answer();
+    request.mockResolvedValue(answer({ filter: 'PROJECTS' }));
     const onOpen = vi.fn();
     const { container } = wrap(<MyTicketsList selected={null} meId="u-op" onOpen={onOpen} />);
     await screen.findByText('Maria99');
-    expect(urls()[0]).toBe('/work/my-tickets?filter=WAITING_ON_ME');
-    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Waiting on me 3', 'Waiting on Sales', 'Clear 1']);
-    expect(screen.getByRole('radio', { name: /^Waiting on me/ }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['WAITING ON ME · 3']);
+    expect(urls()[0]).toBe('/work/my-tickets?filter=PROJECTS');
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Projects 5', 'Waiting on me 3', 'Waiting on Sales 0']);
+    expect(screen.getByRole('radio', { name: /^Projects/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['PROJECTS · 3']);
+    // Projects rows carry the Archive button, outside the row button.
+    expect(container.querySelectorAll('[data-ticket-row] [data-archive]')).toHaveLength(3);
+    expect(container.querySelector('[data-ticket-row="p1"] button [data-archive]')).toBeNull();
+    request.mockResolvedValue(waiting);
+    fireEvent.click(screen.getByRole('radio', { name: /^Waiting on me/ }));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME'));
+    await screen.findByRole('heading', { level: 3, name: 'WAITING ON ME · 3' });
+    expect(container.querySelector('[data-archive]')).toBeNull();
     const first = container.querySelector('[data-ticket-row="p1"]') as HTMLElement;
     expect(first.querySelector('[data-preview]')?.textContent).toBe('Any update for the client?');
     expect(first.querySelector('[data-age]')?.textContent).toBe('2h');
@@ -391,25 +401,55 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', itemId: 'i7' }));
   });
 
-  it('T-339: the Clear tab asks with filter=CLEAR and the search, and names who cleared each thread', async () => {
-    request.mockResolvedValue(answer({ side: 'SALES', remindersToday: 1 }));
+  it('ADR 0085: the Archived tab asks with filter=ARCHIVED and the search; Unarchive calls DELETE and asks again', async () => {
+    request.mockResolvedValue(answer({ side: 'SALES', remindersToday: 1, filter: 'PROJECTS' }));
     const { container } = wrap(<MyTicketsList selected={null} side="SALES" q="maria" onOpen={() => {}} />);
     await screen.findByText('Maria99');
-    expect(urls()[0]).toBe('/work/my-tickets?filter=WAITING_ON_ME&q=maria');
+    expect(urls()[0]).toBe('/work/my-tickets?filter=PROJECTS&q=maria');
     expect(container.querySelector('[data-reminders]')?.textContent).toContain('1 client update due today.');
-    request.mockResolvedValue(
-      answer({
-        side: 'SALES',
-        filter: 'CLEAR',
-        rows: [row({ id: 'c1', projectId: 'c1', client: 'cleared-client', group: 'ALL_CLEAR', name: 'Cleared', cleared: { byId: 'u-op', byName: 'Rafi', at: hoursAgo(3.5) } })],
-      }),
+    request.mockImplementation(async (path: string) =>
+      path.includes('/archive')
+        ? { archived: false }
+        : answer({
+            side: 'SALES',
+            filter: 'ARCHIVED',
+            rows: [row({ id: 'a1', projectId: 'a1', client: 'hidden-client', group: 'ALL_CLEAR', name: 'Project', openedAt: hoursAgo(3.5), archived: true })],
+          }),
     );
-    fireEvent.click(screen.getByRole('radio', { name: /^Clear/ }));
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=CLEAR&q=maria'));
-    await screen.findByText('cleared-client');
-    expect(screen.getByRole('heading', { level: 3, name: 'CLEARED · 1' })).toBeTruthy();
-    expect(container.querySelector('[data-ticket-row="c1"] [data-cleared]')?.textContent).toBe('✓ Cleared by Rafi');
-    expect(container.querySelector('[data-ticket-row="c1"] [data-age]')?.textContent).toBe('3h');
+    fireEvent.click(screen.getByRole('button', { name: /^Archived/ }));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=ARCHIVED&q=maria'));
+    await screen.findByText('hidden-client');
+    expect(screen.getByRole('heading', { level: 3, name: 'ARCHIVED · 1' })).toBeTruthy();
+    expect(container.querySelector('[data-ticket-row="a1"] [data-age]')?.textContent).toBe('3h');
+    expect(container.querySelector('[data-cleared]')).toBeNull();
+    const asks = urls().filter((u) => u.includes('filter=ARCHIVED')).length;
+    fireEvent.click(screen.getByRole('button', { name: /^Unarchive / }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/a1/archive', { method: 'DELETE' }));
+    await waitFor(() => expect(urls().filter((u) => u.includes('filter=ARCHIVED')).length).toBeGreaterThan(asks));
+  });
+
+  it('ADR 0085: Archive on a Projects row calls PUT and asks the list again, without opening the thread', async () => {
+    request.mockImplementation(async (path: string) => (path.includes('/archive') ? { archived: true } : answer({ filter: 'PROJECTS' })));
+    const onOpen = vi.fn();
+    wrap(<MyTicketsList selected={null} onOpen={onOpen} />);
+    await screen.findByText('Maria99');
+    const asks = urls().filter((u) => u.startsWith('/work/my-tickets')).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Maria99 | Logo' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/archive', { method: 'PUT' }));
+    await waitFor(() => expect(urls().filter((u) => u.startsWith('/work/my-tickets')).length).toBeGreaterThan(asks));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('ADR 0089: Archived is a small link under the row, not a tab; it reads Back to projects while open', async () => {
+    request.mockImplementation(async (path: string) => answer({ filter: path.includes('filter=ARCHIVED') ? 'ARCHIVED' : 'PROJECTS' }));
+    wrap(<MyTicketsList selected={null} onOpen={() => {}} />);
+    await screen.findByText('Maria99');
+    expect(screen.queryByRole('radio', { name: /^Archived/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Archived/ }));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=ARCHIVED'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to projects' }));
+    await waitFor(() => expect(urls().filter((u) => u === '/work/my-tickets?filter=PROJECTS').length).toBeGreaterThan(0));
+    await screen.findByRole('button', { name: /^Archived/ });
   });
 
   it('keeps the filters in one row that never wraps, with short labels for a narrow row', async () => {
@@ -421,13 +461,14 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(rowEl.className).toContain('overflow-hidden');
     expect(rowEl.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
     expect((rowEl.parentElement as HTMLElement).className).toContain('@container');
-    expect([...rowEl.querySelectorAll('[data-short]')].map((e) => e.textContent)).toEqual(['On me', 'On Ops', 'Clear']);
-    expect([...rowEl.querySelectorAll('[data-full]')].map((e) => e.textContent)).toEqual(['Waiting on me', 'Waiting on Ops', 'Clear']);
+    expect([...rowEl.querySelectorAll('[data-short]')].map((e) => e.textContent)).toEqual(['Projects', 'On me', 'On Ops']);
+    expect([...rowEl.querySelectorAll('[data-full]')].map((e) => e.textContent)).toEqual(['Projects', 'Waiting on me', 'Waiting on Ops']);
     // The full words show only from 340px of row width; below that the short ones do.
-    expect(rowEl.querySelector('[data-short]')?.className).toContain('@min-[340px]:hidden');
+    expect(rowEl.querySelector('[data-short]')?.className).toContain('@min-[400px]:hidden');
     expect(rowEl.querySelector('[data-full]')?.className).toContain('hidden');
-    expect(rowEl.querySelector('[data-count]')?.className).toContain('bg-chip-danger-ink');
-    expect(filterShortLabel('CLEAR')).toBe('Clear');
+    expect(rowEl.querySelectorAll('[data-count]')[1]?.className).toContain('bg-chip-danger-ink');
+    expect(rowEl.querySelectorAll('[data-count]')[0]?.className).not.toContain('bg-chip-danger-ink');
+    expect(filterShortLabel('ARCHIVED')).toBe('Archived');
   });
 
   it('gives a Lead one Mine | Team toggle, Mine first: Ops Mine sends mine=1, Sales Team sends team=1', async () => {
@@ -440,7 +481,7 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(mine.getAttribute('aria-checked')).toBe('true');
     expect(mine.getAttribute('title')).toBe('Mine: threads on your orders, plus orders not assigned yet');
     expect(screen.getByRole('radio', { name: 'Team' }).getAttribute('title')).toBe('Team: every thread waiting on the team');
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME&mine=1'));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=PROJECTS&mine=1'));
     fireEvent.click(screen.getByRole('radio', { name: 'Team' }));
     // Team is the answer without mine=1 (already cached from the first ask).
     expect(screen.getByRole('radio', { name: 'Team' }).getAttribute('aria-checked')).toBe('true');
@@ -453,7 +494,7 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(screen.getByRole('radio', { name: 'Mine' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'Mine' }).getAttribute('title')).toBe('Mine: threads on the profiles you hold, plus profiles nobody holds');
     fireEvent.click(screen.getByRole('radio', { name: 'Team' }));
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME&team=1'));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=PROJECTS&team=1'));
     cleanup();
 
     request.mockReset();
@@ -472,17 +513,18 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(screen.getByRole('radio', { name: 'Team' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'Mine' }).getAttribute('title')).toBe('Mine: threads on orders assigned to you');
     fireEvent.click(screen.getByRole('radio', { name: 'Mine' }));
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME&mine=1'));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=PROJECTS&mine=1'));
     fireEvent.click(screen.getByRole('radio', { name: 'Team' }));
     expect((mgr.container.querySelector('[data-ticket-row="p1"] [data-team]') as HTMLElement).textContent).toBe(' · Code Crafters');
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'team2' } });
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME&teamId=team2'));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=PROJECTS&teamId=team2'));
   });
 
   it('groups by tab, words the age and the late line', () => {
     expect(groupRows([row({ id: 'c', group: 'ALL_CLEAR' }), row({ id: 'm' })]).map((g) => [g.group, g.rows.map((r) => r.id)])).toEqual([['WAITING_ON_ME', ['m']]]);
-    expect(groupRows([row({ id: 'c', group: 'ALL_CLEAR' })], 'CLEAR').map((g) => [g.group, g.rows.map((r) => r.id)])).toEqual([['CLEARED', ['c']]]);
-    expect(groupRows([], 'CLEAR')).toEqual([]);
+    expect(groupRows([row({ id: 'c', group: 'ALL_CLEAR' }), row({ id: 'm' })], 'PROJECTS').map((g) => [g.group, g.rows.map((r) => r.id)])).toEqual([['PROJECTS', ['c', 'm']]]);
+    expect(groupRows([row({ id: 'a', group: 'ALL_CLEAR', archived: true })], 'ARCHIVED').map((g) => [g.group, g.rows.map((r) => r.id)])).toEqual([['ARCHIVED', ['a']]]);
+    expect(groupRows([], 'ARCHIVED')).toEqual([]);
     const now = Date.parse('2026-12-10T12:00:00.000Z');
     expect(shortAge('2026-12-10T11:29:00.000Z', now)).toBe('31m');
     expect(shortAge('2026-12-10T10:00:00.000Z', now)).toBe('2h');
@@ -564,7 +606,7 @@ describe('whose turn (T-333)', () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith('/tickets/tk9/reopen', { method: 'POST', body: { reason: 'Still the old colour' } }));
   });
 
-  it('T-339: shows Acknowledged · Done · Clear under the latest message for the receiver, Sent to client for Sales, Clear only for the sender', async () => {
+  it('T-339: shows Acknowledged · Done · Close under the latest message for the receiver, Sent to client for Sales, Close only for the sender', async () => {
     request.mockResolvedValue({ turn: turn({ side: null, canAct: false }) });
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const slot = (t: ThreadTurn) => ({ itemId: 'i1', node: <TurnButtons projectId="p1" turn={t} /> });
@@ -579,7 +621,8 @@ describe('whose turn (T-333)', () => {
     expect(screen.queryByRole('button', { name: 'On it' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Noted' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'DONE' } }));
     rerender(
@@ -590,7 +633,7 @@ describe('whose turn (T-333)', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
-    // The sender: the thread waits on the other side, so only Clear shows.
+    // The sender: the thread waits on the other side, so only Close shows (ADR 0085: it sends CLEAR).
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <TurnSlot.Provider value={slot(turn({ canAct: false, canClear: true }))}>
@@ -600,7 +643,7 @@ describe('whose turn (T-333)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
   });
 
@@ -638,10 +681,10 @@ describe('whose turn (T-333)', () => {
     // T-339 / ADR 0073: the new marks, from the server's line or from how.
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'ACKNOWLEDGED', line: '✓ Acknowledged by Sumon' }, actor: null } as never)).toBe('✓ Acknowledged by Sumon');
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Mita' }, actor: null } as never)).toBe('✓ Done by Mita');
-    expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Rafi' }, actor: null } as never)).toBe('✓ Cleared by Rafi');
+    expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Rafi' }, actor: null } as never)).toBe('✓ Ticket closed by Rafi');
   });
 
-  it('shows Acknowledged and Done as coloured chips, the latest answer winning; Clear stays a grey line', () => {
+  it('shows Acknowledged and Done as coloured chips, the latest answer winning; Close stays a grey line', () => {
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const ev = (how: string, id: string) => ({ id, itemId: 'i1', type: 'TURN_CLEARED', meta: { how, by: 'Sabbir Khan' }, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;
     const { rerender } = render(<ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[ev('ACKNOWLEDGED', '1')]} mySide="SALES" first actions={actions} />);
@@ -652,6 +695,6 @@ describe('whose turn (T-333)', () => {
     expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
     expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
     expect(screen.queryByText(/Acknowledged by|Done by/)).toBeNull();
-    expect(screen.getByText('✓ Cleared by Sabbir Khan')).toBeTruthy();
+    expect(screen.getByText('✓ Ticket closed by Sabbir Khan')).toBeTruthy();
   });
 });

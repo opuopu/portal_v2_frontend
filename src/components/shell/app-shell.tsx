@@ -116,8 +116,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
         </div>
       </header>
-      <PushPrompt />
-      <BackupBanner name={user?.name} />
       {open && (
         <div id="mobile-menu" className="side-theme mx-3 mb-3 rounded-2xl bg-side py-2 shadow-side md:hidden">
           <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} onNavigate={() => setOpen(false)} />
@@ -167,7 +165,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </aside>
-        <main className={cn('min-w-0 flex-1', !wide && 'px-6 py-8 md:px-10')}>{children}</main>
+        {/* Banners sit in the content column, so they never push the full-height sidebar (and Log out) off the screen. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PushPrompt />
+          <BackupBanner name={user?.name} />
+          <main className={cn('min-w-0 flex-1', !wide && 'px-6 py-8 md:px-10')}>{children}</main>
+        </div>
       </div>
       {askLogout && (
         <Dialog title="Log out and end your shift?" onClose={() => setAskLogout(false)}>

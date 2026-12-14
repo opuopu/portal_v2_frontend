@@ -54,9 +54,8 @@ const members = [
 const desk = (over: Record<string, unknown> = {}) => ({
   teams: ['t1'],
   backupFor: [],
-  counts: { newOrders: 1, qcWaiting: 2, atRisk: 3, openTickets: 4 },
+  counts: { newOrders: 1, qcWaiting: 2, atRisk: 3 },
   newOrders: [order()],
-  openTickets: [],
   members: [{ teamId: 't1', members }],
   ...over,
 });
@@ -159,10 +158,10 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     const { client } = deskClient({ desk: desk({ backupFor: [{ teamId: 't1', leadId: 'l1', leadName: 'Sadia', until: '2026-12-12' }] }) });
     wrap(<OpsDeskScreen client={client} />);
     const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
-    expect(within(pills).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Open tickets4', 'New orders1', 'QC waiting2', 'At risk3', 'Board']);
+    expect(within(pills).getAllByRole('tab').map((t) => t.textContent)).toEqual(['New orders1', 'QC waiting2', 'At risk3', 'Board']);
     expect(screen.getByRole('tab', { name: /New orders/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
-    expect(screen.getByText('Assign new orders, pass QC and answer tickets.')).toBeTruthy();
+    expect(screen.getByText('Assign new orders, pass QC and follow the project threads.')).toBeTruthy();
     expect(screen.getByText('You are backup for Sadia until 12 Dec.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'acme_client · #2' })).toBeTruthy();
     expect(screen.getByText('Deadline today')).toBeTruthy();
@@ -177,7 +176,7 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     const { client } = deskClient();
     wrap(<OpsDeskScreen client={client} teamName="Code Crafters" />);
     await screen.findByRole('tablist', { name: 'Ops desk lists' });
-    expect(screen.getByText('Code Crafters · assign new orders, pass QC and answer tickets.')).toBeTruthy();
+    expect(screen.getByText('Code Crafters · assign new orders, pass QC and follow the project threads.')).toBeTruthy();
   });
 
   it('with a suggestion, Pick someone opens the Assign dialog', async () => {
@@ -187,12 +186,11 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     expect(screen.getByRole('dialog', { name: 'Assign' })).toBeTruthy();
   });
 
-  it('shows the empty text, and opens the Open tickets list from its pill', async () => {
-    const { client } = deskClient({ desk: desk({ newOrders: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 0, openTickets: 0 } }) });
+  it('shows the empty text, and has no Open tickets list (ADR 0091)', async () => {
+    const { client } = deskClient({ desk: desk({ newOrders: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 0 } }) });
     wrap(<OpsDeskScreen client={client} />);
     expect(await screen.findByText('No new orders.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /Open tickets/ }));
-    expect(screen.getByText('No open tickets.')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Open tickets/ })).toBeNull();
   });
 
   it('the one-click button assigns to the last assignee and shows the message', async () => {

@@ -25,10 +25,10 @@ import { homeItem, landingPath, type TeamDashboard } from '../src/lib/work/dashb
 
 const OPS = '11111111-1111-4111-8111-111111111111';
 const SALES = '22222222-2222-4222-8222-222222222222';
-const team = (over: Record<string, unknown> = {}) => ({ teamId: OPS, teamName: 'Code Crafters', side: 'OPERATION', parentName: 'Web line', openProjects: 12, openTickets: 4, runningIssues: 2, manpower: 8, unassigned: 3, valueCents: 100000, ...over });
-const salesTeam = (over: Record<string, unknown> = {}) => team({ teamId: SALES, teamName: 'Deal Makers', side: 'SALES', parentName: 'Sales line', openProjects: 5, openTickets: 0, runningIssues: 0, manpower: 6, unassigned: 0, valueCents: 50000, ...over });
+const team = (over: Record<string, unknown> = {}) => ({ teamId: OPS, teamName: 'Code Crafters', side: 'OPERATION', parentName: 'Web line', openProjects: 12, runningIssues: 2, manpower: 8, unassigned: 3, valueCents: 100000, ...over });
+const salesTeam = (over: Record<string, unknown> = {}) => team({ teamId: SALES, teamName: 'Deal Makers', side: 'SALES', parentName: 'Sales line', openProjects: 5, runningIssues: 0, manpower: 6, unassigned: 0, valueCents: 50000, ...over });
 const dash = (over: Record<string, unknown> = {}): TeamDashboard =>
-  ({ scope: 'MANAGER', teams: [team(), salesTeam()], totals: { openProjects: 15, openTickets: 4, runningIssues: 2, manpower: 14, unassigned: 3, valueCents: 123450 }, ...over }) as TeamDashboard;
+  ({ scope: 'MANAGER', teams: [team(), salesTeam()], totals: { openProjects: 15, runningIssues: 2, manpower: 14, unassigned: 3, valueCents: 123450 }, ...over }) as TeamDashboard;
 
 const acc = (capabilities: Record<string, boolean>, systemRole = 'USER'): Access => ({ systemRole, menu: [], toolPermissions: [], capabilities });
 
@@ -55,14 +55,13 @@ describe('team summary', () => {
     expect(screen.getByRole('list', { name: 'Sales teams' })).toBeTruthy();
 
     expect(href('Open projects: 12, Code Crafters')).toBe(`/projects?team=${OPS}`);
-    expect(href('Open tickets: 4, Code Crafters')).toBe(`/ops-desk?team=${OPS}&tab=tickets`);
+    // ADR 0091: no Open tickets figure.
+    expect(screen.queryByText('Open tickets')).toBeNull();
     expect(href('Running issues: 2, Code Crafters')).toBe(`/issues?teamId=${OPS}`);
     expect(href('Manpower: 8, Code Crafters')).toBe(`/team?unit=${OPS}`);
     expect(href('Unassigned: 3, Code Crafters')).toBe(`/ops-desk?team=${OPS}&tab=new`);
     expect(href('Unassigned: 0, Deal Makers')).toBe(`/projects?scope=noteam&team=${SALES}`);
     expect(href('Open projects: 5, Deal Makers')).toBe(`/projects?team=${SALES}`);
-    // A Sales lead cannot open the Ops desk, so a Sales team's tickets go to its open projects.
-    expect(href('Open tickets: 0, Deal Makers')).toBe(`/projects?team=${SALES}&status=open`);
     // An issue carries its Operation team, so a Sales team asks by the Sales team of the issue's project.
     expect(href('Running issues: 0, Deal Makers')).toBe(`/issues?salesTeamId=${SALES}`);
   });
@@ -91,7 +90,7 @@ describe('team summary', () => {
     const unassigned = screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' });
     expect(unassigned.getAttribute('data-tone')).toBe('warn');
     expect(value(unassigned).className).toContain('text-mine');
-    for (const name of ['Running issues: 0, Deal Makers', 'Unassigned: 0, Deal Makers', 'Open projects: 12, Code Crafters', 'Open tickets: 4, Code Crafters']) {
+    for (const name of ['Running issues: 0, Deal Makers', 'Unassigned: 0, Deal Makers', 'Open projects: 12, Code Crafters', 'Manpower: 8, Code Crafters']) {
       const el = screen.getByRole('link', { name });
       expect(el.getAttribute('data-tone')).toBeNull();
       expect(value(el).className).toContain('text-ink');
@@ -106,20 +105,20 @@ describe('team summary', () => {
   });
 
   it('picks the figures and their order with `boxes`, and marks the box whose list is on screen', () => {
-    render(<TeamSummary data={dash({ scope: 'LEAD', teams: [team()] })} boxes={['openTickets', 'runningIssues', 'unassigned', 'manpower']} currentTeamId={OPS} currentBox="openTickets" />);
-    expect(screen.getAllByRole('link').map((a) => a.getAttribute('aria-label')?.split(':')[0])).toEqual(['Open tickets', 'Running issues', 'Unassigned', 'Manpower']);
+    render(<TeamSummary data={dash({ scope: 'LEAD', teams: [team()] })} boxes={['runningIssues', 'unassigned', 'manpower']} currentTeamId={OPS} currentBox="unassigned" />);
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('aria-label')?.split(':')[0])).toEqual(['Running issues', 'Unassigned', 'Manpower']);
     expect(screen.queryByRole('link', { name: /^Open projects/ })).toBeNull();
-    const on = screen.getByRole('link', { name: 'Open tickets: 4, Code Crafters' });
+    const on = screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' });
     expect(on.getAttribute('aria-current')).toBe('true');
     expect(on.className).toContain('ring-ink');
-    expect(screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Running issues: 2, Code Crafters' }).getAttribute('aria-current')).toBeNull();
   });
 
   it('leaves the totals row out for one team, and hides Project value from Leads and Managers', () => {
     render(<TeamSummary data={dash({ scope: 'LEAD', teams: [team()] })} />);
     expect(screen.queryByRole('group', { name: /Totals/ })).toBeNull();
     expect(screen.queryByText('Project value')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open tickets: 4, Code Crafters' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open projects: 12, Code Crafters' })).toBeTruthy();
   });
 
   it('folds a long list of teams behind one button and keeps the totals', () => {
@@ -145,11 +144,11 @@ describe('dashboard page', () => {
     const totals = await screen.findByRole('group', { name: 'Totals for 2 teams' });
     // The server's total (deduped), not the sum of the two rows ($1,500.00).
     expect(within(totals).getByText('$1,234.50')).toBeTruthy();
-    for (const label of ['Open projects', 'Open tickets', 'Running issues', 'Unassigned', 'Manpower', 'Project value']) expect(within(totals).getByText(label)).toBeTruthy();
+    for (const label of ['Open projects', 'Running issues', 'Unassigned', 'Manpower', 'Project value']) expect(within(totals).getByText(label)).toBeTruthy();
     const ops = screen.getByRole('table', { name: 'Operation teams' });
     expect(within(ops).getByText('$1,000.00').closest('a')).toBeNull();
     expect(screen.getByRole('table', { name: 'Sales teams' })).toBeTruthy();
-    expect(href('Open tickets: 4, Code Crafters')).toBe(`/ops-desk?team=${OPS}&tab=tickets`);
+    expect(within(totals).queryByText('Open tickets')).toBeNull();
     expect(href('Manpower: 6, Deal Makers')).toBe(`/team?unit=${SALES}`);
     expect(screen.getByRole('link', { name: 'Running issues: 2, Code Crafters' }).getAttribute('data-tone')).toBe('danger');
     expect(screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' }).getAttribute('data-tone')).toBe('warn');
@@ -200,7 +199,7 @@ describe('menu and landing', () => {
   it('gives an Operation Deputy My dashboard first and no Sales desk', () => {
     const deputy = { ...acc({ canSeeDashboard: true, isOpsMember: true }), menu: ['my-work'] } as Access;
     render(<Nav menu={deputy.menu} desk={seesMyDashboard(deputy)} ops={isOperationUser(deputy)} home={homeItem(deputy)} />);
-    expect(labels()).toEqual(['My dashboard', 'Activity', 'My tickets', 'Meetings']);
+    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings']);
     expect(screen.queryByRole('link', { name: 'Sales desk' })).toBeNull();
   });
 
@@ -267,14 +266,8 @@ describe('summary on the Ops desk', () => {
   const desk = {
     teams: [OPS, OTHER],
     backupFor: [],
-    counts: { newOrders: 2, qcWaiting: 0, atRisk: 0, openTickets: 1 },
+    counts: { newOrders: 2, qcWaiting: 0, atRisk: 0 },
     newOrders: [order({}), order({ orderId: 'o2', projectId: 'p2', client: 'other_client', teamId: OTHER })],
-    openTickets: [
-      { id: 'k1', name: 'Ticket one', client: 'acme_client', projectName: 'Acme site', projectId: 'p1', orderNumber: '2', ownerLine: null, teamId: OPS, projectTeamId: OPS },
-      { id: 'k2', name: 'Ticket two', client: 'other_client', projectName: 'Other site', projectId: 'p2', orderNumber: '3', ownerLine: null, teamId: OTHER, projectTeamId: OTHER },
-      // Delivered by the other team, on a Code Crafters project: it shows under both.
-      { id: 'k3', name: 'Ticket three', client: 'acme_client', projectName: 'Acme site', projectId: 'p1', orderNumber: '4', ownerLine: null, teamId: OTHER, projectTeamId: OPS },
-    ],
     members: [],
   };
   const summary = dash({ scope: 'MANAGER', teams: [team(), team({ teamId: OTHER, teamName: 'Pixel Smiths' })] });
@@ -305,22 +298,16 @@ describe('summary on the Ops desk', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all teams' }));
     expect(screen.getByText('other_client')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Open tickets: 4, Code Crafters' }));
-    expect(screen.getByRole('tab', { name: /Open tickets/ }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText(/Ticket one/)).toBeTruthy();
-    expect(screen.getByText(/Ticket three/)).toBeTruthy();
-    expect(screen.queryByText(/Ticket two/)).toBeNull();
-    expect(screen.getByText(/Open tickets of Code Crafters/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show all teams' }));
-    expect(screen.getByText(/Ticket two/)).toBeTruthy();
+    // ADR 0091: no Open tickets box or tab.
+    expect(screen.queryByText(/Open tickets/)).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Open tickets/ })).toBeNull();
   });
 
-  it('filters the tickets to the linked team (?team=&tab=tickets), and does not ask for a summary it may not see', async () => {
+  it('filters new orders to the linked team, and does not ask for a summary it may not see', async () => {
     const c = client();
-    wrap(<OpsDeskScreen client={c} team={OTHER} tab="tickets" withSummary={false} />);
-    expect(await screen.findByText(/Ticket two/)).toBeTruthy();
-    expect(screen.getByText(/Ticket three/)).toBeTruthy();
-    expect(screen.queryByText(/Ticket one/)).toBeNull();
+    wrap(<OpsDeskScreen client={c} team={OTHER} tab="new" withSummary={false} />);
+    expect(await screen.findByText('other_client')).toBeTruthy();
+    expect(screen.queryByText('acme_client')).toBeNull();
     expect((c.request as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([p]) => p)).not.toContain('/work/dashboard');
     expect(screen.queryByRole('region', { name: 'Team summary' })).toBeNull();
   });
@@ -331,8 +318,9 @@ describe('summary on the Ops desk', () => {
     expect(screen.queryByText('acme_client')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Team summary' })).toBeNull();
     cleanup();
+    // An old ?tab=tickets link (ADR 0091) opens New orders.
     wrap(<OpsDeskScreen client={client()} tab="tickets" />);
-    expect((await screen.findByRole('tab', { name: /Open tickets/ })).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByRole('tab', { name: /New orders/ })).getAttribute('aria-selected')).toBe('true');
   });
 });
 

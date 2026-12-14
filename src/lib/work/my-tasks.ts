@@ -52,9 +52,9 @@ export const MY_TASKS_KEY = ['work', 'my-tasks'] as const;
 /** T-323: an Operation member's My dashboard (GET /work/my-desk): their own counts, orders and open tickets. */
 export type MyDeskTicket = TaskReminder & { projectId: string; orderId: string | null; orderNumber: string | null; client: string; projectName: string; canResolve: boolean };
 export type DeskMeeting = { id: string; projectId: string | null; orderId: string | null; scheduledAt: string; link: string | null; client: string | null; projectName: string | null };
-/** T-325: late, waitingOnUs (= openTickets) and waitingOnSales come from the server's one ticket scope and late rule. */
+/** T-325: late, waitingOnUs and waitingOnSales come from the server's one ticket scope and late rule. */
 export type MyDesk = {
-  counts: { openOrders: number; late?: number; dueSoon: number; openTickets: number; waitingOnUs?: number; waitingOnSales?: number; runningIssues: number };
+  counts: { openOrders: number; late?: number; dueSoon: number; waitingOnUs?: number; waitingOnSales?: number; runningIssues: number };
   /** T-327: today's meetings (office day) on the member's own projects, soonest first. */
   meetingsToday?: DeskMeeting[];
   orders: MyTask[];

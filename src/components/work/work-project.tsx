@@ -28,7 +28,7 @@ import { MY_TICKET_LIST_KEY, phrasesFor, type QuickPhrase } from '@/lib/work/ops
 import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
 import { invalidateTickets } from '@/lib/work/tickets';
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
-import { OpenTickets, TicketsProvider } from '@/components/work/ticket-card';
+import { TicketsProvider } from '@/components/work/ticket-card';
 import { WorkStageChip } from '@/components/work/sales-desk';
 import { ThreadBot } from '@/components/ai/thread-bot';
 import { useFeatures } from '@/lib/auth/features';
@@ -119,8 +119,8 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
     failed: 'older' | 'newer' | null;
   }>({ dir: null, failed: null });
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | null>(null);
-  // T-320: Orders and Open tickets sit behind "Details", closed by default, so the messages keep the room.
+  const [dialog, setDialog] = useState<'issue' | 'meeting' | 'team' | 'maintenance' | null>(null);
+  // T-320: Orders sit behind "Details" (ADR 0091: no Open tickets list), closed by default, so the messages keep the room.
   const [details, setDetails] = useState(false);
   const features = useFeatures();
   const scroller = useRef<HTMLDivElement>(null);
@@ -524,18 +524,23 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
     }
   };
 
-  // ADR 0038: Close takes the project out of the Open tab for both sides. No confirm, no undo.
-  const [closing, setClosing] = useState(false);
-  const closeIt = async () => {
-    setClosing(true);
+  // ADR 0090: Sales moves a delivered project to Maintenance from the More actions menu.
+  const [marking, setMarking] = useState(false);
+  const markMaintenance = async () => {
+    setMarking(true);
     try {
-      apply(await post<ProjectView>(`/work/projects/${projectId}/close`));
-      notify({ text: 'Closed · it comes back to Open with the next message' });
+      await post(`/work/projects/${projectId}/maintenance`);
+      setDialog(null);
+      notify({ text: 'Project moved to Maintenance' });
       requestListSync();
-    } catch {
-      fail();
+      void pull(false).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+      void qc.invalidateQueries({ queryKey: ['work', 'list'] });
+    } catch (e) {
+      setDialog(null);
+      notify({ text: e instanceof Error ? e.message : 'Could not move the project to Maintenance', error: true });
     } finally {
-      setClosing(false);
+      setMarking(false);
     }
   };
 
@@ -580,7 +585,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const title = orderTitle(p, ordersData?.orders, projectName(p));
   const meta = [p.dueAt ? `Due ${shortDate(p.dueAt)}` : null, kamFilling ? 'Syncing from KAM…' : kamSyncedAt ? `KAM synced ${dhakaTime(kamSyncedAt)}` : null].filter(Boolean).join(' · ');
   const empty = view.items.length === 0 && view.events.length === 0;
-  // T-320: Sync from KAM, Close and Mute live in the "More actions" menu. A press while one is running is ignored.
+  // T-320: Sync from KAM and Mute live in the "More actions" menu (ADR 0085: no Close project). A press while one is running is ignored.
   const moreItems: MenuItem[] = [
     ...(view.canKamFill
       ? [
@@ -590,7 +595,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
           },
         ]
       : []),
-    ...(view.canClose ? [{ label: 'Close', onSelect: () => void (closing || closeIt()) }] : []),
+    ...(view.canMarkMaintenance && p.status === 'DELIVERED' ? [{ label: 'Mark as maintenance', onSelect: () => setDialog('maintenance') }] : []),
     // A resolved Client issue leaves the header; reopening it lives here (ADR 0079).
     ...(stageQ.data?.turn?.reopenable && !stageQ.data.turn.clientIssue
       ? [{ label: 'Reopen client issue', onSelect: () => setReopening(stageQ.data?.turn?.reopenable?.ticketId ?? null) }]
@@ -741,7 +746,6 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
         {details && (
           <div className="max-h-[40vh] overflow-y-auto">
             {ordersData && <OrdersSection data={ordersData} />}
-            <OpenTickets projectId={projectId} />
           </div>
         )}
       </header>
@@ -822,6 +826,18 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
             notify({ text: `Team changed to ${r.teamName}` });
           }}
         />
+      )}
+      {dialog === 'maintenance' && (
+        <Dialog title="Move this delivered project to Maintenance?" onClose={() => setDialog(null)}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={marking} onClick={() => void markMaintenance()}>
+              {marking ? 'Moving…' : 'Mark as maintenance'}
+            </Button>
+          </div>
+        </Dialog>
       )}
       {reopening && <ReopenDialog projectId={projectId} ticketId={reopening} onClose={() => setReopening(null)} />}
       {deleting && (

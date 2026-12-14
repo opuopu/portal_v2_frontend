@@ -55,14 +55,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Sales opens on My tickets; the Maintenance list is behind "More list actions" > Show Maintenance.
+// ADR 0088: Sales opens on My tickets; Add maintenance project is in the "More list actions" menu (no Maintenance list).
 const openForm = async (side: 'SALES' | 'OPERATION' | null) => {
   wrap(<MyWorkScreen side={side} />);
-  if (side === 'SALES') {
-    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show Maintenance' }));
-  } else fireEvent.click(await screen.findByRole('tab', { name: /Maintenance/ }));
+  if (side === 'SALES') fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
+  else fireEvent.click(await screen.findByRole('tab', { name: /Maintenance/ }));
 };
+const startForm = async () => fireEvent.click(await screen.findByRole('menuitem', { name: 'Add maintenance project' }));
 const fill = async () => {
   await screen.findByRole('option', { name: 'Alpha' });
   fireEvent.change(screen.getByLabelText('Client User ID'), { target: { value: 'client9' } });
@@ -74,7 +73,9 @@ const fill = async () => {
 describe('button visibility', () => {
   it('shows for Sales only', async () => {
     await openForm('SALES');
-    expect(await screen.findByRole('button', { name: 'Add maintenance project' })).toBeTruthy();
+    expect(await screen.findByRole('menuitem', { name: 'Add maintenance project' })).toBeTruthy();
+    // ADR 0088: the menu no longer switches to WIP, Maintenance or Delivered, and Import from KAM is the Add project button.
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add maintenance project']);
     cleanup();
     await openForm(null);
     await screen.findByRole('tab', { name: /Maintenance/ });
@@ -82,7 +83,7 @@ describe('button visibility', () => {
     cleanup();
     // T-323: Operation has My tickets, with no Maintenance list to switch to.
     wrap(<MyWorkScreen side="OPERATION" />);
-    await screen.findByRole('heading', { level: 1, name: 'My tickets' });
+    await screen.findByRole('heading', { level: 1, name: 'Projects' });
     expect(screen.queryByRole('tab', { name: /Maintenance/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add maintenance project' })).toBeNull();
   });
@@ -92,7 +93,7 @@ describe('form', () => {
   it('a suggestion opens that project and creates nothing', async () => {
     lookupReply = { matches: [{ id: 'px', name: 'client9 | Alpha | $5', tab: 'DELIVERED' }], existing: null };
     await openForm('SALES');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
+    await startForm();
     fireEvent.change(screen.getByLabelText('Client User ID'), { target: { value: 'client9' } });
     fireEvent.click(await screen.findByRole('button', { name: 'client9 | Alpha | $5 · Delivered' }));
     expect(await screen.findByText('open:px')).toBeTruthy();
@@ -103,7 +104,7 @@ describe('form', () => {
   it('an existing project replaces Create with Open it', async () => {
     lookupReply = { matches: [], existing: { id: 'px', name: 'client9 | Alpha | $5', tab: 'WIP' } };
     await openForm('SALES');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
+    await startForm();
     await fill();
     const btn = await screen.findByRole('button', { name: 'This project already exists · Open it' });
     expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
@@ -114,7 +115,7 @@ describe('form', () => {
 
   it('create posts the form and opens the new project', async () => {
     await openForm('SALES');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
+    await startForm();
     await fill();
     fireEvent.change(screen.getByLabelText(/Total Project Value/), { target: { value: '1200' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -124,7 +125,7 @@ describe('form', () => {
 
   it('a 409 shows the already exists state', async () => {
     await openForm('SALES');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
+    await startForm();
     await fill();
     createError = new ApiError(409, 'exists');
     lookupReply = { matches: [], existing: { id: 'px', name: 'n', tab: 'WIP' } };
@@ -134,7 +135,7 @@ describe('form', () => {
 
   it('shows errors at the fields when empty', async () => {
     await openForm('SALES');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
+    await startForm();
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText('Enter the Client User ID.')).toBeTruthy();
     expect(screen.getByText('Choose a profile.')).toBeTruthy();

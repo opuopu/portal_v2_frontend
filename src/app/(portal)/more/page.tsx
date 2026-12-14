@@ -31,7 +31,8 @@ const MODULES: Module[] = [
   {
     href: '/more/sync',
     label: 'Sheet sync',
-    about: 'Register the month, run a sync and fix rows that did not import.',
+    // ADR 0088: rows that did not import are listed once, under Sheet problems.
+    about: 'Register the month, run a status sync and map team names.',
     show: (a) => !!(a?.capabilities?.canRegisterSheet || a?.capabilities?.canSyncStatus || a?.capabilities?.canMapTeamNames),
   },
   {

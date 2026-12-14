@@ -149,8 +149,8 @@ export const REOPEN_MIN = 3;
 export const REOPEN_MAX = 500;
 
 /**
- * The grey lines left in the thread body (ADR 0070 §9, ADR 0073): "✓ Acknowledged by X", "✓ Done by X", "✓ Cleared
- * by X", "Sent to client by X at 3:40 PM" and a Client issue's "Resolved by X" (old threads keep "Noted by X").
+ * The grey lines left in the thread body (ADR 0070 §9, ADR 0073): "✓ Acknowledged by X", "✓ Done by X", "✓ Ticket
+ * closed by X" (ADR 0085), "Sent to client by X at 3:40 PM" and a Client issue's "Resolved by X" (old threads keep "Noted by X").
  * Every other ticket line, status move and take-over is hidden (the Full log keeps them).
  */
 export type ReplyHow = 'ACKNOWLEDGED' | 'DONE' | 'SENT_TO_CLIENT';
@@ -184,7 +184,7 @@ export const threadLine = (e: Pick<WorkEvent, 'type' | 'meta' | 'actor'>): strin
     // T-339 / ADR 0073: Acknowledged, Done and Clear; an old Noted reads as before.
     if (how === 'ACKNOWLEDGED') return `✓ Acknowledged by ${by}`;
     if (how === 'DONE') return `✓ Done by ${by}`;
-    if (how === 'CLEARED') return `✓ Cleared by ${by}`;
+    if (how === 'CLEARED') return `✓ Ticket closed by ${by}`;
     return `Noted by ${by}`;
   }
   if (type === 'TICKET_CLOSED' && str(m.type) === 'CLIENT_ISSUE' && str(m.how).toUpperCase() === 'RESOLVE') return str(m.line) || `Resolved by ${by}`;

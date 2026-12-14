@@ -36,11 +36,13 @@ const leadDesk = (updates: number) => ({
 });
 const salesDesk = { lead: true, heldProfileIds: [], counts: { requestsFromOps: 0, clientUpdatesDue: 0, meetingsToday: 0, readyToDeliver: 0, clientIssues: 0 }, requestsFromOps: [], clientUpdatesDue: [], meetingsToday: [], readyToDeliver: [], clientIssues: [] };
 
+const board = { lead: true, teams: [{ teamId: 't1', name: 'Team' }], counts: { waitingOnMe: 0, waitingOnOps: 0, readyToDeliver: 0, clientIssues: 0, meetingsToday: 0, late: 0, clientUpdatesDue: 0 }, projects: [], meetingsToday: [], clientUpdatesDue: [], members: [] };
 /** Answers every route the screens ask for; the access answer carries the switches (or none). */
 const route = (flags: Flags | null, updates = 1) =>
   request.mockImplementation(async (path: string) => {
     if (path === '/auth/me/access') return { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: {}, ...(flags ? { features: flags } : {}) };
     if (path.startsWith('/work/sales-lead-desk')) return leadDesk(flags?.clientUpdates ? updates : 0);
+    if (path.startsWith('/work/sales-board')) return board;
     if (path.startsWith('/work/sales-desk')) return salesDesk;
     if (path.startsWith('/work/dashboard')) return { scope: 'LEAD', teams: [], totals: {} };
     if (path === '/ai/status') return { available: true, reason: null, message: null };
@@ -61,23 +63,21 @@ describe('T-337 · featuresOf', () => {
   });
 });
 
+// T-348 / ADR 0087: the Lead's dashboard is the one Sales board; the Client updates due card shows only when on.
 describe('T-337 · Sales Lead dashboard', () => {
-  it('off: no Client updates due box and no Updates due column; the grid has five columns', async () => {
+  it('off: no Client updates due card', async () => {
     route({ clientUpdates: false, ai: false });
     wrap(<SalesLeadDashboard />);
-    await screen.findByRole('table', { name: 'By station' });
-    expect(document.querySelector('[data-box="team-clientUpdatesDue"]')).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Updates due' })).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-box="late"]')).not.toBeNull());
+    await waitFor(() => expect(asked('/auth/me/access')).toBe(true));
+    expect(document.querySelector('[data-box="clientUpdatesDue"]')).toBeNull();
     expect(screen.queryByText('Client updates due')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Team' }).className).toContain('xl:grid-cols-5');
   });
 
-  it('on: the box and the column come back', async () => {
+  it('on: the card comes back', async () => {
     route({ clientUpdates: true, ai: false });
     wrap(<SalesLeadDashboard />);
-    await screen.findByRole('columnheader', { name: 'Updates due' });
-    await waitFor(() => expect(document.querySelector('[data-box="team-clientUpdatesDue"]')).not.toBeNull());
-    expect(screen.getByRole('region', { name: 'Team' }).className).toContain('xl:grid-cols-6');
+    await screen.findByText('Client updates due');
   });
 });
 

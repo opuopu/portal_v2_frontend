@@ -104,8 +104,8 @@ describe('No team filter', () => {
   it('is hidden for others', async () => {
     caps = {};
     wrap(<ProjectList />);
-    await screen.findByRole('button', { name: 'All projects' });
     await waitFor(() => expect(calls.some((c) => c.path === '/auth/me/access')).toBe(true));
     expect(screen.queryByRole('button', { name: 'No team' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All projects' })).toBeNull();
   });
 });

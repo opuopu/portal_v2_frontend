@@ -69,7 +69,8 @@ describe('change issue status', () => {
   });
 
   // ADR 0080: Resolved needs the note and a screenshot as proof.
-  it('Resolve stays disabled until there is a note and an image, then uploads it as proof', async () => {
+  // ADR 0084: an image or a file counts as proof.
+  it('Resolve stays disabled until there is a note and a file, then uploads it as proof', async () => {
     request.mockResolvedValue({});
     upload.mockResolvedValue('ISSUE_ATTACHMENT/u1/k-fixed.png');
     const done = vi.fn();
@@ -78,10 +79,7 @@ describe('change issue status', () => {
     fireEvent.change(screen.getByLabelText('What was done (required)'), { target: { value: 'Sent the fixed logo' } });
     expect(save.disabled).toBe(true);
     const input = screen.getByLabelText('Choose files') as HTMLInputElement;
-    expect(input.accept).not.toContain('pdf');
-    fireEvent.change(input, { target: { files: [new File(['x'], 'brief.pdf', { type: 'application/pdf' })] } });
-    expect(save.disabled).toBe(true);
-    expect(screen.getByText(/left out: images only/)).toBeTruthy();
+    expect(input.accept).toContain('pdf');
     fireEvent.change(input, { target: { files: [new File(['x'], 'fixed.png', { type: 'image/png' })] } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
@@ -160,14 +158,16 @@ describe('meetings page', () => {
     wrap(<MeetingsView />);
     expect(await screen.findByRole('tab', { name: /^Upcoming\s*2$/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Past\s*5$/ })).toBeTruthy();
-    // T-321: Reschedule and Cancel meeting sit in the card's "⋯" menu, only on a meeting the person may change.
-    const menus = screen.getAllByRole('button', { name: 'Meeting actions' });
-    expect(menus).toHaveLength(1);
-    expect(screen.queryByRole('menuitem', { name: 'Reschedule' })).toBeNull();
-    fireEvent.click(menus[0]);
-    expect(screen.getAllByRole('menuitem', { name: 'Reschedule' })).toHaveLength(1);
-    expect(screen.getAllByRole('menuitem', { name: 'Cancel meeting' })).toHaveLength(1);
-    expect(screen.getAllByText('Scheduled by Nadia Rahman')).toHaveLength(2);
+    // T-351: the table has a View details button per row; Reschedule and Cancel meeting are in the dialog, only on a meeting the person may change.
+    expect(screen.getAllByRole('button', { name: /^View details of/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /^View details of/ })[1]);
+    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^View details of/ })[0]);
+    expect(screen.getAllByRole('button', { name: 'Reschedule' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Cancel meeting' })).toHaveLength(1);
+    expect(screen.getAllByText('Nadia Rahman').length).toBeGreaterThan(0);
   });
 });
 
@@ -214,10 +214,13 @@ describe('paged lists', () => {
     // The pill counts are the whole set, not the page.
     expect(screen.getByRole('tab', { name: /^Open\s*45$/ })).toBeTruthy();
     expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=20']);
-    // One row: the title with its status, then project, who and when, and the actions.
-    expect(screen.getByText(/^Harbor Bites · Raised by Nadia Rahman · Today, /)).toBeTruthy();
+    // T-350: one table row (type, project, who and when); the actions sit in the details dialog.
+    expect(screen.getByText('Harbor Bites')).toBeTruthy();
+    expect(screen.getByText('Nadia Rahman')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View details' }));
     expect(screen.getByRole('link', { name: 'Open project' }).getAttribute('href')).toBe('/my-work?project=p1');
     expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText('Issue i2')).toBeTruthy();
@@ -242,7 +245,7 @@ describe('paged lists', () => {
     expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
   });
 
-  it('meetings: grouped by day, and the Pager changes the page', async () => {
+  it('meetings: a table, and the Pager changes the page', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const now = Date.now();
     const day = 86_400_000;
@@ -255,11 +258,7 @@ describe('paged lists', () => {
     });
     wrap(<MeetingsView />);
     expect(await screen.findByText('Project a')).toBeTruthy();
-    // Dhaka days: the first meeting is today or, just before midnight, tomorrow; the next two share the day after it.
-    const days = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(['Today', 'Tomorrow']).toContain(days[0]);
-    expect(days).toHaveLength(2);
-    expect(screen.getAllByRole('region')[1].querySelectorAll('li')).toHaveLength(2);
+    expect(screen.getAllByRole('row')).toHaveLength(4);
     expect(screen.getByRole('tab', { name: /^Upcoming\s*21$/ })).toBeTruthy();
     expect(screen.getByText('Page 1 of 2')).toBeTruthy();
 

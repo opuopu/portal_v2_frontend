@@ -64,22 +64,14 @@ describe('work filters', () => {
     expect(calls('/work/open-projects')[0]).toBe('/work/open-projects');
   });
 
-  it('hides Profiles for Operation even if profiles came back, and shows it for Sales', async () => {
+  it('hides Profiles for Operation even if profiles came back', async () => {
     const profiles = [{ id: 'pr1', name: 'Profile One', teamId: 't1', waiting: 2 }];
     serve({ sides: ['OPERATION'], teams: [team('t1', 'Ops A'), team('t2', 'Ops B')], profiles });
     wrap(<MyWorkScreen side={null} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
     expect(await screen.findByText('Teams')).toBeTruthy();
     expect(screen.queryByText('Profiles')).toBeNull();
-    cleanup();
-    serve({ sides: ['SALES'], teams: [], profiles });
-    wrap(<MyWorkScreen side="SALES" />);
-    // T-333: the Sales Open tab is My tickets; the project filters live on the other lists (the ... menu).
-    fireEvent.click(await screen.findByRole('button', { name: 'More list actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
-    fireEvent.click(await screen.findByRole('button', { name: /^Filter/ }));
-    expect(await screen.findByText('Profiles')).toBeTruthy();
-    expect(screen.queryByText('Teams')).toBeNull();
+    // ADR 0088: Sales has no project list with this popover in My Work any more.
   });
 
   it('sends the restored team selection on the first request, with no unfiltered request before it', async () => {

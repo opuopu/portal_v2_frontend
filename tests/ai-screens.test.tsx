@@ -183,46 +183,27 @@ describe('Meeting recording', () => {
     meetingId: 'm1', recording: { contentType: 'audio/mpeg', size: 10 }, writing: false, lastStatus: 'OK', assignee: { id: 'u1', fullName: 'Rana' }, tasks: [],
     result: { label: 'AI draft', transcript: 'Full words said.', summary: ['Line one'], actionItems: ['Send the file'] }, ...over,
   });
-  it('shows the summary, action items and transcript', async () => {
+  it('an older upload shows the summary, action items and transcript', async () => {
     routes({ '/ai/status': on, '/work/meetings/m1/recording': rec() });
     wrap(<MeetingRecordingPanel meetingId="m1" />);
-    fireEvent.click(await screen.findByText('Recording'));
     expect(await screen.findByText('Line one')).toBeTruthy();
     expect(screen.getByText('Send the file')).toBeTruthy();
     expect(screen.getByText('Full words said.')).toBeTruthy();
     expect(screen.getByText('AI draft')).toBeTruthy();
   });
-  it('shows Writing while the AI works, and refuses a wrong type or an oversized file', async () => {
+  it('shows Writing while the AI works, and has no upload control (T-355)', async () => {
     routes({ '/ai/status': on, '/work/meetings/m1/recording': rec({ writing: true, result: null }) });
     wrap(<MeetingRecordingPanel meetingId="m1" />);
-    fireEvent.click(await screen.findByText('Recording'));
     expect(await screen.findByText('Writing…')).toBeTruthy();
-    const input = screen.getByLabelText('Meeting recording file');
-    fireEvent.change(input, { target: { files: [new File(['x'], 'a.txt', { type: 'text/plain' })] } });
-    expect(await screen.findByText('Only MP3, M4A, WAV, OGG or WebM audio is allowed.')).toBeTruthy();
-    fireEvent.change(input, { target: { files: [new File([new Uint8Array(14 * 1024 * 1024 + 1)], 'a.mp3', { type: 'audio/mpeg' })] } });
-    expect(await screen.findByText('The recording must be 14 MB or smaller.')).toBeTruthy();
+    expect(screen.queryByLabelText('Meeting recording file')).toBeNull();
+    expect(screen.queryByText(/MP3, M4A/)).toBeNull();
   });
-  it('uploads through the presigned address and attaches it', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
-    routes({
-      '/ai/status': on,
-      '/work/meetings/m1/recording': rec({ recording: null, result: null }),
-      'POST /work/meetings/m1/recording/upload-url': { url: 'https://s3/a', key: 'k.mp3', method: 'PUT', headers: { 'Content-Type': 'audio/mpeg' } },
-      'POST /work/meetings/m1/recording': { resultId: 'r1', message: null },
-    });
+  it('hides the AI part when AI is off', async () => {
+    routes({ '/ai/status': off, '/work/meetings/m1/recording': rec() });
     wrap(<MeetingRecordingPanel meetingId="m1" />);
-    fireEvent.click(await screen.findByText('Recording'));
-    await screen.findByText('Upload recording');
-    fireEvent.change(screen.getByLabelText('Meeting recording file'), { target: { files: [new File(['x'], 'a.mp3', { type: 'audio/mpeg' })] } });
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/meetings/m1/recording', { method: 'POST', body: { key: 'k.mp3' } }));
-    vi.unstubAllGlobals();
-  });
-  it('is hidden when AI is off', async () => {
-    routes({ '/ai/status': off });
-    const a = wrap(<MeetingRecordingPanel meetingId="m1" />);
     await waitFor(() => expect(request).toHaveBeenCalledWith('/ai/status'));
-    expect(a.container.innerHTML).toBe('');
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/meetings/m1/recording'));
+    expect(screen.queryByText('Line one')).toBeNull();
   });
   it('Meeting tasks: lists open tasks and ticks one with PATCH', async () => {
     routes({

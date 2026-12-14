@@ -78,8 +78,12 @@ export function Nav({
   const ticketsLabel = ops || home === 'mine' || home === 'sales' || !!sales;
   const rest = ITEMS.filter(
     (i) => (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'ops-desk' ? desk && !ops : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key as MenuKey))),
-  ).map((i) => (ticketsLabel && i.key === 'my-work' ? { ...i, label: 'My tickets' } : i));
-  const shown = [...(first ? [MY_DASHBOARD] : []), ...(home ? [HOME[home]] : []), ...rest];
+  );
+  // 2026-12-14: My Work reads "Projects" (its list is every project thread); "My projects" when the Projects page is
+  // also in the menu, so two items never share a name.
+  const workLabel = rest.some((i) => i.key === 'projects') ? 'My projects' : 'Projects';
+  const items = rest.map((i) => (ticketsLabel && i.key === 'my-work' ? { ...i, label: workLabel } : i));
+  const shown = [...(first ? [MY_DASHBOARD] : []), ...(home ? [HOME[home]] : []), ...items];
   const groupOne = first ? [...GROUP_ONE, 'ops-desk'] : GROUP_ONE;
   const countOf = (k: Entry['key']) =>
     k === 'activity'

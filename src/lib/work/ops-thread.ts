@@ -77,21 +77,24 @@ export const NOBODY_HOLDING = 'Sales: nobody holding — Sales Lead notified';
 
 // ───────── My tickets ─────────
 
-// T-333 / ADR 0070: one list of threads for Operation and Sales. T-339 / ADR 0073: it lists only what waits on me
-// (the badge number), plus the Clear tab: threads cleared in the last 24 hours, for both sides.
+// T-333 / ADR 0070: one list of threads for Operation and Sales. ADR 0085: Projects (every thread of the scope, the
+// default, like WhatsApp chats), Waiting on me (the badge number), Waiting on the other side and Archived. No Clear tab.
 
-export const TICKET_FILTERS = ['WAITING_ON_ME', 'WAITING_ON_THEM', 'CLEAR'] as const;
+export const TICKET_FILTERS = ['PROJECTS', 'WAITING_ON_ME', 'WAITING_ON_THEM', 'ARCHIVED'] as const;
 export type TicketFilter = (typeof TICKET_FILTERS)[number];
+/** The tabs shown in the row; Archived opens from a small link instead. */
+export const TICKET_TABS = ['PROJECTS', 'WAITING_ON_ME', 'WAITING_ON_THEM'] as const satisfies readonly TicketFilter[];
 export type TicketScopeRole = 'MEMBER' | 'LEAD' | 'MANAGER';
 export type TicketSide = 'OPERATION' | 'SALES';
 export type TicketGroup = 'WAITING_ON_ME' | 'WAITING_ON_THEM' | 'ALL_CLEAR';
 
 /** "Waiting on Sales" for Operation, "Waiting on Ops" for Sales. */
 export const themText = (side: TicketSide | null | undefined): string => (side === 'SALES' ? 'Waiting on Ops' : 'Waiting on Sales');
-export const filterLabel = (f: TicketFilter, side?: TicketSide | null): string => (f === 'WAITING_ON_ME' ? 'Waiting on me' : f === 'WAITING_ON_THEM' ? themText(side) : 'Clear');
-/** The short words used when the filter row is narrow: "On me", "On Sales" / "On Ops", "Clear". */
+export const filterLabel = (f: TicketFilter, side?: TicketSide | null): string =>
+  f === 'PROJECTS' ? 'Projects' : f === 'WAITING_ON_ME' ? 'Waiting on me' : f === 'WAITING_ON_THEM' ? themText(side) : 'Archived';
+/** The short words used when the filter row is narrow: "Projects", "On me", "On Sales" / "On Ops", "Archived". */
 export const filterShortLabel = (f: TicketFilter, side?: TicketSide | null): string =>
-  f === 'WAITING_ON_ME' ? 'On me' : f === 'WAITING_ON_THEM' ? (side === 'SALES' ? 'On Ops' : 'On Sales') : 'Clear';
+  f === 'PROJECTS' ? 'Projects' : f === 'WAITING_ON_ME' ? 'On me' : f === 'WAITING_ON_THEM' ? (side === 'SALES' ? 'On Ops' : 'On Sales') : 'Archived';
 
 /** T-333: a Lead's two views of the list (Mine is their default). T-339: an Ops Manager has them too (Team first). */
 export type TicketScope = 'MINE' | 'TEAM';
@@ -112,9 +115,14 @@ export const scopeHint = (scope: TicketScope, side: TicketSide | null | undefine
         ? 'Mine: threads on orders assigned to you'
         : 'Mine: threads on your orders, plus orders not assigned yet';
 
-export const FILTER_COUNT: Record<TicketFilter, 'waitingOnMe' | 'waitingOnThem' | 'clear'> = { WAITING_ON_ME: 'waitingOnMe', WAITING_ON_THEM: 'waitingOnThem', CLEAR: 'clear' };
+export const FILTER_COUNT: Record<TicketFilter, 'projects' | 'waitingOnMe' | 'waitingOnThem' | 'archived'> = {
+  PROJECTS: 'projects',
+  WAITING_ON_ME: 'waitingOnMe',
+  WAITING_ON_THEM: 'waitingOnThem',
+  ARCHIVED: 'archived',
+};
 export const filterEmpty = (f: TicketFilter, side?: TicketSide | null): string =>
-  f === 'WAITING_ON_ME' ? 'Nothing is waiting on you.' : f === 'WAITING_ON_THEM' ? `Nothing is waiting on ${side === 'SALES' ? 'Ops' : 'Sales'}.` : 'Nothing was cleared in the last 24 hours.';
+  f === 'WAITING_ON_ME' ? 'Nothing is waiting on you.' : f === 'WAITING_ON_THEM' ? `Nothing is waiting on ${side === 'SALES' ? 'Ops' : 'Sales'}.` : f === 'PROJECTS' ? 'No projects here yet.' : 'Nothing is archived.';
 
 export type TicketTurn = { side: TicketSide | null; since: string | null };
 
@@ -146,15 +154,15 @@ export type MyTicketRow = {
   lastMessage: { text: string; byId: string; byName: string; at: string; fromSide?: Side | null } | null;
   clientIssue: { ticketId: string; text: string; openedAt: string } | null;
   turn: TicketTurn | null;
-  /** The Clear tab: who cleared it and when. */
-  cleared?: { byId: string | null; byName: string; at: string } | null;
+  /** ADR 0085: the caller archived this thread. */
+  archived?: boolean;
 };
 
 export type MyTicketList = {
   role: TicketScopeRole;
   side: TicketSide;
   filter: TicketFilter;
-  counts: { waitingOnMe: number; waitingOnThem?: number; clear: number };
+  counts: { projects?: number; waitingOnMe: number; waitingOnThem?: number; archived?: number };
   teams: { id: string; name: string }[];
   remindersToday: number;
   /** ADR 0079: the page of rows (30 by default); the counts above are for the whole list. */
@@ -191,6 +199,10 @@ export const joinTicketPages = (pages: MyTicketList[]): MyTicketList | undefined
 export const fetchMyTicketList = (filter: TicketFilter, teamId: string | null, mine = false, o: Omit<TicketQuery, 'mine'> = {}) =>
   api.request<MyTicketList>(myTicketListPath(filter, teamId, mine, o));
 
+/** ADR 0085: hide (PUT) or bring back (DELETE) one thread for the caller only. */
+export const setThreadArchived = (projectId: string, archived: boolean) =>
+  api.request<{ archived: boolean }>(`/work/projects/${encodeURIComponent(projectId)}/archive`, { method: archived ? 'PUT' : 'DELETE' });
+
 /** T-329: where a ticket opens: its own message in the thread, or the thread when it has none. */
 export const ticketHref = (r: Pick<MyTicketRow, 'projectId' | 'itemId'>): string => `/my-work?project=${encodeURIComponent(r.projectId)}${r.itemId ? `&item=${encodeURIComponent(r.itemId)}` : ''}`;
 
@@ -225,18 +237,17 @@ export const rowPreview = (r: Pick<MyTicketRow, 'clientIssue' | 'lastMessage' | 
   return { issue: false, text: `${meId && l.byId === meId ? 'You: ' : ''}${l.text}` };
 };
 
-/** A list heading group: Waiting on me, or the Clear tab's Cleared. */
-export type RowGroup = 'WAITING_ON_ME' | 'WAITING_ON_THEM' | 'CLEARED';
-/** T-339: one group per tab, in the server's order. An empty tab has no group. */
+/** A list heading group: one per tab (ADR 0085). */
+export type RowGroup = TicketFilter;
+/** T-339: one group per tab, in the server's order. An empty tab has no group. Projects and Archived keep every row. */
 export const groupRows = (rows: MyTicketRow[], filter: TicketFilter = 'WAITING_ON_ME'): { group: RowGroup; rows: MyTicketRow[] }[] => {
-  const group: RowGroup = filter === 'CLEAR' ? 'CLEARED' : filter;
-  const shown = filter === 'CLEAR' ? rows : rows.filter((r) => (r.group ?? 'WAITING_ON_ME') === filter);
-  return shown.length ? [{ group, rows: shown }] : [];
+  const shown = filter === 'PROJECTS' || filter === 'ARCHIVED' ? rows : rows.filter((r) => (r.group ?? 'WAITING_ON_ME') === filter);
+  return shown.length ? [{ group: filter, rows: shown }] : [];
 };
 
-/** "WAITING ON ME · 2", "CLEARED · 4". */
+/** "WAITING ON ME · 2", "PROJECTS · 14". */
 export const groupHeading = (g: RowGroup, n: number, side?: TicketSide | null): string =>
-  `${g === 'WAITING_ON_ME' ? 'WAITING ON ME' : g === 'WAITING_ON_THEM' ? themText(side).toUpperCase() : 'CLEARED'} · ${n}`;
+  `${g === 'WAITING_ON_ME' ? 'WAITING ON ME' : g === 'WAITING_ON_THEM' ? themText(side).toUpperCase() : g} · ${n}`;
 
 /** The dashed box at the end of the list. */
 export const remindersText = (n: number, side: TicketSide | null | undefined): string =>

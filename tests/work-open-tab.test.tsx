@@ -155,7 +155,7 @@ describe('the Open tab', () => {
 
 // T-323, T-333: an Operation or Sales user's Open tab is the one My tickets list.
 const ticketAnswer = (side: 'OPERATION' | 'SALES') => ({
-  role: 'MEMBER', side, filter: 'WAITING_ON_ME', counts: { waitingOnMe: 1, clear: 0 }, teams: [], remindersToday: 0,
+  role: 'MEMBER', side, filter: 'WAITING_ON_ME', counts: { waitingOnMe: 1, archived: 0 }, teams: [], remindersToday: 0,
   rows: [{ id: 'p1', type: 'THREAD', name: 'Thread', group: 'WAITING_ON_ME', bucket: 'WAITING_ON_US', waitingOn: side, openedAt: hoursAgo(1), ageMinutes: 60, lastActivityAt: hoursAgo(1), projectId: 'p1', orderId: null, itemId: 'i4', orderNumber: null, client: 'boncreative', projectName: 'boncreative | Logo', profileName: 'Logo', stage: null, stageLabel: null, progress: null, deadlineAt: null, late: true, assignee: null, team: null, lastMessage: { text: 'Any update for the client?', byId: 'n', byName: 'Nadia', at: hoursAgo(1) }, clientIssue: null, turn: null }],
 });
 function serveTickets(side: 'OPERATION' | 'SALES') {
@@ -173,8 +173,8 @@ describe('My tickets (Operation and Sales)', () => {
     serveTickets('OPERATION');
     wrap(<MyWorkScreen side="OPERATION" />);
     await screen.findByText('boncreative');
-    expect(screen.getByRole('heading', { level: 1, name: 'My tickets' })).toBeTruthy();
-    expect(screen.getByText('Your projects · waiting first')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy();
+    expect(screen.getByText('Every project thread · waiting first')).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Projects' })).toBeNull();
     expect(screen.queryByText('Open threads')).toBeNull();
     expect(screen.queryByRole('status', { name: 'Open count' })).toBeNull();
@@ -188,7 +188,7 @@ describe('My tickets (Operation and Sales)', () => {
     wrap(<MyWorkScreen side="OPERATION" />);
     await screen.findByText('boncreative');
     fireEvent.change(screen.getByLabelText('Search projects'), { target: { value: 'bon' } });
-    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME&q=bon'));
+    await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=PROJECTS&q=bon'));
   });
 
   it('still opens a linked project that is not in the list', async () => {
@@ -213,21 +213,21 @@ describe('My tickets (Operation and Sales)', () => {
     expect(container.querySelectorAll('[data-filter-row]')).toHaveLength(1);
   });
 
-  it('Sales: titled My tickets, no tabs, KAM or sync above the rows; the ... menu reaches all of them', async () => {
+  it('Sales: titled My tickets, no tabs, KAM or sync above the rows; the ... menu holds only Add maintenance project', async () => {
     serveTickets('SALES');
     wrap(<MyWorkScreen side="SALES" />);
     await screen.findByText('boncreative');
-    expect(screen.getByRole('heading', { level: 1, name: 'My tickets' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Projects' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Add project' })).toBeNull();
     expect(screen.getByRole('radio', { name: /^Waiting on me/ })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /^Clear/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Archived/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Projects/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'More list actions' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(expect.arrayContaining(['Show WIP', 'Show Maintenance', 'Show Delivered']));
-    expect(screen.getAllByRole('menuitem').length).toBeGreaterThanOrEqual(4);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show WIP' }));
-    const tabs = await screen.findByRole('tablist', { name: 'Projects' });
-    expect(within(tabs).getAllByRole('tab')).toHaveLength(4);
+    // ADR 0088: WIP, Maintenance and Delivered are the Projects page's status pills; Import from KAM is Add project.
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Add maintenance project']);
+    expect(screen.getByRole('button', { name: 'Add project' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Projects' })).toBeNull();
   });
 });
 

@@ -284,8 +284,8 @@ const TURN_ERROR = "Couldn't save. Try again.";
 
 /**
  * Under the latest message (T-339 / ADR 0073): the receiver's Acknowledged and Done (the thread leaves their My
- * tickets and waits on nobody until the next message), Clear for either side (both Clear tabs for 24 hours) and, for
- * a Sales receiver, Sent to client.
+ * tickets and waits on nobody until the next message), Close for either side (ADR 0085: it ends the ticket, the thread
+ * stays in Projects) and, for a Sales receiver, Sent to client.
  */
 export function TurnButtons({ projectId, turn }: { projectId: string; turn: ThreadTurn }) {
   const done = useTurnDone(projectId);
@@ -321,7 +321,7 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
     <div data-turn-buttons role="group" aria-label="Reply to this message" className="flex flex-wrap items-center gap-1.5">
       {turn.canAct && btn('ACKNOWLEDGED', 'Acknowledged')}
       {turn.canAct && btn('DONE', 'Done')}
-      {turn.canClear && btn('CLEAR', 'Clear')}
+      {turn.canClear && btn('CLEAR', 'Close')}
       {turn.canSendToClient && clientUpdates && btn('SENT_TO_CLIENT', 'Sent to client')}
       {error && (
         <span role="alert" className="text-[12px] text-chip-danger-ink">

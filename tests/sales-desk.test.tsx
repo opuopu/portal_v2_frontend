@@ -32,7 +32,8 @@ import { boxHref, homeItem, landingPath } from '../src/lib/work/dashboard';
 import { ItemBubble, KIND_BUBBLE } from '../src/components/work/work-history';
 import { TicketsProvider } from '../src/components/work/ticket-card';
 import { PICKER_LABEL, PICKER_TYPES } from '../src/components/work/work-composer';
-import { deskTimer, SALES_DESK_KEY, workStageKey, workStageLine, type DeskTicket, type SalesDesk, type WorkStage } from '../src/lib/work/sales-desk';
+import { deskTimer, SALES_DESK_KEY, workStageKey, workStageLine, type DeskTicket, type WorkStage } from '../src/lib/work/sales-desk';
+import type { BoardProject, SalesBoard } from '../src/lib/work/sales-board';
 import { STAGE_CHANGED, invalidateHolderChange, invalidateStageChange, invalidateTicketChange } from '../src/lib/realtime/holder-events';
 import type { Item, WorkEvent } from '../src/lib/work/v2';
 
@@ -41,18 +42,6 @@ const row = (over: Partial<DeskTicket> = {}): DeskTicket => ({
   id: 't1', type: 'REQUEST_INFO', name: 'Request info', openedAt: NOW, ageMinutes: 5, dueAt: null, minutesLeft: null, late: false,
   projectId: 'p1', orderId: 'o1', orderNumber: 'FO123', client: 'harbor_co', projectName: 'Harbor', profileName: 'AppCake', ...over,
 });
-const desk = (over: Partial<SalesDesk> = {}): SalesDesk => ({
-  lead: false,
-  heldProfileIds: ['pr1'],
-  counts: { requestsFromOps: 2, clientUpdatesDue: 1, meetingsToday: 1, readyToDeliver: 3, clientIssues: 1 },
-  clientIssues: [row({ id: 't7', type: 'CLIENT_ISSUE', name: 'Client issue', projectId: 'p4', client: 'pine_ltd', projectName: 'Pine' })],
-  requestsFromOps: [row(), row({ id: 't2', projectId: 'p2', client: 'orchid_inc', projectName: 'Orchid', itemId: 'i9' })],
-  clientUpdatesDue: [row({ id: 't3', type: 'CLIENT_UPDATE_DUE', name: 'Client update due' })],
-  meetingsToday: [{ id: 'm1', projectId: 'p3', orderId: null, scheduledAt: NOW, note: 'Kick-off', link: 'https://meet.example.test/x', client: 'maple_co', projectName: 'Maple', profileName: 'CodeNest' }],
-  readyToDeliver: [row({ id: 't4' }), row({ id: 't5' }), row({ id: 't6' })],
-  ...over,
-});
-const ZERO = desk({ heldProfileIds: [], counts: { requestsFromOps: 0, clientUpdatesDue: 0, meetingsToday: 0, readyToDeliver: 0, clientIssues: 0 }, requestsFromOps: [], clientUpdatesDue: [], meetingsToday: [], readyToDeliver: [], clientIssues: [] });
 
 const serve = (answers: Record<string, unknown>) =>
   request.mockImplementation(async (path: string) => {
@@ -64,16 +53,64 @@ const serve = (answers: Record<string, unknown>) =>
 const wrap = (ui: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 const box = (key: string) => document.querySelector(`[data-box="${key}"]`) as HTMLElement;
 const countOf = (key: string) => box(key).querySelector('[data-stat-value]')?.textContent;
-const KEYS = ['requestsFromOps', 'readyToDeliver', 'clientIssues', 'meetingsToday', 'clientUpdatesDue'];
 const NO_TICKETS = { tickets: [], counts: { mine: 0, team: 0 } };
 const list = () => document.getElementById('sales-dashboard-list') as HTMLElement;
-const hrefs = () => within(list()).getAllByRole('link', { name: /^Open / }).map((a) => a.getAttribute('href'));
 const T1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const T2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const salesTeam = (teamId: string, teamName: string, openTickets: number) => ({ teamId, teamName, side: 'SALES', parentName: 'Sales line', openProjects: 4, openTickets, runningIssues: 0, manpower: 3, unassigned: 0 });
 const board = { scope: 'MANAGER', teams: [salesTeam(T1, 'Deal Makers', 2), salesTeam(T2, 'Closers', 5)], totals: { openProjects: 8, openTickets: 7, runningIssues: 0, manpower: 6, unassigned: 0 } };
 // T-337: both feature switches on, as before the switches existed.
 const acc = (capabilities: Access['capabilities'], systemRole = 'USER') => ({ systemRole, menu: ['my-work'], toolPermissions: [], capabilities, features: { clientUpdates: true, ai: true } }) as Access;
+const AI_OFF = { available: false, reason: 'OFF', message: null };
+// T-348 / ADR 0087: the one Sales dashboard (GET /work/sales-board). Counts are worked out from the rows, as the server does.
+const MEETING = { id: 'm1', projectId: 'p3', orderId: null, scheduledAt: NOW, note: 'Kick-off', link: 'https://meet.example.test/x', client: 'maple_co', projectName: 'Maple', profileName: 'CodeNest' };
+const proj = (over: Partial<BoardProject> = {}): BoardProject => ({
+  projectId: 'p1', projectName: 'Harbor', client: 'harbor_co', profileId: 'pr1', profileName: 'AppCake', orderId: 'o1', orderNumber: 'FO123', stage: 'IN_PROGRESS', stageLabel: 'In progress',
+  waitingOn: null, waitingSince: null, itemId: null, deadlineAt: null, late: false, lateMinutes: 0, readyToDeliver: false, clientIssue: false, holderId: 'u2', holderName: 'Rahim', ...over,
+});
+const PROJECTS = [
+  proj({ projectId: 'p2', client: 'orchid_inc', projectName: 'Orchid', waitingOn: 'SALES', itemId: 'i9' }),
+  proj({ projectId: 'p4', client: 'pine_ltd', projectName: 'Pine', waitingOn: 'OPERATION', clientIssue: true }),
+  proj({ projectId: 'p5', client: 'late_co', projectName: 'Late', profileName: 'CodeNest', late: true, lateMinutes: 3000, readyToDeliver: true, deadlineAt: NOW, holderId: null, holderName: null }),
+];
+const CARD_KEYS = ['waitingOnMe', 'waitingOnOps', 'readyToDeliver', 'clientIssues', 'meetingsToday', 'late', 'clientUpdatesDue'];
+const salesBoard = (over: Partial<SalesBoard> = {}): SalesBoard => {
+  const projects = over.projects ?? PROJECTS;
+  const meetingsToday = over.meetingsToday ?? [MEETING];
+  const clientUpdatesDue = over.clientUpdatesDue ?? [row({ id: 't3', type: 'CLIENT_UPDATE_DUE', name: 'Client update due' })];
+  const n = (f: (p: BoardProject) => boolean) => projects.filter(f).length;
+  return {
+    lead: false,
+    teams: [],
+    members: [],
+    ...over,
+    projects,
+    meetingsToday,
+    clientUpdatesDue,
+    counts: {
+      waitingOnMe: n((p) => p.waitingOn === 'SALES'),
+      waitingOnOps: n((p) => p.waitingOn === 'OPERATION'),
+      readyToDeliver: n((p) => p.readyToDeliver),
+      clientIssues: n((p) => p.clientIssue),
+      late: n((p) => p.late),
+      meetingsToday: meetingsToday.length,
+      clientUpdatesDue: clientUpdatesDue.length,
+    },
+  };
+};
+const leadBoard = (over: Partial<SalesBoard> = {}): SalesBoard =>
+  salesBoard({
+    lead: true,
+    teams: [{ teamId: T1, name: 'Deal Makers' }, { teamId: T2, name: 'Closers' }],
+    members: [
+      { userId: 'u2', name: 'Rahim', onShift: true, profiles: [{ id: 'pr1', name: 'AppCake' }], projects: 2, waitingOnMe: 1, readyToDeliver: 0, clientIssues: 1, late: 0 },
+      { userId: 'u3', name: 'Karim', onShift: false, profiles: [], projects: 0, waitingOnMe: 0, readyToDeliver: 0, clientIssues: 0, late: 0 },
+      { userId: null, name: 'Nobody holds', onShift: false, profiles: [{ id: 'pr2', name: 'CodeNest' }], projects: 1, waitingOnMe: 0, readyToDeliver: 1, clientIssues: 0, late: 1 },
+    ],
+    ...over,
+  });
+const LEAD_ACCESS = acc({ canSeeSalesDesk: true, canSeeDashboard: true } as Access['capabilities']);
+const tableHrefs = () => within(screen.getByRole('table', { name: 'Projects' })).getAllByRole('link').map((a) => a.getAttribute('href'));
 
 const MEMBER_ACCESS = acc({ canHoldProfiles: true } as Access['capabilities']);
 const SESSION = { id: 'ss1', shiftId: 's1', shiftName: 'Evening', startedAt: NOW, plannedEndAt: NOW, holds: [], openRequests: 0, handoverNote: null, handoverText: '2 open requests' };
@@ -88,8 +125,8 @@ const startData = (session: unknown) => ({
   handover: { openRequests: 0, meetings: 0, firstMeetingAt: null, text: 'Nothing open on these profiles.' },
   session,
 });
-const serveOnShift = (d: SalesDesk, ai: unknown = { available: false, reason: 'OFF', message: null }) =>
-  serve({ '/auth/me/access': MEMBER_ACCESS, '/shifts/session/start': startData({ ...SESSION, id: `ss-${Math.random()}` }), '/work/sales-desk': d, '/ai/status': ai, '/tickets/mine': NO_TICKETS });
+const serveOnShift = (d: SalesBoard, ai: unknown = { available: false, reason: 'OFF', message: null }) =>
+  serve({ '/auth/me/access': MEMBER_ACCESS, '/shifts/session/start': startData({ ...SESSION, id: `ss-${Math.random()}` }), '/work/sales-board': d, '/ai/status': ai, '/tickets/mine': NO_TICKETS });
 
 beforeEach(() => {
   request.mockReset();
@@ -98,7 +135,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Sales My dashboard', () => {
-  // T-331 (ADR 0069 §4): the member dashboard. Off shift one Start card; on shift the note, four boxes, two lists.
+  // T-331 (ADR 0069 §4): the member dashboard. Off shift one Start card; on shift the note, then the one design (T-348).
   it('off shift shows one Start your shift card; Start opens the shift and takes the ticked profiles in one step', async () => {
     let onShift = false;
     request.mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
@@ -108,7 +145,7 @@ describe('Sales My dashboard', () => {
         onShift = true;
         return { ...SESSION, holds: [], taken: [{ profileId: 'pf1', name: 'AppCake' }], failed: [{ profileId: 'pf2', name: 'CodeNest', message: 'Your Lead has not given you CodeNest. Ask your Lead.' }] };
       }
-      if (path === '/work/sales-desk') return desk();
+      if (path === '/work/sales-board') return salesBoard();
       if (path === '/ai/status') return { available: false, reason: 'OFF', message: null };
       throw new Error(`unexpected ${path} ${opts?.method ?? ''}`);
     });
@@ -131,71 +168,88 @@ describe('Sales My dashboard', () => {
     expect(screen.getByText('2 open requests')).toBeTruthy();
   });
 
-  it('on shift: four boxes read the badge counts, one Client issues line, New order, Requests oldest first with Reply', async () => {
-    const older = row({ id: 'old', projectId: 'p8', itemId: 'i8', openedAt: '2026-12-07T08:00:00.000Z', client: 'early_co' });
-    serveOnShift(desk({ requestsFromOps: [row(), older] }));
-    wrap(
-      <WorkCountsContext.Provider value={{ myWork: 7, meetings: 0, issues: 4, sales: { requestsFromOps: 7, clientUpdatesDue: 5, readyToDeliver: 3, clientIssues: 4 } }}>
-        <SalesDashboardScreen />
-      </WorkCountsContext.Provider>,
-    );
-    await waitFor(() => expect(box('requestsFromOps')).toBeTruthy());
-    expect(Array.from(document.querySelectorAll('[data-box]')).map((b) => b.getAttribute('data-box'))).toEqual(['requestsFromOps', 'clientUpdatesDue', 'readyToDeliver', 'meetingsToday']);
-    expect(['requestsFromOps', 'clientUpdatesDue', 'readyToDeliver', 'meetingsToday'].map(countOf)).toEqual(['7', '5', '3', '1']);
-    expect(screen.getByRole('button', { name: 'Client issues with Ops: 4' })).toBeTruthy();
+  it('on shift (T-348): the cards, New order and one projects table; no repeated Requests block', async () => {
+    serveOnShift(salesBoard());
+    wrap(<SalesDashboardScreen />);
+    await waitFor(() => expect(box('waitingOnMe')).toBeTruthy());
+    expect(Array.from(document.querySelectorAll('[data-box]')).map((b) => b.getAttribute('data-box'))).toEqual(CARD_KEYS);
+    expect(CARD_KEYS.map(countOf)).toEqual(['1', '1', '1', '1', '1', '1', '1']);
     expect(screen.getByRole('button', { name: /New order/ })).toBeTruthy();
-    const reqs = document.getElementById('sales-requests-list') as HTMLElement;
-    expect(within(reqs).getAllByRole('link', { name: /^Reply / }).map((a) => a.getAttribute('href'))).toEqual(['/thread/p8?item=i8&from=%2Fdashboard', '/thread/p1?from=%2Fdashboard']);
+    expect(document.getElementById('sales-requests-list')).toBeNull();
+    expect(screen.getByRole('heading', { name: /My projects/ }).textContent).toContain('3');
+    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard', '/thread/p4?from=%2Fdashboard', '/thread/p5?from=%2Fdashboard']);
+    const table = screen.getByRole('table', { name: 'Projects' });
+    expect(within(table).getByText('Late by 2 d')).toBeTruthy();
+    expect(within(table).getByText('You')).toBeTruthy();
+    // A member's rows are all on their own profiles: no Held by line.
+    expect(within(table).queryByText('Rahim')).toBeNull();
+    // A card opens exactly the rows it counts; a second click shows them all again.
+    fireEvent.click(box('waitingOnMe'));
+    expect(box('waitingOnMe').getAttribute('aria-pressed')).toBe('true');
+    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard']);
+    fireEvent.click(box('late'));
+    expect(tableHrefs()).toEqual(['/thread/p5?from=%2Fdashboard']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all my projects' }));
+    expect(tableHrefs()).toHaveLength(3);
     // The handover note can be closed.
     expect(screen.getByRole('heading', { name: 'Handover note' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close the handover note' }));
     expect(screen.queryByRole('heading', { name: 'Handover note' })).toBeNull();
   });
 
-  it('Client updates due rows carry the AI draft button; Ready and Meetings open their lists; no unsafe meeting link', async () => {
-    const m = { ...desk().meetingsToday[0], link: 'javascript:alert(1)' };
-    serveOnShift(desk({ meetingsToday: [m, { ...m, id: 'm2', link: 'https://meet.example.test/y' }] }), { available: true, reason: null, message: null });
-    wrap(<SalesDashboardScreen />);
-    await waitFor(() => expect(document.getElementById('sales-updates-list')).toBeTruthy());
-    const updates = document.getElementById('sales-updates-list') as HTMLElement;
-    const draft = await within(updates).findByRole('button', { name: /^AI draft for/ });
+  it('Client updates due opens its rows with the AI draft; Meetings opens its list; no unsafe meeting link', async () => {
+    const m = { ...MEETING, link: 'javascript:alert(1)' };
+    serveOnShift(salesBoard({ meetingsToday: [m, { ...m, id: 'm2', link: 'https://meet.example.test/y' }] }), { available: true, reason: null, message: null });
+    wrap(<SalesDashboardScreen box="updates" />);
+    await waitFor(() => expect(box('clientUpdatesDue')?.getAttribute('aria-pressed')).toBe('true'));
+    const draft = await within(list()).findByRole('button', { name: /^AI draft for/ });
     expect(draft.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(draft);
     expect(draft.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(box('meetingsToday'));
-    const more = document.getElementById('sales-more-list') as HTMLElement;
-    expect(within(more).getAllByRole('link', { name: /^Join the meeting/ }).map((a) => a.getAttribute('href'))).toEqual(['https://meet.example.test/y']);
-    fireEvent.click(box('readyToDeliver'));
-    expect(within(document.getElementById('sales-more-list') as HTMLElement).getAllByRole('link', { name: /^Open / })).toHaveLength(3);
+    expect(within(list()).getAllByRole('link', { name: /^Join the meeting/ }).map((a) => a.getAttribute('href'))).toEqual(['https://meet.example.test/y']);
+    expect(countOf('meetingsToday')).toBe('2');
   });
 
-  it("a Lead sees the team's numbers, the team's open tickets and the team summary", async () => {
-    serve({ '/work/sales-desk': desk({ lead: true, heldProfileIds: [] }), '/work/dashboard': board });
+  it('a Lead (T-348): the same cards over the team, one row per member, and a row opens that member’s projects', async () => {
+    serve({ '/auth/me/access': LEAD_ACCESS, '/ai/status': AI_OFF, '/work/sales-board': leadBoard() });
     wrap(<SalesDashboardScreen withSummary />);
-    await waitFor(() => expect(screen.getByText('Tickets waiting on your team')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('table', { name: 'Team members' })).toBeTruthy());
     expect(document.querySelector('[data-desk-scope]')?.getAttribute('data-desk-scope')).toBe('team');
-    expect(screen.queryByText(/You are not holding a profile/)).toBeNull();
-    expect(await screen.findByRole('region', { name: 'Team summary' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Your teams' })).toBeTruthy();
+    await waitFor(() => expect(Array.from(document.querySelectorAll('[data-box]')).map((b) => b.getAttribute('data-box'))).toEqual(CARD_KEYS));
+    expect(screen.getByText('Requests from Operation on your team')).toBeTruthy();
+    // No repeated blocks: no station table, no second set of boxes, no team summary.
+    expect(screen.queryByRole('table', { name: 'By station' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Team summary' })).toBeNull();
+    const members = screen.getByRole('table', { name: 'Team members' });
+    expect(Array.from(members.querySelectorAll('[data-member]')).map((r) => r.getAttribute('data-member'))).toEqual(['u2', 'u3', 'nobody']);
+    expect(within(members).getByText('On shift')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the projects of Rahim' }));
+    expect(screen.getByRole('heading', { name: /Rahim: projects/ }).textContent).toContain('2');
+    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard', '/thread/p4?from=%2Fdashboard']);
+    // A Lead's table names who holds each profile.
+    expect(within(screen.getByRole('table', { name: 'Projects' })).getAllByText('Rahim')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to team' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the projects nobody holds' }));
+    expect(tableHrefs()).toEqual(['/thread/p5?from=%2Fdashboard']);
+    expect(screen.getByRole('link', { name: 'Give them out on Profiles' }).getAttribute('href')).toBe('/live-profiles');
   });
 
-  it("a team's Open tickets box shows that team's Requests from Operation here", async () => {
-    const one = desk({ lead: true, counts: { ...desk().counts, requestsFromOps: 1 }, requestsFromOps: [row({ id: 't9', projectId: 'p9' })] });
-    serve({ '/work/sales-desk': desk({ lead: true }), [`/work/sales-desk?teamId=${T1}`]: one, '/tickets/mine': NO_TICKETS, '/work/dashboard': board });
+  it('a Lead narrows to one team with the team buttons, and an old ?team=&box=requests link opens Waiting on me', async () => {
+    const one = leadBoard({ projects: [proj({ projectId: 'p9', waitingOn: 'SALES', holderId: 'u2' })] });
+    serve({ '/auth/me/access': LEAD_ACCESS, '/ai/status': AI_OFF, '/work/sales-board': leadBoard(), [`/work/sales-board?teamId=${T1}`]: one });
     wrap(<SalesDashboardScreen withSummary />);
-    const link = await screen.findByRole('link', { name: 'Open tickets: 2, Deal Makers' });
-    expect(link.getAttribute('href')).toBe(`/dashboard?team=${T1}&box=requests`);
-    fireEvent.click(box('meetingsToday'));
-    fireEvent.click(link);
-    await waitFor(() => expect(hrefs()).toEqual(['/thread/p9?from=%2Fdashboard']));
-    expect(box('requestsFromOps').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('status').textContent).toContain('Deal Makers');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all my teams' }));
-    await waitFor(() => expect(hrefs()).toEqual(['/thread/p1?from=%2Fdashboard', '/thread/p2?item=i9&from=%2Fdashboard']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deal Makers' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deal Makers' }).getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(countOf('waitingOnMe')).toBe('1'));
+    cleanup();
+    wrap(<SalesDashboardScreen withSummary team={T1} box="requests" />);
+    await waitFor(() => expect(box('waitingOnMe')?.getAttribute('aria-pressed')).toBe('true'));
+    expect(tableHrefs()).toEqual(['/thread/p9?from=%2Fdashboard']);
   });
 
   it('sends a person who is not Sales (403) to My Work and shows nothing of the desk', async () => {
-    serve({ '/work/sales-desk': new ApiError(403, 'Only Sales can see this.'), '/tickets/mine': NO_TICKETS });
+    serve({ '/work/sales-board': new ApiError(403, 'Only Sales can see this.'), '/tickets/mine': NO_TICKETS });
     wrap(<SalesDashboardScreen />);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/my-work'));
     expect(screen.queryByText('Only Sales can see this.')).toBeNull();
@@ -204,7 +258,7 @@ describe('Sales My dashboard', () => {
 
   it('says what to do when it cannot load, without technical text', async () => {
     // T-331: the dashboard reads access and the shift first; on shift, the desk itself fails.
-    serve({ '/auth/me/access': MEMBER_ACCESS, '/shifts/session/start': startData(SESSION), '/work/sales-desk': new ApiError(500, 'ECONNRESET at pg'), '/ai/status': { available: false, reason: 'OFF', message: null }, '/tickets/mine': NO_TICKETS });
+    serve({ '/auth/me/access': MEMBER_ACCESS, '/shifts/session/start': startData(SESSION), '/work/sales-board': new ApiError(500, 'ECONNRESET at pg'), '/ai/status': { available: false, reason: 'OFF', message: null }, '/tickets/mine': NO_TICKETS });
     wrap(<SalesDashboardScreen />);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load your dashboard.'));
     expect(screen.queryByText(/ECONNRESET/)).toBeNull();
@@ -222,25 +276,6 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
     expect(deskTimer({ type: 'CLIENT_ISSUE', openedAt: at(-3), dueAt: null }, now)).toEqual({ text: 'Open 3 h', late: false });
   });
 
-  it('a member row has one timer and no profile name; overdue is red', async () => {
-    const late = new Date(Date.now() - 2 * HOUR).toISOString();
-    const soon = new Date(Date.now() + 8 * HOUR - 1000).toISOString();
-    serveOnShift(desk({ requestsFromOps: [row({ dueAt: soon }), row({ id: 't2', dueAt: late, openedAt: '2026-12-07T10:00:01.000Z' })] }));
-    wrap(<SalesDashboardScreen />);
-    const reqs = () => document.getElementById('sales-requests-list') as HTMLElement;
-    await waitFor(() => expect(reqs().querySelectorAll('[data-row-timer]')).toHaveLength(2));
-    const rows = Array.from(reqs().querySelectorAll('[data-desk-row]'));
-    for (const r of rows) expect(r.querySelectorAll('[data-row-timer]')).toHaveLength(1);
-    expect(rows[0].querySelector('[data-row-timer]')?.textContent).toBe('Reply due in 8 h');
-    expect(rows[1].querySelector('[data-row-timer]')?.getAttribute('data-row-timer')).toBe('late');
-    expect(within(reqs()).queryByText(/AppCake/)).toBeNull();
-  });
-
-  it('a Lead row keeps the profile name (rows span the team)', async () => {
-    serve({ '/work/sales-desk': desk({ lead: true }), '/work/dashboard': board });
-    wrap(<SalesDashboardScreen withSummary />);
-    await waitFor(() => expect(within(list()).getAllByText(/AppCake/).length).toBeGreaterThan(0));
-  });
   it('the Sales menu badges read the Sales count: My tickets (T-333) = Waiting on me (requestsFromOps), Issues = Client issues', () => {
     const counts = { myWork: 9, meetings: 0, issues: 4, myTickets: null, sales: { requestsFromOps: 2, clientUpdatesDue: 5, readyToDeliver: 1, clientIssues: 1 } };
     const zero = { myWork: 0, meetings: 0, issues: 0, myTickets: null, sales: { requestsFromOps: 0, clientUpdatesDue: 0, readyToDeliver: 0, clientIssues: 0 } };
@@ -250,8 +285,8 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
         <Nav menu={['my-work', 'issues']} />
       </WorkCountsContext.Provider>,
     );
-    expect(badge('My tickets')).toContain('2');
-    expect(badge('My tickets')).not.toContain('9');
+    expect(badge('Projects')).toContain('2');
+    expect(badge('Projects')).not.toContain('9');
     expect(badge('Issues')).toContain('1');
     expect(badge('Issues')).not.toContain('4');
     cleanup();
@@ -260,14 +295,14 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
         <Nav menu={['my-work', 'issues']} />
       </WorkCountsContext.Provider>,
     );
-    expect(badge('My tickets')).not.toMatch(/\d/);
+    expect(badge('Projects')).not.toMatch(/\d/);
     expect(badge('Issues')).not.toMatch(/\d/);
   });
 });
 
 describe('Sales My dashboard: /dashboard by role, the menu and the landing page', () => {
   it('gives Sales My dashboard and the Super Admin the company Dashboard', async () => {
-    serve({ '/auth/me/access': acc({ canSeeSalesDesk: true }), '/work/sales-desk': desk(), '/tickets/mine': NO_TICKETS });
+    serve({ '/auth/me/access': acc({ canSeeSalesDesk: true }), '/work/sales-board': salesBoard(), '/tickets/mine': NO_TICKETS });
     wrap(<DashboardHome />);
     expect(await screen.findByRole('heading', { level: 1, name: 'My dashboard' })).toBeTruthy();
     expect(request.mock.calls.some((c) => c[0] === '/work/dashboard')).toBe(false);
@@ -276,7 +311,7 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
     serve({ '/auth/me/access': acc({ canSeeDashboard: true, canSeeSalesDesk: true }, 'SUPER_ADMIN'), '/work/dashboard': { ...board, scope: 'ALL' } });
     wrap(<DashboardHome />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
-    expect(request.mock.calls.some((c) => String(c[0]).startsWith('/work/sales-desk'))).toBe(false);
+    expect(request.mock.calls.some((c) => String(c[0]).startsWith('/work/sales-'))).toBe(false);
   });
 
   it('puts My dashboard first for a Sales member and a Sales Lead, and lands them on it', () => {
@@ -288,7 +323,7 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
     }
     wrap(<Nav menu={['my-work']} home={homeItem(member)} />);
     const labels = Array.from(document.querySelectorAll('nav a')).map((x) => x.textContent?.trim());
-    expect(labels.slice(0, 3)).toEqual(['My dashboard', 'Activity', 'My tickets']);
+    expect(labels.slice(0, 3)).toEqual(['My dashboard', 'Activity', 'Projects']);
     expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/dashboard');
     // Operation people keep their own My dashboard; the Super Admin keeps the company Dashboard.
     expect(homeItem(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBeNull();
@@ -298,10 +333,9 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
     expect(landingPath(acc({}))).toBe('/my-work');
   });
 
-  it('points a Sales team’s Open tickets at the list only for someone with the Sales My dashboard', () => {
-    expect(boxHref({ teamId: T1, side: 'SALES' }, 'openTickets', true, true)).toBe(`/dashboard?team=${T1}&box=requests`);
-    expect(boxHref({ teamId: T1, side: 'SALES' }, 'openTickets')).toBe(`/projects?team=${T1}&status=open`);
-    expect(boxHref({ teamId: T1, side: 'OPERATION' }, 'openTickets', true, true)).toBe(`/ops-desk?team=${T1}&tab=tickets`);
+  it('sends an Operation team’s Unassigned to the Ops desk, or to its open projects without the desk (ADR 0091: no Open tickets box)', () => {
+    expect(boxHref({ teamId: T1, side: 'OPERATION' }, 'unassigned')).toBe(`/ops-desk?team=${T1}&tab=new`);
+    expect(boxHref({ teamId: T1, side: 'OPERATION' }, 'unassigned', false)).toBe(`/projects?team=${T1}&status=open`);
   });
 });
 
@@ -314,19 +348,20 @@ describe('Project panel: Work stage', () => {
     expect(workStageLine(stage({ line: 'QC · 100% · Salma' }))).toBe('QC · 100% · Salma');
   });
 
-  it('shows the heading, the line, the internal deadline and the open tickets', async () => {
+  it('shows the heading, the line and the internal deadline, and no ticket count (ADR 0091)', async () => {
     serve({ '/work/projects/p1/work-stage': { projectId: 'p1', workStage: stage(), openTickets: 2 } });
     wrap(<WorkStageSection projectId="p1" />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Work stage' })).toBeTruthy());
     expect(screen.getByText('In progress · 60% · Rahim')).toBeTruthy();
-    expect(screen.getByText('Internal deadline 10 Dec · Open tickets 2')).toBeTruthy();
+    expect(screen.getByText('Internal deadline 10 Dec')).toBeTruthy();
+    expect(screen.queryByText(/Open tickets/)).toBeNull();
   });
 
   it('shows "not assigned yet" when nobody has the order', async () => {
     serve({ '/work/projects/p1/work-stage': { projectId: 'p1', workStage: stage({ stageLabel: 'To do', progress: 0, assignee: null, deadlineAt: null }), openTickets: 0 } });
     wrap(<WorkStageSection projectId="p1" />);
     await waitFor(() => expect(screen.getByText('To do · not assigned yet')).toBeTruthy());
-    expect(screen.getByText('No internal deadline · Open tickets 0')).toBeTruthy();
+    expect(screen.getByText('No internal deadline')).toBeTruthy();
   });
 
   it('shows nothing with no current order or for a project the person may not open', async () => {

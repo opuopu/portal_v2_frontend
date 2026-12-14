@@ -26,6 +26,12 @@ export type RunningRow = Base & {
   progress: number | null;
   noLogToday: boolean;
   helper: boolean;
+  /** T-347: the Due soon rule (a late order is never at risk). */
+  atRisk?: boolean;
+  /** T-347: the project's thread waits on Operation (the My tickets rule). */
+  openTicket?: boolean;
+  /** T-347: the assignee and the project's helpers; the row counts for each of them. */
+  people?: Person[];
 };
 export type MaintenanceRow = Base & {
   assignees: Person[];
@@ -35,15 +41,20 @@ export type MaintenanceRow = Base & {
   orderId: string | null;
   progress: number | null;
   canAssign: boolean;
+  openTicket?: boolean;
 };
 export type DeliveredRow = Base & { orderId: string; assignee: Person | null; mine: boolean; deliveredAt: string };
 
-export type ProjectCounts = { running: number; late: number; maintenance: number; delivered: number };
+export type ProjectCounts = { running: number; late: number; maintenance: number; delivered: number; atRisk?: number; qcWaiting?: number };
+/** T-347 / ADR 0086: one row of the Lead's table. Every figure is the number of rows of that person's filtered list. */
+export type MemberRow = { person: Person; teamId: string | null; activeOrders: number; maintenance: number; late: number; atRisk: number; qcWaiting: number };
 export type MyProjects = {
   role: ProjectsRole;
   deliveredDays: number;
   counts: ProjectCounts;
   teams: ({ teamId: string; teamName: string } & ProjectCounts)[];
+  /** T-347: Lead and Manager only; empty for a Member. */
+  members?: MemberRow[];
   running: RunningRow[];
   maintenance: MaintenanceRow[];
   delivered: DeliveredRow[];
@@ -119,20 +130,40 @@ export const lastWorkText = (iso: string | null, now: number = Date.now()): stri
 
 export const deliveredText = (iso: string): string => `Delivered ${dayText(iso) ?? ''}`.trim();
 
+/** T-347: everyone a running row counts for: the assignee and the helpers (older answers: the assignee only). */
+export const rowPeople = (r: Pick<RunningRow, 'assignee' | 'people'>): Person[] => r.people ?? (r.assignee ? [r.assignee] : []);
+
 /** The people on a list's rows, by name: the Lead's Person filter. */
-export const peopleOf = (d: Pick<MyProjects, 'running' | 'maintenance' | 'delivered'>): Person[] => {
+export const peopleOf = (d: Pick<MyProjects, 'running' | 'maintenance' | 'delivered'> & { members?: MemberRow[] }): Person[] => {
   const seen = new Map<string, Person>();
-  for (const r of [...d.running, ...d.delivered]) if (r.assignee) seen.set(r.assignee.id, r.assignee);
+  for (const m of d.members ?? []) seen.set(m.person.id, m.person);
+  for (const r of d.running) for (const p of rowPeople(r)) seen.set(p.id, p);
+  for (const r of d.delivered) if (r.assignee) seen.set(r.assignee.id, r.assignee);
   for (const r of d.maintenance) for (const p of r.assignees) seen.set(p.id, p);
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** The rows of one person. Unassigned Maintenance projects stay, so the Lead can still hand them out. */
-export const forPerson = <T extends Pick<MyProjects, 'running' | 'maintenance' | 'delivered'>>(d: T, personId: string | null): Pick<MyProjects, 'running' | 'maintenance' | 'delivered'> =>
+/**
+ * The rows of one person: their own orders and the ones they help on. Unassigned Maintenance projects stay, so the
+ * Lead can still hand them out, except with `strict` (T-347: opened from a figure of the Lead's table, which counts
+ * only the person's own rows).
+ */
+export const forPerson = <T extends Pick<MyProjects, 'running' | 'maintenance' | 'delivered'>>(d: T, personId: string | null, strict = false): Pick<MyProjects, 'running' | 'maintenance' | 'delivered'> =>
   personId
     ? {
-        running: d.running.filter((r) => r.assignee?.id === personId),
-        maintenance: d.maintenance.filter((r) => r.unassigned || r.assignees.some((p) => p.id === personId)),
+        running: d.running.filter((r) => rowPeople(r).some((p) => p.id === personId)),
+        maintenance: d.maintenance.filter((r) => (!strict && r.unassigned) || r.assignees.some((p) => p.id === personId)),
         delivered: d.delivered.filter((r) => r.assignee?.id === personId),
       }
     : d;
+
+/** T-347: the one-figure filters a card or a table cell opens My projects with. */
+export type ProjectsOnly = 'late' | 'atRisk' | 'qc' | 'ticket';
+export const ONLY_LABEL: Record<ProjectsOnly, string> = { late: 'Late', atRisk: 'At risk', qc: 'QC waiting', ticket: 'Open ticket' };
+
+/** The rows a filter keeps. Late, At risk and QC are running rows; an open ticket is on a running or Maintenance row. */
+export const onlyRows = (d: Pick<MyProjects, 'running' | 'maintenance' | 'delivered'>, only: ProjectsOnly | null): Pick<MyProjects, 'running' | 'maintenance' | 'delivered'> => {
+  if (!only) return d;
+  const keep = (r: RunningRow) => (only === 'late' ? r.late : only === 'atRisk' ? !!r.atRisk : only === 'qc' ? r.stage === 'QC' : !!r.openTicket);
+  return { running: d.running.filter(keep), maintenance: only === 'ticket' ? d.maintenance.filter((r) => !!r.openTicket) : [], delivered: [] };
+};

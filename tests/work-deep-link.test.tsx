@@ -74,7 +74,7 @@ describe('deep link to a row', () => {
     state.params = new URLSearchParams();
     state.pages = [[meeting('m1')], [meeting('m2')]];
     wrap(<MeetingsView />);
-    await screen.findByText('note m1');
+    await waitFor(() => expect(document.getElementById('row-m1')).not.toBeNull());
     expect(document.querySelector('.ring-2')).toBeNull();
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });

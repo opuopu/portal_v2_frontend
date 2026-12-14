@@ -11,6 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-brand-2 active:bg-brand-pressed',
         outline: 'bg-paper text-ink shadow-card hover:bg-surface-2',
+        soft: 'bg-chip-done-bg text-chip-done-ink hover:bg-[color-mix(in_srgb,var(--chip-done-bg)_82%,var(--primary))]',
         destructive: 'bg-paper text-chip-danger-ink shadow-card hover:bg-chip-danger-bg',
         ghost: 'bg-transparent text-ink-2 hover:bg-subtle hover:text-ink',
         link: 'text-link underline-offset-4 hover:text-brand-2 hover:underline',

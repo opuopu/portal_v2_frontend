@@ -23,9 +23,8 @@ import {
 import { ageIsRed, ageText } from '@/lib/work/ops-thread';
 import type { WorkEvent } from '@/lib/work/v2';
 
-// T-301 (v4 wording 3.2): the ticket card on a bubble, the Project panel's "Open tickets" and the ticket counts.
+// T-301 (v4 wording 3.2): the ticket card on a bubble. ADR 0091: the Project panel's ticket list and the My Work ticket count are gone.
 
-const FOCUS = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
 const TICK_MS = 30_000;
 
 /** The clock of the time-left lines: one light timer, no refetch. */
@@ -213,54 +212,3 @@ export function ItemTicketState({ itemId, events }: { itemId: string; events: Wo
   );
 }
 
-/** Project panel: the heading "Open tickets" with the list, or "No open tickets." Folded like the Orders list. */
-export function OpenTickets({ projectId }: { projectId: string }) {
-  const q = useProjectTickets(projectId);
-  if (q.isLoading) return null;
-  const tickets = q.data?.tickets ?? [];
-  return (
-    <details className="mt-2 rounded-lg bg-paper shadow-card">
-      <summary className={cn('cursor-pointer px-3 py-2 font-serif text-[15px] font-semibold text-ink', FOCUS)}>
-        Open tickets{tickets.length > 0 && <span className="ml-1.5 font-sans text-[13px] font-medium text-ink-2">{tickets.length}</span>}
-      </summary>
-      {q.isError ? (
-        <p role="alert" className="border-t border-line px-3 py-2 text-[13px] text-ink-2">
-          The tickets could not be loaded.{' '}
-          <button type="button" onClick={() => void q.refetch()} className="underline">
-            Retry
-          </button>
-        </p>
-      ) : tickets.length === 0 ? (
-        <p className="border-t border-line px-3 py-2 text-[13px] text-ink-2">No open tickets.</p>
-      ) : (
-        <ul className="divide-y divide-line border-t border-line">
-          {tickets.map((t) => (
-            <li key={t.id} className="px-3 py-2 text-[13px] text-ink">
-              <p className="font-medium">{t.name}</p>
-              <TicketStateLine timing={{ openedAt: t.openedAt, dueAt: t.dueAt }} />
-              {t.ownerLine && <p className="text-xs text-ink-2">{t.ownerLine}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </details>
-  );
-}
-
-/** Home / My Work: "Open tickets <n>" from /tickets/mine, and the team's count for a Lead. Nothing at zero. */
-export function MyTicketCount({ className }: { className?: string }) {
-  const q = useMyTickets();
-  const c = q.data?.counts;
-  if (!c || (c.mine === 0 && c.team === 0)) return null;
-  return (
-    <p data-my-tickets className={cn('text-[13px] text-ink-2', className)}>
-      Open tickets <span className="font-medium text-ink">{c.mine}</span>
-      {c.team > 0 && (
-        <>
-          {' '}
-          · Team <span className="font-medium text-ink">{c.team}</span>
-        </>
-      )}
-    </p>
-  );
-}

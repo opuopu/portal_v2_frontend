@@ -3,10 +3,9 @@
 import { BrowserNotifyPrompt } from '@/components/notifications/browser-notify-prompt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth/session';
-import { MyTicketCount } from '@/components/work/ticket-card';
 import { TEXT as SHIFT_TEXT, useShiftStatus } from '@/lib/shifts';
 import { cn } from '@/lib/utils';
 import { ListHeader, ListSkeleton, MutedProjects, OpenProjectList, ProjectList, type TabKey } from '@/components/work/work-list';
@@ -21,10 +20,9 @@ import { ListFooter } from '@/components/work/list-footer';
 import { SearchGroups } from '@/components/work/search-groups';
 import { readRecent, recordRecent, type RecentProject } from '@/lib/work/recent';
 import { MaintenanceForm } from '@/components/work/maintenance-form';
-import { KamImportDialog, SYNC_STATUS_QUERY_KEY, SyncStatusNow } from '@/components/work/kam-import';
+import { KamImportDialog } from '@/components/work/kam-import';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
-import type { SyncStatus } from '@/lib/sync/types';
-import { KAM_TEXT, statusDoneText, statusLabel, type SyncStatusNowResult } from '@/lib/work/kam-import';
+import { KAM_TEXT } from '@/lib/work/kam-import';
 import { SEARCH_PAUSE_MS } from '@/components/work/work-search';
 import { mergeOwn } from '@/lib/work/history';
 import { useMutedProjects } from '@/lib/work/mutes';
@@ -49,12 +47,12 @@ import {
 } from '@/lib/work/v2';
 
 /**
- * T-323, T-333: an Operation or Sales user's My Work is "My tickets": one list of threads, waiting first. Operation
- * has no other tab; Sales keeps WIP, Maintenance and Delivered next to it.
+ * T-323, T-333: an Operation or Sales user's My Work is "My tickets": one list of threads, waiting first. ADR 0088:
+ * neither side has another list here; WIP, Maintenance and Delivered are the Projects page's status pills.
  */
 export const TICKETS_TEXT = {
-  title: 'My tickets',
-  subtitle: 'Your projects · waiting first',
+  title: 'Projects',
+  subtitle: 'Every project thread · waiting first',
 } as const;
 
 type ToastItem = {
@@ -142,16 +140,6 @@ export function MyWorkScreen({
   const ticketList = useTicketList({ side, q: term, enabled: ticketView });
   // T-333: Sales on My tickets reaches Import from KAM, the status sync and the other lists through the "..." menu.
   const salesMenu = ticketView && side === 'SALES';
-  const kamSync = useQuery({ queryKey: SYNC_STATUS_QUERY_KEY, queryFn: () => api.request<SyncStatus>('/sync/status'), enabled: salesMenu, retry: false, refetchInterval: 60_000 });
-  const syncNow = useMutation({
-    mutationFn: () => api.request<SyncStatusNowResult>('/sync/status-now', { method: 'POST', body: {} }),
-    onSuccess: (r) => {
-      notify({ text: statusDoneText(r.changed) });
-      void qc.invalidateQueries({ queryKey: SYNC_STATUS_QUERY_KEY });
-      if (r.changed > 0) for (const k of ['project', 'list', 'open-tab']) void qc.invalidateQueries({ queryKey: ['work', k] });
-    },
-    onError: (e) => notify({ text: e instanceof Error && e.message ? e.message : "Couldn't reach the server. Try again.", error: true }),
-  });
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const left = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().left;
@@ -364,22 +352,10 @@ export function MyWorkScreen({
     void syncLists();
   };
 
-  // T-333: nothing is removed from Sales, only moved: the other lists, Import from KAM and the status sync.
-  const salesMenuItems: MenuItem[] = [
-    {
-      label: KAM_TEXT.menu,
-      onSelect: () => {
-        setImportFor('');
-        setImporting(true);
-      },
-    },
-    ...(kamSync.data?.canSyncStatus
-      ? [{ label: `Sync status now · ${statusLabel(kamSync.data.lastSyncAt).replace('Status last synced: ', 'last ')}`, onSelect: () => !syncNow.isPending && syncNow.mutate() }]
-      : []),
-    { label: 'Show WIP', onSelect: () => setTab('WIP') },
-    { label: 'Show Maintenance', onSelect: () => setTab('MAINTENANCE') },
-    { label: 'Show Delivered', onSelect: () => setTab('DELIVERED') },
-  ];
+  // ADR 0088: Import from KAM is the "Add project" button beside this menu, and the WIP, Maintenance and Delivered lists
+  // are the status pills of the Projects page (a person's own threads are the Projects tab), so the menu holds only
+  // Add maintenance project, which used to sit on the Maintenance list.
+  const salesMenuItems: MenuItem[] = [{ label: 'Add maintenance project', onSelect: () => setAdding(true) }];
   const quickOptions = (['unread', 'missingAmount', 'noTeam', 'muted'] as const)
     .filter((q) => q === 'unread' || q === 'muted' || (q === 'missingAmount' && canMissing) || (q === 'noTeam' && canNoTeam))
     .map((id) => ({ id, label: QUICK_LABEL[id] }));
@@ -429,10 +405,6 @@ export function MyWorkScreen({
             onKeyDown={keyResize}
             className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize hover:bg-brand/20 focus-visible:bg-brand/30 focus-visible:outline-none min-[800px]:block"
           />
-          {/* T-301: my open tickets (and my team's, for a Lead), from /tickets/mine. */}
-          {/* T-306: Sales reads the same counts on the Home card "Open tickets". */}
-          {/* T-326: Operation reads the one ticket count on the filters of its list instead. */}
-          {side !== 'SALES' && !tickets && <MyTicketCount className="px-4 pt-2" />}
           <ListHeader
             title={tickets ? TICKETS_TEXT.title : undefined}
             showTabs={side !== 'OPERATION' && !ticketView}
@@ -527,10 +499,8 @@ export function MyWorkScreen({
                   </Button>
                 )}
               </div>
-              <SyncStatusNow notify={notify} compact />
             </div>
           )}
-          {!(side === 'SALES' || superAdmin) && !tickets && <SyncStatusNow notify={notify} className="shrink-0 border-b border-line px-4 py-2" />}
           {updates.count > 0 && (
             <button
               type="button"

@@ -188,22 +188,9 @@ function RowTitle({ p, bold = false, trailing }: { p: ProjectHead; bold?: boolea
 
 const RowAvatar = ({ p }: { p: ProjectHead }) => <Avatar name={rowTitle(p)} letter={rowLetter(p)} size={40} className="bg-subtle !text-ink-2" />;
 
-function CloseRowButton({ name, onClick }: { name: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={`Close ${name}`}
-      onClick={onClick}
-      className="m-2 h-7 self-start rounded-full border border-line bg-paper px-3 text-[12px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      Close
-    </button>
-  );
-}
-
 /**
  * ADR 0056: the Open tab is one list of every open project, latest activity first (the server's order, the same for
- * both sides). Calm rows (ADR 0045, no chips): the latest line, the New chip, the new-activity dot, Close when allowed.
+ * both sides). Calm rows (ADR 0045, no chips): the latest line, the New chip, the new-activity dot. ADR 0085: no Close.
  * `byTeam` groups the rows under team headings, keeping the order inside each group.
  */
 export function OpenProjectList({
@@ -212,7 +199,6 @@ export function OpenProjectList({
   meId,
   byTeam = false,
   onOpen,
-  onClose,
   emptyText = 'No open projects.',
 }: {
   /** T-283: a Sales member off shift, or on shift with nothing open, gets another line. */
@@ -222,7 +208,7 @@ export function OpenProjectList({
   meId?: string;
   byTeam?: boolean;
   onOpen: (r: OpenProjectRow) => void;
-  /** T-320: no longer passed by My Work (Close lives in the project's menu); kept for other lists. */
+  /** ADR 0085: Close project is gone; still accepted from older callers and ignored. */
   onClose?: (projectId: string) => void;
 }) {
   if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">{emptyText}</p>;
@@ -255,7 +241,6 @@ export function OpenProjectList({
                       </span>
                     </span>
                   </button>
-                  {r.canClose && onClose && <CloseRowButton name={rowTitle(r)} onClick={() => onClose(r.id)} />}
                 </li>
               );
             })}
