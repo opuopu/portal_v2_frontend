@@ -87,17 +87,12 @@ describe('T-337 · Sent to client', () => {
     line: 'Waiting on Sales · 3m', canAct: true, canClear: true, canSendToClient: true, canResolveIssue: false, reopenable: null,
   };
 
-  it('is hidden while client updates are off, and shown when on', async () => {
+  it('ADR 0095 §5: shows next to Acknowledged and Done even while client updates are off', async () => {
     route({ clientUpdates: false, ai: false });
     wrap(<TurnButtons projectId="p1" turn={turn} />);
-    await screen.findByRole('button', { name: 'Done' });
-    await waitFor(() => expect(asked('/auth/me/access')).toBe(true));
-    expect(screen.queryByRole('button', { name: 'Sent to client' })).toBeNull();
-    cleanup();
-    request.mockReset();
-    route({ clientUpdates: true, ai: false });
-    wrap(<TurnButtons projectId="p1" turn={turn} />);
-    expect(await screen.findByRole('button', { name: 'Sent to client' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
   });
 });
 

@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { useFeatures } from '@/lib/auth/features';
 import { cn } from '@/lib/utils';
 import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, type TurnAction } from '@/lib/work/ops-thread';
 import { fetchWorkStage, workStageKey, type ProjectWorkStage, type ThreadTurn } from '@/lib/work/sales-desk';
@@ -292,13 +291,12 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
   const [busy, setBusy] = useState<TurnAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   // T-337: Sent to client is part of FEATURE_CLIENT_UPDATES (the server also sends canSendToClient false).
-  const { clientUpdates } = useFeatures();
   // Close lives in the thread's ⋯ menu (always there); under the message only the receiver's answers show.
   if (!turn.canAct) return null;
   // 2026-12-14: an answer already pressed on this message is not offered again; its log line sits under the message.
   const pressed = new Set<string>(turn.marked ?? []);
   const offer = (action: TurnAction) => !pressed.has(action);
-  const showSent = turn.canSendToClient && clientUpdates && offer('SENT_TO_CLIENT');
+  const showSent = turn.canSendToClient && offer('SENT_TO_CLIENT');
   if (!offer('ACKNOWLEDGED') && !offer('DONE') && !showSent && !error) return null;
   const act = async (action: TurnAction) => {
     setBusy(action);
