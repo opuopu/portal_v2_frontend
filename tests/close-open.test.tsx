@@ -165,4 +165,31 @@ describe('own post refreshes the Open list', () => {
     await waitFor(() => expect(synced).toHaveBeenCalled());
     off();
   });
+
+  it('Close ticket is always in the More actions menu and posts CLEAR, so nobody has to reply first', async () => {
+    vi.resetModules();
+    const base = {
+      project: head, mySide: 'SALES', readOnly: false, issueOpen: false, nextMeeting: null, lastEventId: '1', syncedAt: new Date().toISOString(),
+      items: [], events: [], open: true, canClose: true,
+    };
+    const request = vi.fn(async (path: string, _init?: unknown) => {
+      if (path === '/work/quick-phrases') return { SALES: [], OPERATION: [] };
+      if (path === '/notifications/read-item') return { count: 0 };
+      return base;
+    });
+    vi.doMock('../src/lib/api', async () => ({ ...(await vi.importActual<typeof import('../src/lib/api')>('../src/lib/api')), api: { request, requestFull: async (p: string) => ({ data: await request(p), meta: null }) } }));
+    vi.doMock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), openAttachment: vi.fn() }));
+    const RQ = await import('@tanstack/react-query');
+    const { ProjectPane } = await import('../src/components/work/work-project');
+    const notify = vi.fn();
+    render(
+      <RQ.QueryClientProvider client={new RQ.QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
+      </RQ.QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close ticket' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
+  });
 });

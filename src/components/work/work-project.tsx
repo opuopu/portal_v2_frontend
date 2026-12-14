@@ -22,9 +22,9 @@ import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Cha
 import { KAM_TEXT, dhakaTime, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
-import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnButtons, useWorkStage } from '@/components/work/ops-header';
+import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnButtons, useTurnDone, useWorkStage } from '@/components/work/ops-header';
 import { Dialog } from '@/components/ui/dialog';
-import { MY_TICKET_LIST_KEY, phrasesFor, type QuickPhrase } from '@/lib/work/ops-thread';
+import { MY_TICKET_LIST_KEY, phrasesFor, postTurn, type QuickPhrase } from '@/lib/work/ops-thread';
 import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
 import { invalidateTickets } from '@/lib/work/tickets';
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
@@ -490,7 +490,23 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   // T-333 / ADR 0070, T-339 / ADR 0073: the buttons under the latest message (the receiver's Acknowledged and Done,
   // Clear for either side).
   const turn = stageQ.data?.turn;
-  const turnSlot = (turn?.canAct || turn?.canClear) && turn.latestItemId ? { itemId: turn.latestItemId, node: <TurnButtons projectId={projectId} turn={turn} /> } : null;
+  const turnSlot = turn?.canAct && turn.latestItemId ? { itemId: turn.latestItemId, node: <TurnButtons projectId={projectId} turn={turn} /> } : null;
+  // Close ticket is always in the ⋯ menu for anyone who works on the thread, whoever the thread waits on, so nobody
+  // has to reply first. The server answers when there is nothing open to close.
+  const turnDone = useTurnDone(projectId);
+  const [closing, setClosing] = useState(false);
+  const closeTicket = async () => {
+    setClosing(true);
+    try {
+      const r = await postTurn(projectId, 'CLEAR');
+      turnDone(r?.turn);
+      notify({ text: 'Ticket closed' });
+    } catch (e) {
+      notify({ text: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't close the ticket. Try again.", error: true });
+    } finally {
+      setClosing(false);
+    }
+  };
 
   // A header count jumps to the first ticket of its bucket; a system ticket has no message, so Details opens instead.
   const jumpToTicket = (itemId: string | null) => {
@@ -587,6 +603,7 @@ export function ProjectPane({ projectId, focusId, notify, offline, onBack }: { p
   const empty = view.items.length === 0 && view.events.length === 0;
   // T-320: Sync from KAM and Mute live in the "More actions" menu (ADR 0085: no Close project). A press while one is running is ignored.
   const moreItems: MenuItem[] = [
+    ...(mySide ? [{ label: closing ? 'Closing…' : 'Close ticket', onSelect: () => void (closing || closeTicket()) }] : []),
     ...(view.canKamFill
       ? [
           {

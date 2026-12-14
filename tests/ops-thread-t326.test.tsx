@@ -606,7 +606,7 @@ describe('whose turn (T-333)', () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith('/tickets/tk9/reopen', { method: 'POST', body: { reason: 'Still the old colour' } }));
   });
 
-  it('T-339: shows Acknowledged · Done · Close under the latest message for the receiver, Sent to client for Sales, Close only for the sender', async () => {
+  it('shows Acknowledged · Done under the latest message for the receiver and Sent to client for Sales; Close is in the ⋯ menu, never here', async () => {
     request.mockResolvedValue({ turn: turn({ side: null, canAct: false }) });
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const slot = (t: ThreadTurn) => ({ itemId: 'i1', node: <TurnButtons projectId="p1" turn={t} /> });
@@ -621,7 +621,7 @@ describe('whose turn (T-333)', () => {
     expect(screen.queryByRole('button', { name: 'On it' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Noted' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'DONE' } }));
@@ -633,7 +633,7 @@ describe('whose turn (T-333)', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
-    // The sender: the thread waits on the other side, so only Close shows (ADR 0085: it sends CLEAR).
+    // The sender: the thread waits on the other side, so nothing shows under the message.
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <TurnSlot.Provider value={slot(turn({ canAct: false, canClear: true }))}>
@@ -641,10 +641,7 @@ describe('whose turn (T-333)', () => {
         </TurnSlot.Provider>
       </QueryClientProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
+    expect(screen.queryByRole('group', { name: 'Reply to this message' })).toBeNull();
   });
 
   it('has no status control, and keeps only the turn, Sent to client and Resolved grey lines', () => {

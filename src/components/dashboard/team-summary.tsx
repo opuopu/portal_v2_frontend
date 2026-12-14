@@ -90,6 +90,8 @@ export type StatBox = {
   key: string;
   label: string;
   value: number;
+  /** What the big figure shows when it is not the bare value ("1 / 2"); `value` still names it and sets the tone. */
+  display?: string;
   icon: LucideIcon;
   tint: string;
   tone?: Tone;
@@ -109,7 +111,7 @@ export function StatBoxes({ boxes, label = 'Summary', className }: { boxes: Stat
       {boxes.map((b) => {
         const tone = toneOf(b.tone, b.value);
         const cls = statBoxClass({ link: true, current: b.current });
-        const body = <StatBody value={b.value} label={b.label} hint={b.hint} icon={b.icon} tint={b.tint} tone={tone} />;
+        const body = <StatBody value={b.display ?? b.value} label={b.label} hint={b.hint} icon={b.icon} tint={b.tint} tone={tone} />;
         const name = `${b.label}: ${b.value}`;
         const shared = { 'aria-label': name, 'data-tone': tone ?? undefined, 'data-box': b.key, className: cls };
         if (b.onSelect)

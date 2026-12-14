@@ -153,7 +153,7 @@ export function OpsThreadHeader({
 // ───────── T-333 / ADR 0070: whose turn ─────────
 
 /** Write the new turn into the work-stage answer at once, then ask every count again. */
-const useTurnDone = (projectId: string) => {
+export const useTurnDone = (projectId: string) => {
   const qc = useQueryClient();
   return (turn?: ThreadTurn) => {
     if (turn) qc.setQueryData<ProjectWorkStage>(workStageKey(projectId), (cur) => (cur ? { ...cur, turn } : cur));
@@ -293,7 +293,8 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
   const [error, setError] = useState<string | null>(null);
   // T-337: Sent to client is part of FEATURE_CLIENT_UPDATES (the server also sends canSendToClient false).
   const { clientUpdates } = useFeatures();
-  if (!turn.canAct && !turn.canClear) return null;
+  // Close lives in the thread's ⋯ menu (always there); under the message only the receiver's answers show.
+  if (!turn.canAct) return null;
   const act = async (action: TurnAction) => {
     setBusy(action);
     setError(null);
@@ -321,7 +322,6 @@ export function TurnButtons({ projectId, turn }: { projectId: string; turn: Thre
     <div data-turn-buttons role="group" aria-label="Reply to this message" className="flex flex-wrap items-center gap-1.5">
       {turn.canAct && btn('ACKNOWLEDGED', 'Acknowledged')}
       {turn.canAct && btn('DONE', 'Done')}
-      {turn.canClear && btn('CLEAR', 'Close')}
       {turn.canSendToClient && clientUpdates && btn('SENT_TO_CLIENT', 'Sent to client')}
       {error && (
         <span role="alert" className="text-[12px] text-chip-danger-ink">
