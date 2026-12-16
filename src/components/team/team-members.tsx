@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { errorText, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
+import { errorText, leadersOf, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
 import { FilterPills } from '@/components/ui/page';
 import { AddMember } from './add-member';
 import { SelectField } from './select-field';
@@ -25,12 +25,12 @@ export const statusLabel = (m: OrgMember): 'Blocked' | 'Must change password' | 
 const formatLogin = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never');
 
 /** The one-time password. It is not kept anywhere after the dialog closes. */
-export function TempPasswordDialog({ name, result, onClose }: { name: string; result: TempPassword; onClose: () => void }) {
+export function TempPasswordDialog({ name, employeeId, result, onClose }: { name: string; employeeId?: string; result: TempPassword; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <Dialog title="Temporary password" onClose={onClose}>
       <div className="space-y-3">
-        <p>Share this temporary password with {name}. It won&apos;t be shown again.</p>
+        <p>Share this temporary password with {name}. It won&apos;t be shown again.{employeeId ? ` They log in with the employee ID ${employeeId}.` : ''}</p>
         <p className="rounded-md border border-line bg-surface px-3 py-2 tabular-nums text-sm break-all" data-testid="temp-password">
           {result.temporaryPassword}
         </p>
@@ -59,24 +59,30 @@ export function TempPasswordDialog({ name, result, onClose }: { name: string; re
   );
 }
 
-/** Add a new person to a team: name, email, employee ID, optional designation. Shows the password once. */
+/** Add a new person to a team or any other unit (ADR 0099): name, employee ID, optional email and designation, and, where the caller may appoint one, the role. Shows the password once. */
 export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The main action of the panel: a filled button. */ primary?: boolean }) {
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [designationId, setDesignationId] = useState('');
-  const [result, setResult] = useState<{ name: string; value: TempPassword } | null>(null);
+  const bdt = team.type === 'DEPARTMENT' && team.departmentKind === 'BDT';
+  // Sales and Operation as departments have no leader; their teams and sub-departments do.
+  const leaderLabel = team.canAppointHead && (team.type !== 'DEPARTMENT' || bdt) ? (bdt ? 'Leader' : HEAD_LABEL[team.type]) : null;
+  const [leads, setLeads] = useState(false);
+  const current = leadersOf(team);
+  const [result, setResult] = useState<{ name: string; employeeId: string; value: TempPassword } | null>(null);
   const qc = useQueryClient();
   const designations = useDesignations();
   const add = useMutation({
     mutationFn: () =>
       api.request<{ user: { fullName?: string }; temporaryPassword: string; tempPasswordExpiresAt: string }>(`/teams/${team.id}/members`, {
         method: 'POST',
-        body: { fullName: fullName.trim(), email: email.trim(), employeeId: employeeId.trim(), ...(designationId ? { designationId } : {}) },
+        body: { fullName: fullName.trim(), ...(email.trim() ? { email: email.trim() } : {}), employeeId: employeeId.trim(), ...(designationId ? { designationId } : {}), ...(leads && leaderLabel ? { position: bdt ? 'MANAGER' : 'HEAD' } : {}) },
       }),
     onSuccess: (data) => {
-      setResult({ name: data.user?.fullName ?? fullName.trim(), value: data });
+      setResult({ name: data.user?.fullName ?? fullName.trim(), employeeId: employeeId.trim(), value: data });
+      setLeads(false);
       setOpen(false);
       setFullName('');
       setEmail('');
@@ -85,7 +91,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
       void qc.invalidateQueries({ queryKey: ['org-tree'] });
     },
   });
-  const ready = fullName.trim() && email.trim() && employeeId.trim();
+  const ready = fullName.trim() && employeeId.trim();
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   return (
     <>
@@ -106,7 +112,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
             className="mb-3"
           />
           {mode === 'existing' ? (
-            <AddMember startOpen onClose={() => setOpen(false)} unitId={team.id} unitName={team.name} />
+            <AddMember startOpen onClose={() => setOpen(false)} unitId={team.id} unitName={team.name} headLabel={team.type !== 'DEPARTMENT' ? (leaderLabel ?? undefined) : undefined} />
           ) : (
           <form
             className="space-y-3"
@@ -123,9 +129,10 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
             </div>
             <div className="space-y-1.5">
               <label htmlFor="am-email" className="text-[13px] font-medium">
-                Email
+                Email (optional)
               </label>
               <Input placeholder="name@company.com" id="am-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+              <p className="text-[12px] text-ink-3">Without an email the person cannot reset a forgotten password alone; you reset it for them.</p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="am-eid" className="text-[13px] font-medium">
@@ -141,6 +148,15 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
               placeholder="None"
               options={(designations.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
             />
+            {leaderLabel && (
+              <label className="flex items-start gap-2 text-[13px] text-ink">
+                <input type="checkbox" className="mt-0.5" checked={leads} onChange={(e) => setLeads(e.target.checked)} />
+                <span>
+                  Make this person the {leaderLabel.toLowerCase()}
+                  {leads && current.length > 0 && !team.severalLeaders && <span className="block text-[12px] text-ink-3">{current.map((m) => m.name).join(', ')} becomes a member.</span>}
+                </span>
+              </label>
+            )}
             {add.isError && (
               <p role="alert" className="text-[13px] text-late-text">
                 {errorText(add.error)}
@@ -158,7 +174,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
           )}
         </Dialog>
       )}
-      {result && <TempPasswordDialog name={result.name} result={result.value} onClose={() => setResult(null)} />}
+      {result && <TempPasswordDialog name={result.name} employeeId={result.employeeId} result={result.value} onClose={() => setResult(null)} />}
     </>
   );
 }
@@ -219,7 +235,7 @@ function useAccountActions(member: OrgMember): { items: MenuItem[]; error: strin
  */
 function MemberMenu({ unit, member, me, otherTeams, account }: { unit: OrgUnitNode; member: OrgMember; me?: OrgMe; otherTeams: OrgUnitNode[]; account: boolean }) {
   const router = useRouter();
-  const ship = useMembershipActions(unit, member, otherTeams);
+  const ship = useMembershipActions(unit, member, otherTeams, me?.systemRole === 'SUPER_ADMIN');
   const acct = useAccountActions(member);
   const safe = ship.items.filter((i) => !i.danger);
   const danger = ship.items.filter((i) => i.danger);
@@ -247,7 +263,7 @@ function MemberMenu({ unit, member, me, otherTeams, account }: { unit: OrgUnitNo
   );
 }
 
-const ORDER: Record<Position, number> = { HEAD: 0, DEPUTY: 1, MEMBER: 2 };
+const ORDER: Record<Position, number> = { HEAD: 0, MANAGER: 0, DEPUTY: 1, MEMBER: 2 };
 
 /**
  * The members of one unit: name, designation, role and, where the server sends it, account status and last login.
@@ -279,7 +295,7 @@ export function MembersTable({
     return <p className="rounded-lg bg-surface px-4 py-6 text-center text-sm text-ink-2">No one here yet.{canAdd ? ' Use Add member to start.' : ''}</p>;
   }
   return (
-    <div className="rounded-lg border border-line">
+    <div className="rounded-lg border border-line max-sm:overflow-x-auto">
       <Table>
         <thead>
           <tr>
@@ -317,14 +333,14 @@ export function MembersTable({
                   </span>
                 </Td>
                 <Td className="hidden text-ink-2 lg:table-cell">{m.designation ?? ''}</Td>
-                <Td>{m.position === 'MEMBER' ? <span className="text-[13px] text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
+                <Td>{m.position === 'MEMBER' ? <span className="text-[13px] text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' || m.position === 'MANAGER' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
                 {showToday && (
                   <Td>
                     {showStatus && label !== 'Active' ? (
                       <Chip tone={label === 'Blocked' ? 'danger' : 'warn'}>{label}</Chip>
                     ) : off || showStatus ? (
                       <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
-                        <span aria-hidden className={cn('h-2 w-2 rounded-full', off ? 'bg-chip-warn-ink' : 'bg-mine')} />
+                        <span aria-hidden className={cn('h-2 w-2 rounded-full', off ? 'bg-chip-warn-ink' : 'bg-brand')} />
                         {off ? 'Off today' : 'Active'}
                       </span>
                     ) : null}

@@ -140,9 +140,9 @@ describe('menu and landing', () => {
     expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk']);
   });
 
-  it('has no Dashboard or Sales desk item: the Super Admin keeps the Ops desk, a Sales Lead gets My dashboard', () => {
+  it('gives the Super Admin Dashboard first (ADR 0098) and a Sales Lead My dashboard', () => {
     render(<Nav menu={['my-work']} desk home={homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN'))} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk']);
+    expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk']);
     cleanup();
     render(<Nav menu={['my-work']} home={homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }))} />);
     expect(labels()[0]).toBe('My dashboard');
@@ -162,14 +162,14 @@ describe('menu and landing', () => {
     expect(homeItem(acc({}))).toBeNull();
     expect(homeItem(acc({ canUseOpsDesk: true }))).toBeNull();
     // The role alone is not enough: the server's flag decides.
-    expect(homeItem(acc({}, 'SUPER_ADMIN'))).toBeNull();
+    expect(homeItem(acc({}, 'SUPER_ADMIN'))).toBe('company');
     // Nobody on the Operation side gets "Sales desk": a Deputy (team summary, no desk), a member, the backup, a Lead.
     expect(homeItem(acc({ canSeeDashboard: true, isOpsMember: true }))).toBeNull();
     expect(homeItem(acc({ isOpsMember: true }))).toBeNull();
     expect(homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }))).toBeNull();
     expect(homeItem(acc({ canSeeDashboard: true }))).toBeNull();
     expect(homeItem(acc({ canSeeSalesDesk: true }))).toBe('mine');
-    expect(homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }, 'SUPER_ADMIN'))).toBeNull();
+    expect(homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }, 'SUPER_ADMIN'))).toBe('company');
     expect(landingPath(undefined)).toBe('/my-work');
     expect(landingPath(acc({}))).toBe('/my-work');
     // T-323: everyone on the Operation side lands on My dashboard: the backup standing in (the desk, no team
@@ -178,9 +178,9 @@ describe('menu and landing', () => {
     expect(landingPath(acc({ canSeeDashboard: false, canUseOpsDesk: true }))).toBe('/ops-desk');
     expect(landingPath(acc({ isOpsMember: true }))).toBe('/ops-desk');
     expect(landingPath(acc({ canSeeDashboard: true, isOpsMember: true }))).toBe('/ops-desk');
-    // ADR 0093: no company dashboard. The Super Admin lands on the Ops desk; only Sales lands on /dashboard.
-    expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }, 'SUPER_ADMIN'))).toBe('/ops-desk');
-    expect(landingPath(acc({ canSeeDashboard: true }, 'SUPER_ADMIN'))).toBe('/my-work');
+    // ADR 0098: the Super Admin lands on the company dashboard.
+    expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true, isOpsMember: true }, 'SUPER_ADMIN'))).toBe('/dashboard');
+    expect(landingPath(acc({ canSeeDashboard: true }, 'SUPER_ADMIN'))).toBe('/dashboard');
     expect(landingPath(acc({ canSeeDashboard: true, canUseOpsDesk: true }))).toBe('/ops-desk');
     expect(landingPath(acc({ canSeeDashboard: true }))).toBe('/my-work');
     expect(landingPath(acc({ canSeeSalesDesk: true }))).toBe('/dashboard');
@@ -200,7 +200,7 @@ describe('menu and landing', () => {
   };
 
   it('lands each kind of person on their own page from "/", without asking the dashboard', async () => {
-    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/ops-desk');
+    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/dashboard');
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/ops-desk');
     expect(await land({ canSeeSalesDesk: true })).toBe('/dashboard');
     expect(await land({})).toBe('/my-work');

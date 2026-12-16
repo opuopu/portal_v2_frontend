@@ -4,7 +4,7 @@ import { FilterPills } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
 import {
   TAB_STATUSES,
-  deadlineLabel,
+  projectDeadline,
   formatMoney,
   statusLabel,
   type Project,
@@ -107,7 +107,7 @@ export function ProjectTable({ children, dim }: { children: React.ReactNode; dim
 
 /** One project in the list: client, profile, amount, phase and deadline, and nothing else. */
 export function ProjectRow({ project, now }: { project: Project; now?: Date }) {
-  const deadline = deadlineLabel(project.deadlineAt, now);
+  const deadline = projectDeadline(project, now);
   return (
     <li>
       <Link

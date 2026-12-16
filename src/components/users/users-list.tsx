@@ -21,11 +21,12 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
   const search = q.trim();
 
   const list = useInfiniteQuery({
-    queryKey: ['users', view, search],
+    queryKey: ['users', view, search, unit],
     initialPageParam: 1,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ page: String(pageParam), limit: String(LIMIT) });
       if (search) p.set('q', search);
+      if (unit) p.set('unitId', unit);
       if (view === 'DELETED') p.set('deleted', 'true');
       else p.set('status', view);
       return api.request<ListedUser[]>(`/users?${p.toString()}`);
@@ -34,10 +35,7 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
     getNextPageParam: (last, all) => (last.length === LIMIT ? all.length + 1 : undefined),
   });
 
-  const unitName = units.find((u) => u.id === unit)?.name;
-  const rows = (list.data?.pages.flat() ?? []).filter(
-    (u) => !unitName || u.teamName === unitName || u.departmentName === unitName,
-  );
+  const rows = list.data?.pages.flat() ?? [];
 
   return (
     <div className="flex flex-col gap-5">

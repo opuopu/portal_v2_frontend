@@ -20,7 +20,9 @@ import { FilterPills, PageHeader } from '@/components/ui/page';
 import { MeetingRecordingPanel, MeetingTasksList } from '@/components/ai/meeting-recording';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { TeamFilter } from '@/components/work/work-filters';
+import { SideFilters } from '@/components/work/side-filters';
 import { useWorkFilters } from '@/lib/work/filters';
+import { useSideFilters } from '@/lib/work/side-filters';
 import { COUNTS_KEY, clock, type MeetingList, type MeetingRow } from '@/lib/work/v2';
 
 type When = 'upcoming' | 'past';
@@ -142,16 +144,18 @@ export function MeetingsView() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const f = useWorkFilters('meetings');
+  // ADR 0098: the Super Admin filters by Operation and Sales team instead of the one mixed list.
+  const sf = useSideFilters();
   // ADR 0043: /meetings?meeting=<id> opens the page that holds that meeting, scrolls to it and rings it for 3 seconds.
   const target = useSearchParams()?.get('meeting') ?? null;
   // T-323: numbered pages. `null` means "the page that holds the linked meeting", until the person picks a page or a filter.
   const [page, setPage] = useState<number | null>(target ? null : 1);
   const top = useRef<HTMLElement>(null);
   const q = useQuery({
-    queryKey: ['work', 'meetings', when, f.teamKey, project?.id ?? '', from, to, page ?? `find:${target}`],
+    queryKey: ['work', 'meetings', when, sf.on ? sf.key : f.teamKey, project?.id ?? '', from, to, page ?? `find:${target}`],
     queryFn: async () => {
       const load = (n: number) => {
-        const sp = f.apply(new URLSearchParams({ when }), false);
+        const sp = sf.on ? sf.apply(new URLSearchParams({ when })) : f.apply(new URLSearchParams({ when }), false);
         if (project) sp.set('projectId', project.id);
         if (from) sp.set('from', from);
         if (to) sp.set('to', to);
@@ -172,7 +176,7 @@ export function MeetingsView() {
     },
     // The old rows stay, dimmed, while the next page or filter loads, so the list does not jump.
     placeholderData: keepPreviousData,
-    enabled: f.ready,
+    enabled: f.ready && sf.ready,
   });
   const counts = q.data?.data.counts;
   const items = q.data?.data.items ?? [];
@@ -195,7 +199,7 @@ export function MeetingsView() {
   return (
     <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <PageHeader title="Meetings" subtitle="Client calls on your projects." />
+        <PageHeader title="Meetings" subtitle={sf.on ? 'Client calls on every project.' : 'Client calls on your projects.'} />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <FilterPills
             label="Filter"
@@ -206,7 +210,8 @@ export function MeetingsView() {
               setPage(1);
             }}
           />
-          {f.teams.length > 0 && (
+          {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
+          {!sf.on && f.teams.length > 0 && (
             <div className="w-full sm:w-64">
               <TeamFilter
                 teams={f.teams}
@@ -252,7 +257,7 @@ export function MeetingsView() {
             <EmptyState text={`No ${when} meetings.`} />
           </div>
         ) : (
-          <div aria-busy={q.isPlaceholderData} className={cn('overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
+          <div aria-busy={q.isPlaceholderData} className={cn('relative overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
             <table aria-label="Meetings" className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-line">

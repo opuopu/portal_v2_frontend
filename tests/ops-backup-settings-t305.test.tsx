@@ -290,7 +290,7 @@ describe('Profiles · Default Ops team', () => {
         const path = String(url).replace(/^https?:\/\/[^/]+(\/api\/v1)?/, '');
         const method = init?.method ?? 'GET';
         calls.push({ path, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        if (path === '/profile-stations/teams') return ok({ teams: [{ id: 's1', name: 'Alpha' }] });
+        if (path === '/profiles/options') return ok({ teams: [{ id: 's1', name: 'Alpha' }], moveTeams: [{ id: 's1', name: 'Alpha' }], canAddWithoutTeam: true, canSetOpsTeam: true, unassigned: [] });
         if (path.startsWith('/profiles/manage')) return ok(ROWS, { limit: 50, nextCursor: null });
         if (path.startsWith('/profiles/log')) return ok([], { limit: 20, nextCursor: null });
         if (path === '/org-units/tree')
@@ -332,7 +332,7 @@ describe('Profiles · Default Ops team', () => {
     setAccess('MEMBER', { isTeamLead: true });
     const calls = stub();
     wrap(<ProfilesPage />);
-    expect(await screen.findByText('Only a Super Admin or a Sales Manager can open Profiles.')).toBeTruthy();
+    expect(await screen.findByText('Only Super Admin, BDT and Sales Leads can open Profiles.')).toBeTruthy();
     expect(calls.some((c) => c.path.startsWith('/profiles/manage'))).toBe(false);
   });
 });

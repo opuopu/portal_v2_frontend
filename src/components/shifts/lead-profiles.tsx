@@ -159,7 +159,9 @@ function ProfileRow({
 }
 
 /** The board for both roles. The People panel and the Lead tools show only to someone who leads a team on it. */
-export function ProfilesCover({ data }: { data: BoardData }) {
+export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardData; /** ADR 0098: the Super Admin's Sales team filter. */ filter?: ReactNode; /** For the Super Admin, who sees every team: fold "Free, all clear" and the people who are off, and count the teams instead of naming them. */ foldFree?: boolean }) {
+  const [freeOpen, setFreeOpen] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [station, setStation] = useState('');
   const [query, setQuery] = useState('');
@@ -204,12 +206,14 @@ export function ProfilesCover({ data }: { data: BoardData }) {
         })
         .filter((c) => (c.byName && (!station || c.holds.length > 0)) || (!c.byName && c.holds.length > 0));
   const awayShown = station || !lead ? [] : away.filter((p) => hit(p.member.name));
+  const offShown = awayShown.filter((p) => !isRostered(p));
+  const foldOff = foldFree && !offOpen && !q && offShown.length > 0;
   const filtering = !!q || !!station;
   const nothing = filtering && cover.length === 0 && held.length === 0 && free.length === 0 && onShiftShown.length === 0 && awayShown.length === 0;
 
   // The line under the title: the viewer's own shift when they are on one, then the team.
   const mine = me ? personOf.get(me)?.member : undefined;
-  const teamNames = data.teams.map((t) => t.name).filter(Boolean).join(', ');
+  const teamNames = foldFree && data.teams.length > 3 ? `${data.teams.length} Sales teams` : data.teams.map((t) => t.name).filter(Boolean).join(', ');
   const subtitle = [mine?.shift ? `${mine.shift.name} shift` : '', mine?.shift ? `${clock(mine.shift.startedAt)} – ${clock(mine.shift.plannedEndAt)}` : '', teamNames].filter(Boolean).join(' · ');
 
   const take = (row: BoardRow) => {
@@ -294,6 +298,7 @@ export function ProfilesCover({ data }: { data: BoardData }) {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          {filter}
           {stations.length > 0 && (
             <div role="group" aria-label="Station" className="flex max-w-full flex-wrap gap-1 rounded-full bg-paper p-1 shadow-card">
               {[['', LIVE_TEXT.allStations] as [string, string], ...stations].map(([id, name]) => (
@@ -452,6 +457,10 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                   <p className="px-4 pb-3 text-sm text-ink-2">{LIVE_TEXT.noProfiles}</p>
                 ) : free.length === 0 ? (
                   <p className="px-4 pb-3 text-sm text-ink-2">{BOARD_TEXT.allHeld}</p>
+                ) : foldFree && !freeOpen && !query.trim() ? (
+                  <button type="button" onClick={() => setFreeOpen(true)} className={cn('mx-4 mb-3 rounded text-[13px] font-medium text-brand underline-offset-4 hover:underline', ring)}>
+                    Show {plural(free.length, 'free profile')}
+                  </button>
                 ) : (
                   <ul aria-label="Free profiles" className="divide-y divide-line/70">
                     {free.map((row) => {
@@ -507,12 +516,19 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                 <span className="text-[12px] text-ink-3">{COVER_TEXT.peopleHint}</span>
               </div>
               {onShiftShown.length === 0 && awayShown.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-ink-2">{LIVE_TEXT.nobodyOnShift}</p>
+                <p className="px-4 py-4 text-sm text-ink-2">{foldFree ? 'Nobody is on shift in these teams now. People show here when they start a shift.' : LIVE_TEXT.nobodyOnShift}</p>
               ) : (
                 <ul aria-label={COVER_TEXT.people} className="divide-y divide-line/70">
                   {onShiftShown.map(({ person, holds }) => personRow(person, 'on', holds))}
                   {awayShown.filter(isRostered).map((p) => personRow(p, 'not-started'))}
-                  {awayShown.filter((p) => !isRostered(p)).map((p) => personRow(p, 'off'))}
+                  {!foldOff && offShown.map((p) => personRow(p, 'off'))}
+                  {foldOff && (
+                    <li className="px-4 py-3">
+                      <button type="button" onClick={() => setOffOpen(true)} className={cn('rounded text-[13px] font-medium text-brand underline-offset-4 hover:underline', ring)}>
+                        Show {offShown.length} {offShown.length === 1 ? 'person' : 'people'} off today
+                      </button>
+                    </li>
+                  )}
                 </ul>
               )}
             </section>

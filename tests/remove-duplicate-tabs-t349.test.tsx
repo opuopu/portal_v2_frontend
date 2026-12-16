@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // T-349 / ADR 0088: each list has one entry point; old entry points lead to the kept one.
 
 const nav = vi.hoisted(() => ({ redirect: vi.fn() }));
-vi.mock('next/navigation', () => ({ redirect: nav.redirect, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({ redirect: nav.redirect, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => null, usePathname: () => '/' }));
 vi.mock('../src/lib/api', () => ({ api: { request: vi.fn(), requestFull: vi.fn() }, ApiError: class extends Error {} }));
 vi.mock('../src/lib/auth/access', () => ({ useAccess: vi.fn() }));
 vi.mock('../src/lib/org/org', () => ({ errorText: () => '', useOrgTree: () => ({ data: { units: [] } }) }));

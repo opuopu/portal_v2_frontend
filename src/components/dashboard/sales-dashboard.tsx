@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { seesDashboard, seesSalesDesk, useAccess } from '@/lib/auth/access';
+import { AdminDashboardScreen } from './admin-dashboard';
 import { landingPath } from '@/lib/work/dashboard';
 import { SalesLeadDashboard } from './sales-lead-dashboard';
 import { SalesMemberDashboard } from './sales-member-dashboard';
@@ -38,9 +39,11 @@ export function DashboardHome({ team, box }: { team?: string | null; box?: strin
   const router = useRouter();
   const a = access.data;
   const sales = !!a && a.systemRole !== 'SUPER_ADMIN' && seesSalesDesk(a);
+  const admin = a?.systemRole === 'SUPER_ADMIN';
   useEffect(() => {
-    if (!access.isPending && !sales) router.replace(landingPath(a));
-  }, [access.isPending, sales, a, router]);
+    if (!access.isPending && !sales && !admin) router.replace(landingPath(a));
+  }, [access.isPending, sales, admin, a, router]);
+  if (admin) return <AdminDashboardScreen />;
   if (access.isPending || !sales) {
     return (
       <section className="w-full space-y-5">

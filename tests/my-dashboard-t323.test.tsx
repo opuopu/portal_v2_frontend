@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ redirect: vi.fn() }));
 // T-338: Daily log on (FEATURE_DAILY_LOG), as before the switch; the other switches stay off.
 vi.mock('../src/lib/auth/features', () => ({ useFeatures: () => ({ clientUpdates: false, ai: false, dailyLog: true }), featuresOf: () => ({ clientUpdates: false, ai: false, dailyLog: true }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/ops-desk', redirect: nav.redirect }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/ops-desk', useSearchParams: () => null, redirect: nav.redirect }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
@@ -102,9 +102,9 @@ describe('menu', () => {
     }
   });
 
-  it('gives the Super Admin "Ops desk" and "My Work" and no Dashboard (ADR 0093); Sales reads "Projects"', () => {
+  it('gives the Super Admin the Dashboard first (ADR 0098); Sales reads "Projects"', () => {
     render(<Menu a={acc({ canUseOpsDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN')} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
+    expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
     cleanup();
     render(<Menu a={acc({ canSeeDashboard: true, canSeeSalesDesk: true })} />);
     expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
@@ -265,7 +265,7 @@ describe('which view the page opens', () => {
     expect(within(line).getByRole('link', { name: 'Change' }).getAttribute('href')).toBe('/team?unit=t1');
   });
 
-  it('calls it "Ops desk" for the Super Admin, with a "Your teams" section and no "My projects"', async () => {
+  it('calls it "Ops desk" for the Super Admin, with no team table (the Dashboard has it, ADR 0098) and no "My projects"', async () => {
     const t = (id: string) => ({ teamId: id, teamName: id, side: 'OPERATION', parentName: null, openProjects: 1, runningIssues: 0, manpower: 2, unassigned: 0 });
     serve({
       '/auth/me/access': acc({ canUseOpsDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'),
@@ -276,7 +276,7 @@ describe('which view the page opens', () => {
     const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ops desk');
     expect(within(pills).queryByRole('tab', { name: /My projects/ })).toBeNull();
-    expect((await screen.findByRole('heading', { level: 2, name: /^Your teams/ })).textContent).toBe('Your teams · 2');
+    expect(screen.queryByRole('heading', { level: 2, name: /^Your teams/ })).toBeNull();
     expect(reads()).not.toContain('/work/my-projects');
     expect(document.querySelector('[data-backup-line]')).toBeNull();
   });

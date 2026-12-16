@@ -9,6 +9,8 @@ import { useAccess } from '@/lib/auth/access';
 import { X } from 'lucide-react';
 import { useTeamDashboard } from '@/lib/work/dashboard';
 import { TeamPicker } from '@/components/work/my-tickets-list';
+import { SideFilters } from '@/components/work/side-filters';
+import { useSideFilters } from '@/lib/work/side-filters';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,17 +24,29 @@ const LIMIT = 20;
 // ADR 0088: "My projects" left this page; a person's own projects are the Projects tab of My Work.
 type Show = 'all' | 'none';
 
-export function ProjectList({ team: teamParam, scope, status: statusParam }: { /** T-322: start filtered to this team (?team=). */ team?: string; /** T-322: "noteam" with a team = that Sales team's projects with no Operation team. */ scope?: string; /** T-322: start on this status (?status=); a team link with none starts on Open. */ status?: string } = {}) {
+// ADR 0098: what a dashboard number narrows the list to, shown as one chip.
+type Narrow = { key: 'due' | 'waiting'; value: string; label: string };
+const NARROW: Narrow[] = [
+  { key: 'due', value: 'late', label: 'Late' },
+  { key: 'due', value: 'soon', label: 'Due in 2 days' },
+  { key: 'waiting', value: 'ops', label: 'Waiting on Operation' },
+  { key: 'waiting', value: 'sales', label: 'Waiting on Sales' },
+];
+
+export function ProjectList({ team: teamParam, scope, status: statusParam, due, waiting }: { /** T-322: start filtered to this team (?team=). */ team?: string; /** T-322: "noteam" with a team = that Sales team's projects with no Operation team. */ scope?: string; /** T-322: start on this status (?status=); a team link with none starts on Open. */ status?: string; /** ADR 0098: ?due=late|soon, ?waiting=ops|sales. */ due?: string; waiting?: string } = {}) {
   const [team, setTeam] = useState<string | null>(teamParam || null);
   const [noOps, setNoOps] = useState(scope === 'noteam');
   const access = useAccess().data;
+  // ADR 0098: Operation and Sales team filters for the Super Admin.
+  const sf = useSideFilters();
   // The team's name comes from the dashboard answer the person just left; without it (or without a dashboard) the chip says "One team".
   // ADR 0094: a Manager, Lead or the Super Admin also picks a team from a menu (the teams of their dashboard).
   const myTeams = useTeamDashboard({ enabled: access?.capabilities?.canSeeDashboard === true }).data?.teams ?? [];
   const teamName = myTeams.find((t) => t.teamId === team)?.teamName ?? 'One team';
   // The dashboard boxes count open projects, so a team link starts on Open.
   const [status, setStatus] = useState<StatusFilter>(statusFilterOf(statusParam) ?? (teamParam ? 'open' : ''));
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(scope === 'nosales' ? 'none' : 'all');
+  const [narrow, setNarrow] = useState<Narrow | null>(() => NARROW.find((n) => (n.key === 'due' ? due : waiting) === n.value) ?? null);
   // ADR 0088: "Missing amount" moved here from My Work's WIP list.
   const [missing, setMissing] = useState(false);
   // ADR 0048: projects with no sales team, for Super Admin, the Sales Head and Sales Managers to fix.
@@ -48,15 +62,20 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
   // ?scope=noteam alone (an Operation manager's dashboard box): every project with no Operation team yet.
   if (noOps) shared.set('operationTeam', 'none');
   if (missing) shared.set('missingAmount', 'true');
+  if (narrow) shared.set(narrow.key, narrow.value);
+  sf.apply(shared);
+  // A link with picked teams waits for the role, so the list does not load once without them.
+  const known = sf.ready || sf.ops.length + sf.sales.length === 0;
 
   const sync = useQuery({ queryKey: ['sync-status'], queryFn: () => api.request<SyncStatus>('/sync/status'), refetchInterval: 60_000 });
   const counts = useQuery({
-    queryKey: ['projects', 'counts', show, search, team, noOps, missing],
+    queryKey: ['projects', 'counts', show, search, team, noOps, missing, narrow?.value, sf.key],
     queryFn: () => api.request<StatusCounts>(`/projects/counts?${shared}`),
     placeholderData: keepPreviousData,
+    enabled: known,
   });
   const list = useQuery({
-    queryKey: ['projects', 'list', show, search, status, page, team, noOps, missing],
+    queryKey: ['projects', 'list', show, search, status, page, team, noOps, missing, narrow?.value, sf.key],
     queryFn: () => {
       const q = new URLSearchParams(shared);
       q.set('page', String(page));
@@ -66,10 +85,11 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
     },
     // The old rows stay, dimmed, while the next page or filter loads, so the table does not jump.
     placeholderData: keepPreviousData,
+    enabled: known,
   });
 
   const rows = list.data?.data ?? [];
-  const filtered = !!status || show !== 'all' || !!search || !!team || missing;
+  const filtered = !!status || show !== 'all' || !!search || !!team || missing || !!narrow || sf.active;
   const reset = () => setPage(1);
   // E2E finding: an Operation manager fills every project with no Operation team from the KAM sheet in one press.
   const qc = useQueryClient();
@@ -83,6 +103,9 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
     setTeam(null);
     setNoOps(false);
     setMissing(false);
+    setNarrow(null);
+    sf.setOps([]);
+    sf.setSales([]);
     setDraft('');
     setSearch('');
     reset();
@@ -95,7 +118,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
 
   return (
     <section className="space-y-4">
-      <PageHeader title="Projects" subtitle="Every order from the KAM sheet that you can open." actions={<SyncNote status={sync.data} />} />
+      <PageHeader title="Projects" subtitle={sf.on ? 'Every project from this month\'s KAM sheet.' : 'Every order from the KAM sheet that you can open.'} actions={<SyncNote status={sync.data} />} />
       <StaleBanner status={sync.data} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -134,7 +157,8 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
           </Button>
         </form>
 
-        {myTeams.length > 1 && (
+        {sf.on && <SideFilters state={sf} onChange={reset} />}
+        {!sf.on && myTeams.length > 1 && (
           <TeamPicker
             teams={myTeams.map((t) => ({ id: t.teamId, name: t.teamName }))}
             value={team}
@@ -179,6 +203,25 @@ export function ProjectList({ team: teamParam, scope, status: statusParam }: { /
           ))}
         </div>)}
       </div>
+
+      {narrow && (
+        <div>
+          <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-[13px] font-medium text-chip-warn-ink">
+            {narrow.label}
+            <button
+              type="button"
+              aria-label={`Remove ${narrow.label} filter`}
+              onClick={() => {
+                setNarrow(null);
+                reset();
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-paper"
+            >
+              <X aria-hidden className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
+      )}
 
       {(team || noOps) && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Team filter">

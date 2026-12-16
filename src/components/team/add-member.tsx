@@ -101,7 +101,7 @@ export function AddMember({
           )}
           {candidates.data && candidates.data.length === 0 && (
             <p className="text-[13px] text-muted-foreground">
-              No active person matches. A new person needs an invite first.
+              No active person matches. Someone new to the portal is added as a new person.
             </p>
           )}
           <ul>

@@ -49,7 +49,7 @@ const Buttons = ({ onClose, label, busy }: { onClose: () => void; label: string;
 type Target = { orderId: string; projectId: string; client: string; title: string };
 
 /** Assign or reassign: pick a member (load and Off today shown), the priority and the internal deadline. */
-export function AssignDialog({ order, reassign = false, client, onClose, onDone }: { order: Target; reassign?: boolean; client: ApiClient; onClose: () => void; onDone: (message: string) => void }) {
+export function AssignDialog({ noPastDate = false, order, reassign = false, client, onClose, onDone }: { /** ADR 0098: never suggest a day that has already passed. */ noPastDate?: boolean; order: Target; reassign?: boolean; client: ApiClient; onClose: () => void; onDone: (message: string) => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: assignListKey(order.orderId), queryFn: () => client.request<AssignList>(`/work/orders/${order.orderId}/assign-list`), retry: false, staleTime: 0 });
   const [userId, setUserId] = useState('');
@@ -58,7 +58,10 @@ export function AssignDialog({ order, reassign = false, client, onClose, onDone 
   const [error, setError] = useState<string | null>(null);
   const data = list.data;
   // The server's default: the stored internal deadline, else one day before the KAM deadline.
-  const dayValue = day ?? toDayInput(data?.internalDeadlineAt ?? data?.defaultInternalDeadlineAt);
+  const suggested = toDayInput(data?.internalDeadlineAt ?? data?.defaultInternalDeadlineAt);
+  const today = toDayInput(new Date().toISOString());
+  const passed = noPastDate && !data?.internalDeadlineAt && !!suggested && suggested < today;
+  const dayValue = day ?? (passed ? today : suggested);
   const priorityValue = priority ?? data?.priority ?? 'MEDIUM';
   // ADR 0074: the server puts the Manager first ("Me (Manager)"); keep that row on top whatever the order.
   const members = [...(data?.members ?? [])].sort((a, b) => Number(!!b.self) - Number(!!a.self));
@@ -149,7 +152,7 @@ export function AssignDialog({ order, reassign = false, client, onClose, onDone 
             </div>
             <Field id={`${id}-deadline`} label="Internal deadline" type="date" value={dayValue} onChange={(e) => setDay(e.target.value)} />
           </div>
-          <p className="mt-1.5 text-[13px] text-ink-2">{DESK_TEXT.deadlineHint}</p>
+          <p className="mt-1.5 text-[13px] text-ink-2">{passed ? 'The KAM deadline has passed, so today is filled in.' : DESK_TEXT.deadlineHint}</p>
           {reassign && <p className="mt-3 text-[13px] text-ink-2">{DESK_TEXT.reassignNote}</p>}
           <ErrorLine text={error} />
           <Buttons onClose={onClose} label={reassign ? 'Reassign' : 'Assign'} busy={assign.isPending} />

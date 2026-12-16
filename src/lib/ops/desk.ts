@@ -69,6 +69,7 @@ export type Board = { teams: string[]; columns: { stage: Stage; label: string; c
 export type AttentionOrder = {
   orderId: string;
   projectId: string;
+  teamId?: string | null;
   orderNumber: string | null;
   client: string;
   projectName: string;
@@ -76,12 +77,16 @@ export type AttentionOrder = {
   assignee: Named | null;
   deadlineAt: string | null;
   reasons: { code: string; label: string }[];
+  /** ADR 0098: how long nobody has been assigned, or QC has waited: "5 h", "4 d". */
+  unassignedText?: string | null;
+  qcWaitText?: string | null;
 };
 export type Attention = { teams: string[]; orders: AttentionOrder[] };
 
 export type QcOrder = {
   orderId: string;
   projectId: string;
+  teamId?: string | null;
   orderNumber: string | null;
   client: string;
   projectName: string;

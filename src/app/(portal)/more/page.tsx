@@ -10,6 +10,15 @@ import { ProblemCount } from '@/components/sync/problem-count';
 
 type Module = { href: string; label: string; about: string; show?: (a: Access | undefined) => boolean };
 
+const isAdmin = (a: Access | undefined) => a?.systemRole === 'SUPER_ADMIN';
+// ADR 0098: what the Super Admin finds under More, in this order. The other pages are only off the list: Update Sheet,
+// Stations and Announcements still open by address, and the problem list and logs are tabs of Sync.
+const ADMIN_ORDER = ['/more/profiles', '/more/sync', '/more/settings', '/more/complaints', '/more/audit-log'];
+const ADMIN_WORDS: Record<string, Pick<Module, 'label' | 'about'>> = {
+  '/more/profiles': { label: 'Profiles', about: 'Sales profiles and the team each one belongs to.' },
+  '/more/sync': { label: 'Sync', about: 'The KAM sheet: this month, team names, problems and logs.' },
+};
+
 // Add a row here for each module that lives under More. A module the person may not use is left out.
 const MODULES: Module[] = [
   { href: '/more/update-sheet', label: 'Update Sheet', about: 'Daily updates to clients and sellers, with team lead check.' },
@@ -22,7 +31,7 @@ const MODULES: Module[] = [
   {
     href: '/more/profiles',
     label: 'Profiles',
-    about: 'Every Sales profile: rename, assign to a team, unassigned profiles from the KAM sheet, and the log.',
+    about: 'Add a Sales profile, rename it, give it a team, and see the log.',
     show: (a) => !!a?.capabilities?.canManageProfiles,
   },
   { href: '/more/settings', label: 'Settings', about: 'Shift times and ticket hours.', show: mayEditShifts },
@@ -53,17 +62,20 @@ export default function MorePage() {
   const settingsByFlag = mayEditShifts(data) || data?.systemRole === 'SUPER_ADMIN';
   const hours = useTicketHours(undefined, !!data && !settingsByFlag);
   const show = (m: Module) => (m.href === '/more/settings' ? settingsByFlag || hours.isSuccess : !m.show || m.show(data));
+  const shown = isAdmin(data)
+    ? ADMIN_ORDER.flatMap((href) => MODULES.filter((m) => m.href === href && show(m)).map((m) => ({ ...m, ...ADMIN_WORDS[href] })))
+    : MODULES.filter(show);
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <PageHeader title="More" subtitle="Tools, logs and settings you may use." />
       <ul className="divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
-        {MODULES.filter(show).map((m) => (
+        {shown.map((m) => (
           <li key={m.href}>
             <Link href={m.href} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:ring-inset">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-3">
                   <span className="text-[15px] font-medium text-ink">{m.label}</span>
-                  {m.href === '/more/sheet-problems' && <ProblemCount />}
+                  {(m.href === '/more/sheet-problems' || (isAdmin(data) && m.href === '/more/sync')) && <ProblemCount />}
                 </span>
                 <span className="block text-[13px] text-ink-2">{m.about}</span>
               </span>

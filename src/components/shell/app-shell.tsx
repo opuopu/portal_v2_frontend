@@ -118,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       {open && (
         <div id="mobile-menu" className="side-theme mx-3 mb-3 rounded-2xl bg-side py-2 shadow-side md:hidden">
-          <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} onNavigate={() => setOpen(false)} />
+          <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} hideWork={data?.systemRole === 'SUPER_ADMIN'} onNavigate={() => setOpen(false)} />
           <div className="pb-3">
             <ShiftCard onNavigate={() => setOpen(false)} />
           </div>
@@ -136,7 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!rail && <span className="text-base font-extrabold tracking-[-0.02em] text-ink">Portal</span>}
           </div>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-1">
-            <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} collapsed={rail} />
+            <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} hideWork={data?.systemRole === 'SUPER_ADMIN'} collapsed={rail} />
             <ShiftCard collapsed={rail} />
           </div>
           <div className={cn('flex shrink-0 items-center gap-1 border-t border-line py-2', rail ? 'flex-col px-2' : 'px-3')}>

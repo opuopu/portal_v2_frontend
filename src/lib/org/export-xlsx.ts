@@ -1,10 +1,11 @@
 import type { OrgMember, OrgSuperAdmin, OrgUnitNode, Position } from "./org";
 
-const ORDER: Record<Position, number> = { HEAD: 0, DEPUTY: 1, MEMBER: 2 };
+const ORDER: Record<Position, number> = { HEAD: 0, MANAGER: 0, DEPUTY: 1, MEMBER: 2 };
 const POSITION: Record<Position, string> = {
   HEAD: "Head",
   DEPUTY: "Deputy",
   MEMBER: "Member",
+  MANAGER: "Leader",
 };
 const TYPE: Record<OrgUnitNode["type"], string> = {
   DEPARTMENT: "Department",

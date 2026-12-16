@@ -3,7 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 
-export type Position = 'HEAD' | 'DEPUTY' | 'MEMBER';
+/** MANAGER is the one optional leader of the BDT department. */
+export type Position = 'HEAD' | 'DEPUTY' | 'MEMBER' | 'MANAGER';
 
 export type OrgMember = {
   membershipId: string;
@@ -28,6 +29,8 @@ export type OrgUnitNode = {
   departmentKind: 'SALES' | 'OPERATION' | 'BDT' | null;
   parentId: string | null;
   isActive: boolean;
+  /** ADR 0099: the department this unit sits in, also when that department is outside the caller's view. */
+  side?: 'SALES' | 'OPERATION' | 'BDT' | null;
   /** The caller may add members and invite into this unit. */
   canManage: boolean;
   /** Flags that show the department and team controls. The server checks every write. */
@@ -36,6 +39,12 @@ export type OrgUnitNode = {
   canEdit?: boolean;
   canAppointHead?: boolean;
   canRemoveMembers?: boolean;
+  /** ADR 0099: a Sales team may have several leaders. */
+  severalLeaders?: boolean;
+  /** ADR 0099: move this team to another sub-department (Super Admin). */
+  canMove?: boolean;
+  /** ADR 0099: close this unit; false on the three departments. */
+  canClose?: boolean;
   /** ADR 0077: the viewer leads this team and may remove its plain members. */
   canRemoveTeamMembers?: boolean;
   /** The caller may change this team's Lead (Managers and Super Admin). */
@@ -63,6 +72,13 @@ export type OrgSuperAdmin = { id: string; name: string; employeeId: string };
 export type OrgTreeData = { me: OrgMe; units: OrgUnitNode[]; superAdmins?: OrgSuperAdmin[] };
 export type Designation = { id: string; name: string; isActive: boolean; sortOrder: number };
 
+/** The department a unit sits in (its own kind, or the first ancestor's that has one). Only a DEPARTMENT row carries departmentKind. */
+export const sideOfUnit = (units: OrgUnitNode[], unitId: string): OrgUnitNode['departmentKind'] => {
+  const byId = new Map(units.map((u) => [u.id, u]));
+  for (let u = byId.get(unitId); u; u = u.parentId ? byId.get(u.parentId) : undefined) if (u.departmentKind) return u.departmentKind;
+  return null;
+};
+
 export const useOrgTree = () =>
   useQuery({ queryKey: ['org-tree'], queryFn: () => api.request<OrgTreeData>('/org-units/tree') });
 
@@ -80,7 +96,15 @@ export const useDesignations = (includeInactive = false) =>
     queryFn: () => api.request<Designation[]>(`/designations${includeInactive ? '?includeInactive=true' : ''}`),
   });
 
-export const POSITION_LABEL: Record<Position, string> = { HEAD: 'Head', DEPUTY: 'Deputy', MEMBER: 'Member' };
+export type ClosedUnit = { id: string; name: string; type: OrgUnitNode['type']; parentId: string | null; parentName: string | null; canReopen: boolean };
+/** The closed units, for the Super Admin only. */
+export const useClosedUnits = (enabled: boolean) =>
+  useQuery({ queryKey: ['org-tree', 'closed'], queryFn: () => api.request<ClosedUnit[]>('/org-units/closed'), enabled, retry: false });
+
+/** The people who lead a unit: every Leader of a Sales team, the one Leader or Manager elsewhere. */
+export const leadersOf = (unit: Pick<OrgUnitNode, 'members'>): OrgMember[] => unit.members.filter((m) => m.position === 'HEAD' || m.position === 'MANAGER');
+
+export const POSITION_LABEL: Record<Position, string> = { HEAD: 'Head', DEPUTY: 'Deputy', MEMBER: 'Member', MANAGER: 'Leader' };
 
 /** A message to show next to the control, with what to do next. */
 export const errorText = (e: unknown): string => {

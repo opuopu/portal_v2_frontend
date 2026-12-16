@@ -13,6 +13,8 @@ import type { HomeItem } from '@/lib/work/dashboard';
 type Entry = { key: MenuKey | 'meetings' | 'activity' | 'live-profiles' | 'ops-desk' | 'dashboard'; label: string; href: string; icon: LucideIcon };
 // T-322: the first item for the Super Admin ("Dashboard") and for a Sales lead or manager with no Ops desk ("Sales desk"); the shell passes `home`.
 const HOME: Record<Exclude<HomeItem, null>, Entry> = {
+  // ADR 0098: the Super Admin's company dashboard.
+  company: { key: 'dashboard', label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   // T-324: Sales members and Leads: their own "My dashboard", first in the menu like the Operation one.
   mine: { key: 'dashboard', label: 'My dashboard', href: '/dashboard', icon: LayoutDashboard },
 };
@@ -46,6 +48,7 @@ export function Nav({
   desk = false,
   ops = false,
   home = null,
+  hideWork = false,
 }: {
   menu: MenuKey[];
   onNavigate?: () => void;
@@ -58,6 +61,8 @@ export function Nav({
   ops?: boolean;
   /** Show Dashboard, Sales desk or the Sales My dashboard first (T-322, T-324). */
   home?: HomeItem;
+  /** ADR 0098: the Super Admin has no My Work item. The page and links to a thread stay. */
+  hideWork?: boolean;
 }) {
   const pathname = usePathname() ?? '';
   const unread = useWorkBadge();
@@ -74,7 +79,7 @@ export function Nav({
   // T-333: My Work reads "My tickets" for Operation and for Sales (a Sales home item, or the Sales counts).
   const ticketsLabel = ops || home === 'mine' || !!sales;
   const rest = ITEMS.filter(
-    (i) => (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'ops-desk' ? desk && !ops : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key as MenuKey))),
+    (i) => !(hideWork && i.key === 'my-work') && (i.key !== 'chat' || CHAT_ENABLED) && (i.key === 'activity' || (i.key === 'live-profiles' ? live : i.key === 'ops-desk' ? desk && !ops : i.key === 'meetings' ? menu.includes('my-work') : menu.includes(i.key as MenuKey))),
   );
   // 2026-12-14: My Work reads "Projects" (its list is every project thread); "My projects" when the Projects page is
   // also in the menu, so two items never share a name.

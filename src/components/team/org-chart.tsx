@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   POSITION_LABEL,
+  leadersOf,
   type OrgMe,
   type OrgMember,
   type OrgSuperAdmin,
@@ -22,7 +23,7 @@ import {
 } from "./unit-actions";
 import "./org-chart.css";
 
-const ORDER: Record<Position, number> = { HEAD: 0, DEPUTY: 1, MEMBER: 2 };
+const ORDER: Record<Position, number> = { HEAD: 0, MANAGER: 0, DEPUTY: 1, MEMBER: 2 };
 const MIN_ROWS = 6;
 
 export type Kid = OrgUnitNode & { kids: Kid[] };
@@ -66,7 +67,8 @@ export function subMatch(n: Kid, q: string): boolean {
   return n.kids.some((k) => unitHit(k, q) || subMatch(k, q));
 }
 export function leadName(n: Pick<OrgUnitNode, "members">): string | null {
-  return n.members.find((m) => m.position === "HEAD")?.name ?? null;
+  // ADR 0099: a Sales team may have several.
+  return leadersOf(n).map((m) => m.name).join(', ') || null;
 }
 
 const focus =

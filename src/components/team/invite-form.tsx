@@ -5,17 +5,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Field } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
-import { errorText, useDesignations, type OrgUnitNode } from '@/lib/org/org';
+import { errorText, sideOfUnit, useDesignations, type OrgUnitNode } from '@/lib/org/org';
 import { SelectField } from './select-field';
 
 type Errors = Partial<Record<'fullName' | 'email' | 'employeeId' | 'unitId' | 'designationId', string>>;
 
-/** The department a unit sits in (its own kind, or the first ancestor's that has one). */
-export const sideOfUnit = (units: OrgUnitNode[], unitId: string): OrgUnitNode['departmentKind'] => {
-  const byId = new Map(units.map((u) => [u.id, u]));
-  for (let u = byId.get(unitId); u; u = u.parentId ? byId.get(u.parentId) : undefined) if (u.departmentKind) return u.departmentKind;
-  return null;
-};
+export { sideOfUnit };
 
 /** E2E finding: a Sales invite does not offer Operation titles ("Operation Manager"), and an Operation invite no Sales ones. */
 export const designationFits = (name: string, side: OrgUnitNode['departmentKind']): boolean =>

@@ -11,7 +11,7 @@ import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { PageHeader } from '@/components/ui/page';
 import { errorText, useOrgTree } from '@/lib/org/org';
 import { SelectField } from '@/components/update-sheet/text-area';
-import { deadlineLabel, formatMoney, isWebUrl, type Project, type SyncStatus } from '@/lib/projects/types';
+import { projectDeadline, formatMoney, isWebUrl, type Project, type SyncStatus } from '@/lib/projects/types';
 import { AssigneeList, StaleBanner, StatusChip, SyncNote } from './project-parts';
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -72,7 +72,7 @@ export function ProjectDetail({ id }: { id: string }) {
   }
 
   const p = project.data;
-  const deadline = deadlineLabel(p.deadlineAt);
+  const deadline = projectDeadline(p);
   // The buttons are hidden for people who cannot assign; the server checks every request anyway.
   const team = tree.data?.units.find((u) => u.id === p.team.id);
   const canAssign = !!team?.canManage;

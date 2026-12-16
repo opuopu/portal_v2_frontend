@@ -21,7 +21,9 @@ import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components
 import { Dialog } from '@/components/ui/dialog';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { TeamFilter } from '@/components/work/work-filters';
+import { SideFilters } from '@/components/work/side-filters';
 import { useWorkFilters } from '@/lib/work/filters';
+import { useSideFilters } from '@/lib/work/side-filters';
 import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, projectLine, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
 
 type Filter = 'open' | 'resolved' | 'all';
@@ -128,23 +130,25 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const projectFilter = picked?.id ?? projectId;
+  // ADR 0098: the Super Admin filters by Operation and Sales team instead of the one mixed list.
+  const sf = useSideFilters({ ops: teamId, sales: salesTeamId });
   const linkedTeam = teamId ?? salesTeamId;
   const f = useWorkFilters('issues', linkedTeam ? [linkedTeam] : undefined);
   // T-322: a dashboard link names a team. When the team is not in this person's own filter list it is still sent, with a way to take it off.
   const [linkedOff, setLinkedOff] = useState(false);
-  const linked = teamId && !linkedOff && f.ready && f.teamIds.length === 0 && !f.teams.some((t) => t.id === teamId) ? teamId : null;
+  const linked = !sf.on && teamId && !linkedOff && f.ready && f.teamIds.length === 0 && !f.teams.some((t) => t.id === teamId) ? teamId : null;
   // A Sales team's Running issues box: the issues of that Sales team's projects, sent until "Show all" takes it off.
-  const salesLinked = salesTeamId && !linkedOff ? salesTeamId : null;
+  const salesLinked = !sf.on && salesTeamId && !linkedOff ? salesTeamId : null;
   // ADR 0043: /issues?issue=<id> opens the page that holds that issue, scrolls to it and rings it for 3 seconds.
   const target = useSearchParams()?.get('issue') ?? null;
   // T-323: numbered pages. `null` means "the page that holds the linked issue", until the person picks a page or a filter.
   const [page, setPage] = useState<number | null>(target ? null : 1);
   const top = useRef<HTMLElement>(null);
   const q = useQuery({
-    queryKey: ['work', 'issues', filter, projectFilter ?? null, from, to, f.teamKey || linked || '', salesLinked, page ?? `find:${target}`],
+    queryKey: ['work', 'issues', filter, projectFilter ?? null, from, to, sf.on ? sf.key : f.teamKey || linked || '', salesLinked, page ?? `find:${target}`],
     queryFn: async () => {
       const load = (n: number) => {
-        const sp = f.apply(new URLSearchParams({ filter }), false);
+        const sp = sf.on ? sf.apply(new URLSearchParams({ filter })) : f.apply(new URLSearchParams({ filter }), false);
         if (projectFilter) sp.set('projectId', projectFilter);
         if (from) sp.set('from', from);
         if (to) sp.set('to', to);
@@ -167,7 +171,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
     },
     // The old rows stay, dimmed, while the next page or filter loads, so the list does not jump.
     placeholderData: keepPreviousData,
-    enabled: f.ready,
+    enabled: f.ready && sf.ready,
   });
   const counts = q.data?.data.counts;
   const items = q.data?.data.items ?? [];
@@ -195,7 +199,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         <PageHeader
           title="Issues"
-          subtitle={projectId ? 'Problems raised on this project.' : 'Problems raised on your projects.'}
+          subtitle={projectId ? 'Problems raised on this project.' : sf.on ? 'Problems raised on every project.' : 'Problems raised on your projects.'}
           actions={
             projectId ? (
               <Button asChild variant="outline" size="sm">
@@ -206,7 +210,8 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
         />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <FilterPills label="Filter" options={pills} value={filter} onChange={pickFilter} />
-          {f.teams.length > 0 && (
+          {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
+          {!sf.on && f.teams.length > 0 && (
             <div className="w-full sm:w-64">
               <TeamFilter
                 teams={f.teams}

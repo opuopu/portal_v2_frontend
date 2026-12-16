@@ -2,13 +2,17 @@
 
 import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton, TOAST_MS } from '@/components/ui/feedback';
 import { RowMenu } from '@/components/ui/menu';
 import { FilterPills, PageHeader } from '@/components/ui/page';
+import { Pager } from '@/components/pager';
+import { SideFilters } from '@/components/work/side-filters';
+import { useOrgTree } from '@/lib/org/org';
+import { useSideFilters, type SideFilterState } from '@/lib/work/side-filters';
 import { cn } from '@/lib/utils';
 import { api as defaultApi, type ApiClient } from '@/lib/api';
 import { seesDashboard, seesMyTasks, seesOpsDesk, useAccess } from '@/lib/auth/access';
@@ -61,12 +65,35 @@ type Open =
   | { kind: 'assign' | 'reassign' | 'ask'; order: OrderRef }
   | { kind: 'helper'; order: OrderRef }
   | { kind: 'send-back'; order: OrderRef; assigneeName: string | null };
-type Ctx = { client: ApiClient; open: (o: Open) => void; say: (message: string) => void; /** T-327: one team's lists only (a Manager opened that team's Lead view). */ teamId?: string | null };
+/** ADR 0098: the Super Admin's picked teams, as a query string and a cache key, and the name of an order's team. */
+type Sides = { qs: string; key: string; teamName: (id: string | null | undefined) => string | null };
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+type Ctx = { /** Set for the Super Admin only: team filters, 20 a page, real waiting times. */ sides?: Sides | null; client: ApiClient; open: (o: Open) => void; say: (message: string) => void; /** T-327: one team's lists only (a Manager opened that team's Lead view). */ teamId?: string | null };
 /** A list's route and query key, narrowed to one team when a Manager opened it. The server checks the team again. */
-const listOf = (key: readonly string[], path: string, teamId?: string | null) => ({
-  queryKey: teamId ? ([...key, teamId] as const) : key,
-  path: teamId ? `${path}?teamId=${encodeURIComponent(teamId)}` : path,
-});
+const listOf = (key: readonly string[], path: string, teamId?: string | null, sides?: Sides | null) =>
+  sides?.qs
+    ? { queryKey: [...key, sides.key] as const, path: `${path}?${sides.qs}` }
+    : {
+        queryKey: teamId ? ([...key, teamId] as const) : key,
+        path: teamId ? `${path}?teamId=${encodeURIComponent(teamId)}` : path,
+      };
+
+const PER_PAGE = 20;
+/** 20 rows a page for the Super Admin, who sees every team's orders; a team's own desk shows them all, as before. */
+function usePaged<T>(items: T[], sides?: Sides | null): { shown: T[]; pager: ReactNode } {
+  const [page, setPage] = useState(1);
+  if (!sides) return { shown: items, pager: null };
+  const totalPage = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const at = Math.min(page, totalPage);
+  return { shown: items.slice((at - 1) * PER_PAGE, at * PER_PAGE), pager: <Pager meta={{ page: at, limit: PER_PAGE, total: items.length, totalPage }} onPage={setPage} /> };
+}
+
+/** "Unassigned for 4 d" instead of the fixed "Unassigned for 3 h" of the rule. */
+const reasonText = (o: AttentionOrder, r: { code: string; label: string }, sides?: Sides | null): string =>
+  sides && r.code === 'UNASSIGNED_3H' && o.unassignedText ? `Unassigned for ${o.unassignedText}` : sides && r.code === 'QC_WAITING_8H' && o.qcWaitText ? `QC waiting for ${o.qcWaitText}` : r.label;
+
+/** The first facts of a row. The Super Admin sees every team, so the order's team comes first. */
+const teamFact = (o: { teamId?: string | null }, sides?: Sides | null): string | null => (sides ? sides.teamName(o.teamId) : null);
 
 const target = (o: OrderRef) => ({ orderId: o.orderId, projectId: o.projectId, client: o.client, title: orderTitle(o) });
 const panel = 'rounded-xl bg-paper shadow-card';
@@ -111,9 +138,10 @@ const meta = 'text-[13px] break-words text-ink-2';
 const rows = 'space-y-2';
 
 /** New orders: not assigned yet. One main button (the suggested person, or Assign), Pick someone, and Ask Sales and Add helper in the menu. */
-export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: NewOrder[]; next?: Next }) {
+export function NewOrders({ orders, client, open, say, next, sides }: Ctx & { orders: NewOrder[]; next?: Next }) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const { shown, pager } = usePaged(orders, sides);
   const quick = useMutation({
     mutationFn: (o: NewOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/assign`, { method: 'POST', body: { assigneeId: o.suggestion!.userId } }),
     onSuccess: (res, o) => {
@@ -137,7 +165,7 @@ export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: N
         )
       ) : (
         <ul className={rows}>
-          {orders.map((o) => (
+          {shown.map((o) => (
             <RowCard
               key={o.orderId}
               actions={
@@ -168,7 +196,7 @@ export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: N
             >
               <RowTitle order={o}>{o.risk && <Chip tone={o.risk.code === 'LATE' ? 'danger' : 'warn'}>{o.risk.label}</Chip>}</RowTitle>
               <p className={meta}>
-                {[o.projectName, o.profileName, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
+                {[teamFact(o, sides), o.projectName, sides ? null : o.profileName, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
                 {o.instructionUrl && isWebUrl(o.instructionUrl) && (
                   <>
                     {' · '}
@@ -183,6 +211,7 @@ export function NewOrders({ orders, client, open, say, next }: Ctx & { orders: N
           ))}
         </ul>
       )}
+      {pager}
     </section>
   );
 }
@@ -221,10 +250,10 @@ const moveCard = (b: Board, orderId: string, to: Stage): Board => {
  * Board: five columns by stage. A card moves by dragging it onto another column or with its Move menu (keyboard and
  * touch); both call the same route. A drop shows at once and goes back, with a toast, when the server refuses.
  */
-export function BoardTab({ client, open, say, teamId }: Ctx) {
+export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
   const projectHref = useThreadHref();
   const qc = useQueryClient();
-  const boardList = listOf(BOARD_KEY, '/work/board', teamId);
+  const boardList = listOf(BOARD_KEY, '/work/board', teamId, sides);
   const board = useQuery({ queryKey: boardList.queryKey, queryFn: () => client.request<Board>(boardList.path), retry: false });
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -379,11 +408,12 @@ function EmptyLine({ text, next }: { text: string; next?: Next }) {
  * assigned for 3 h, QC waiting for 8 h). Assign or Reassign is the main action, then Escalate (to the Operation
  * Manager) and Open thread; Escalate to Sales Lead and Ask Sales stay in the menu.
  */
-export function AttentionTab({ client, open, say, teamId, next }: Ctx & { next?: Next }) {
+export function AttentionTab({ client, open, say, teamId, next, sides }: Ctx & { next?: Next }) {
   const projectHref = useThreadHref();
   const qc = useQueryClient();
-  const from = listOf(ATTENTION_KEY, '/work/needs-attention', teamId);
+  const from = listOf(ATTENTION_KEY, '/work/needs-attention', teamId, sides);
   const list = useQuery({ queryKey: from.queryKey, queryFn: () => client.request<Attention>(from.path), retry: false });
+  const { shown, pager } = usePaged(list.data?.orders ?? [], sides);
   const [error, setError] = useState<string | null>(null);
   const escalate = useMutation({
     mutationFn: (o: AttentionOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/escalate-sales`, { method: 'POST' }),
@@ -419,7 +449,7 @@ export function AttentionTab({ client, open, say, teamId, next }: Ctx & { next?:
         )
       ) : (
         <ul className={rows}>
-          {list.data.orders.map((o) => (
+          {shown.map((o) => (
             <RowCard
               key={o.orderId}
               actions={
@@ -455,17 +485,18 @@ export function AttentionTab({ client, open, say, teamId, next }: Ctx & { next?:
               <RowTitle order={o}>
                 {o.reasons.map((r) => (
                   <Chip key={r.code} tone={REASON_TONE[r.code] ?? 'warn'}>
-                    {r.label}
+                    {reasonText(o, r, sides)}
                   </Chip>
                 ))}
               </RowTitle>
               <p className={meta}>
-                {[o.projectName, STAGE_LABEL[o.stage] ?? null, o.assignee?.name ?? DESK_TEXT.notAssigned, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
+                {[teamFact(o, sides), o.projectName, STAGE_LABEL[o.stage] ?? null, o.assignee?.name ?? DESK_TEXT.notAssigned, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
               </p>
             </RowCard>
           ))}
         </ul>
       )}
+      {pager}
     </section>
   );
 }
@@ -473,7 +504,7 @@ export function AttentionTab({ client, open, say, teamId, next }: Ctx & { next?:
 type Ticks = Record<(typeof QC_ITEMS)[number]['key'], boolean>;
 const NO_TICKS: Ticks = { matchesInstructionSheet: false, meetingActionItemsDone: false, filesAttached: false };
 
-function QcRow({ order, client, open, say }: Ctx & { order: QcOrder }) {
+function QcRow({ order, client, open, say, sides }: Ctx & { order: QcOrder }) {
   const qc = useQueryClient();
   const [ticks, setTicks] = useState<Ticks>(NO_TICKS);
   const [error, setError] = useState<string | null>(null);
@@ -509,7 +540,7 @@ function QcRow({ order, client, open, say }: Ctx & { order: QcOrder }) {
       }
     >
       <RowTitle order={order} />
-      <p className={meta}>{[order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
+      <p className={meta}>{[teamFact(order, sides), order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
       <fieldset aria-label={`Checklist ${orderTitle(order)}`} className="flex flex-col gap-x-5 pt-1 lg:flex-row lg:flex-wrap">
         {QC_ITEMS.map((item) => (
           <label key={item.key} className="flex min-h-8 items-center gap-2 text-[13px] text-ink">
@@ -533,8 +564,9 @@ function QcRow({ order, client, open, say }: Ctx & { order: QcOrder }) {
 
 /** QC: the orders waiting, each with the three checklist items, QC pass and Send back. */
 export function QcTab(ctx: Ctx) {
-  const from = listOf(QC_KEY, '/work/qc', ctx.teamId);
+  const from = listOf(QC_KEY, '/work/qc', ctx.teamId, ctx.sides);
   const list = useQuery({ queryKey: from.queryKey, queryFn: () => ctx.client.request<QcList>(from.path), retry: false });
+  const { shown, pager } = usePaged(list.data?.orders ?? [], ctx.sides);
   if (list.isError) return <ErrorState text={loadError(list.error)} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Loading />;
   return (
@@ -546,11 +578,12 @@ export function QcTab(ctx: Ctx) {
         <EmptyState text={DESK_TEXT.noQc} />
       ) : (
         <ul className={rows}>
-          {list.data.orders.map((o) => (
+          {shown.map((o) => (
             <QcRow key={o.orderId} order={o} {...ctx} />
           ))}
         </ul>
       )}
+      {pager}
     </section>
   );
 }
@@ -600,7 +633,12 @@ export function OpsDeskScreen({
   lead = false,
   onlyTeam = null,
   escalations = null,
+  sideFilters = null,
+  teamNames = NO_NAMES,
 }: {
+  /** ADR 0098: the Super Admin's Operation and Sales team filters. */
+  sideFilters?: SideFilterState | null;
+  teamNames?: ReadonlyMap<string, string>;
   client?: ApiClient;
   teamName?: string | null;
   /** T-322: start on this team's new orders (?team=). */
@@ -621,8 +659,9 @@ export function OpsDeskScreen({
   escalations?: Escalation[] | null;
 }) {
   const only = onlyTeam?.teamId ?? null;
-  const deskList = listOf(DESK_KEY, '/work/ops-desk', only);
-  const desk = useQuery({ queryKey: deskList.queryKey, queryFn: () => client.request<Desk>(deskList.path), retry: false });
+  const sides: Sides | null = sideFilters ? { qs: sideFilters.apply(new URLSearchParams()).toString(), key: sideFilters.key, teamName: (id) => (teamNames.size ? (teamNames.get(id ?? '') ?? 'No team') : null) } : null;
+  const deskList = listOf(DESK_KEY, '/work/ops-desk', only, sides);
+  const desk = useQuery({ queryKey: deskList.queryKey, queryFn: () => client.request<Desk>(deskList.path), retry: false, placeholderData: sides ? keepPreviousData : undefined });
   const [wanted, setView] = useState<View>(VIEWS.includes(tab as View) ? (tab as View) : 'new');
   // T-335: "My projects" (Running, Maintenance, Delivered). A Lead always has it, for the whole team; so does a
   // Manager on one team's Lead view. Anyone else only when they are in an Operation team themself.
@@ -637,7 +676,7 @@ export function OpsDeskScreen({
   const [dialog, setDialog] = useState<Open | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const close = useCallback(() => setDialog(null), []);
-  const ctx: Ctx = { client, open: setDialog, say: setNote, teamId: only };
+  const ctx: Ctx = { client, open: setDialog, say: setNote, teamId: only, sides };
   const go = (v: View) => {
     setNote(null);
     setView(v);
@@ -709,7 +748,7 @@ export function OpsDeskScreen({
   const subtitle = who ? `${who} · ${SUBTITLE}` : SUBTITLE.charAt(0).toUpperCase() + SUBTITLE.slice(1);
 
   // A project opened from a tab opens its own thread page; Back returns to this tab.
-  const threadFrom = `/ops-desk?tab=${view}${(only ?? teamParam) ? `&team=${encodeURIComponent(only ?? teamParam ?? '')}` : ''}`;
+  const threadFrom = sides ? `/ops-desk?tab=${view}${sideFilters!.ops.length ? `&ops=${sideFilters!.ops.join(',')}` : ''}${sideFilters!.sales.length ? `&sales=${sideFilters!.sales.join(',')}` : ''}` : `/ops-desk?tab=${view}${(only ?? teamParam) ? `&team=${encodeURIComponent(only ?? teamParam ?? '')}` : ''}`;
   return (
     <ThreadFrom.Provider value={threadFrom}>
     <div className="w-full space-y-4">
@@ -718,7 +757,8 @@ export function OpsDeskScreen({
           ← All teams
         </Link>
       )}
-      <PageHeader title={title} subtitle={subtitle} />
+      <PageHeader title={title} subtitle={sides ? 'Orders of every Operation team: assign new ones, pass QC, and see what is at risk.' : subtitle} />
+      {sideFilters && <SideFilters state={sideFilters} onChange={() => setNote(null)} />}
       {desk.isError ? (
         isForbidden(desk.error) ? (
           <p role="alert" className="text-sm text-ink">
@@ -771,7 +811,7 @@ export function OpsDeskScreen({
               {note}
             </p>
           )}
-          {view === 'new' && team && !onlyTeam && (
+          {view === 'new' && team && !onlyTeam && !sides && (
             <p className="text-[13px] text-ink-2">
               {`New orders of ${teamLabelText} · `}
               <button type="button" onClick={() => setPickedTeam(null)} className="font-semibold underline">
@@ -779,16 +819,16 @@ export function OpsDeskScreen({
               </button>
             </p>
           )}
-          {view === 'new' && <NewOrders orders={newOrders} {...ctx} next={nextFrom('new')} />}
+          {view === 'new' && <NewOrders key={sides?.key} orders={newOrders} {...ctx} next={nextFrom('new')} />}
           {view === 'board' && <BoardTab {...ctx} />}
-          {view === 'attention' && <AttentionTab {...ctx} next={nextFrom('attention')} />}
-          {view === 'qc' && <QcTab {...ctx} />}
+          {view === 'attention' && <AttentionTab key={sides?.key} {...ctx} next={nextFrom('attention')} />}
+          {view === 'qc' && <QcTab key={sides?.key} {...ctx} />}
           {view === 'mine' && <MyProjects key={focus.n} teamId={only} heading={false} focus={focus.f} />}
           {lead && escalations && <EscalationsSection escalations={escalations} />}
-          {data.teams.length === 1 && <BackupLine teamId={data.teams[0]} client={client} />}
+          {data.teams.length === 1 && !sides && <BackupLine teamId={data.teams[0]} client={client} />}
         </>
       )}
-      {dialog && (dialog.kind === 'assign' || dialog.kind === 'reassign') && <AssignDialog order={target(dialog.order)} reassign={dialog.kind === 'reassign'} client={client} onClose={close} onDone={setNote} />}
+      {dialog && (dialog.kind === 'assign' || dialog.kind === 'reassign') && <AssignDialog noPastDate={!!sides} order={target(dialog.order)} reassign={dialog.kind === 'reassign'} client={client} onClose={close} onDone={setNote} />}
       {dialog?.kind === 'ask' && <AskSalesDialog order={target(dialog.order)} client={client} onClose={close} onDone={setNote} />}
       {dialog?.kind === 'send-back' && <SendBackDialog order={target(dialog.order)} assigneeName={dialog.assigneeName} client={client} onClose={close} onDone={setNote} />}
       {dialog?.kind === 'helper' && <HelperDialog projectId={dialog.order.projectId} clientName={dialog.order.client} client={client} onClose={close} />}
@@ -797,13 +837,21 @@ export function OpsDeskScreen({
   );
 }
 
+/** The Super Admin's desk, filtered by Operation and Sales teams. An old ?team= link starts on that Operation team. */
+function AdminDesk({ team, tab, mine }: { team?: string; tab: string; mine: boolean }) {
+  const filters = useSideFilters({ ops: team });
+  const units = useOrgTree().data?.units;
+  const teamNames = useMemo(() => new Map((units ?? []).map((u) => [u.id, u.name])), [units]);
+  return <OpsDeskScreen tab={tab} withSummary={false} mine={mine} title={DESK_TEXT.adminTitle} sideFilters={filters} teamNames={teamNames} />;
+}
+
 /**
  * My dashboard as the page shows it (T-323, T-327). The access answer picks the view, and each view's own route
  * checks again:
  *   a member of an Operation team   their own orders and tickets
  *   a Lead or the backup today      the Lead's desk of their team
  *   an Operation Manager            the oversight view of every team under them; a row opens that team's Lead view
- *   the Super Admin                 the Ops desk with the team summary, as before
+ *   the Super Admin                 the orders of every team with the two team filters (ADR 0098)
  * Anyone else gets the desk's one plain "not allowed" sentence.
  */
 export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
@@ -817,7 +865,8 @@ export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
   const summary = useTeamDashboard({ enabled: !!a && withSummary && !admin && !member });
   if (access.isPending) return <Loading />;
   if (member) return <MyDashboardScreen teamName={user?.teamName} withSummary={withSummary} />;
-  if (admin) return <OpsDeskScreen teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={withSummary} mine={seesMyTasks(a)} title={DESK_TEXT.adminTitle} />;
+  // ADR 0098: orders only; the team numbers are on the Dashboard.
+  if (admin) return <AdminDesk team={team} tab={tab ?? 'new'} mine={seesMyTasks(a)} />;
   if (withSummary && summary.isPending) return <Loading />;
   if (isOpsManagerView(summary.data)) {
     const opened = team ? summary.data.oversight.teams.find((t) => t.teamId === team) : undefined;
