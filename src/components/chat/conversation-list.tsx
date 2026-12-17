@@ -49,18 +49,18 @@ function Row({ c, myId, active }: { c: Conversation; myId: string; active: boole
           </span>
           <span className="flex items-center justify-between gap-2">
             {draft ? (
-              <span className="truncate text-[13px] text-ink-2">
+              <span className="truncate text-sm text-ink-2">
                 <span className="text-accent-bar">Draft: </span>
                 {draft}
               </span>
             ) : (
-              <span className="truncate text-[13px] leading-5 text-ink-2">{previewOf(c, myId)}</span>
+              <span className="truncate text-sm leading-5 text-ink-2">{previewOf(c, myId)}</span>
             )}
             <span className="flex shrink-0 items-center gap-1">
               {muted && <BellOff aria-label="Muted" className="h-3.5 w-3.5 text-muted-foreground" />}
               {pinned && <Pin aria-label="Pinned" className="h-3.5 w-3.5 text-muted-foreground" />}
               {c.unreadCount > 0 && (
-                <span className={cn('flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium', muted ? 'bg-surface-2 text-ink-2' : 'bg-mine-text text-white')} aria-label={`${c.unreadCount} unread`}>
+                <span className={cn('flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium', muted ? 'bg-surface-2 text-ink-2' : 'bg-sun text-sun-ink')} aria-label={`${c.unreadCount} unread`}>
                   {c.unreadCount > 99 ? '99+' : c.unreadCount}
                 </span>
               )}

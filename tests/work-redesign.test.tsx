@@ -49,12 +49,17 @@ async function mount(start: string[] = []) {
 describe('project header', () => {
   it('shows the teams and status as chips, and the view switch is a segmented control', async () => {
     await mount();
-    await screen.findByRole('heading', { name: /Maria99 \| Logo/ });
+    expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Maria99 || Logo');
     expect(screen.queryByText(/^Synced/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/Synced Synced/);
+    // ADR 0100: the teams sit behind Details; Full log is a toggle button.
+    expect(screen.queryByText('Ops A')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Details/ }));
     expect(screen.getByText('Ops A')).toBeTruthy();
-    const tabs = screen.getByRole('tablist', { name: 'View' });
-    expect(Array.from(tabs.querySelectorAll('[role="tab"]')).map((t) => t.textContent)).toEqual(['Updates', 'Full log']);
+    const toggle = screen.getByRole('button', { name: 'Full log' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Back to messages' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('has the chat wallpaper behind the thread, with no gradient', async () => {
@@ -113,7 +118,8 @@ describe('mute (ADR 0043)', () => {
 describe('header (T-215)', () => {
   it('has the Operation team, status and sync, no Sales team chip, and a one-letter avatar', async () => {
     await mount();
-    await screen.findByRole('heading', { name: /Maria99 \| Logo/ });
+    await screen.findByRole('heading', { name: /Maria99/ }).catch((e) => { throw new Error(document.body.innerHTML.slice(0, 1500)); });
+    fireEvent.click(screen.getByRole('button', { name: /Details/ }));
     expect(screen.getByText('Ops A')).toBeTruthy();
     expect(screen.queryByText('Sales A')).toBeNull();
     expect(screen.queryByTitle('Sales team')).toBeNull();

@@ -22,7 +22,7 @@ type TempPassword = { temporaryPassword: string; tempPasswordExpiresAt: string }
 export const statusLabel = (m: OrgMember): 'Blocked' | 'Must change password' | 'Active' =>
   m.status === 'BLOCKED' ? 'Blocked' : m.status === 'MUST_CHANGE_PASSWORD' || m.mustChangePassword ? 'Must change password' : 'Active';
 
-const formatLogin = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never');
+const formatLogin = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Never');
 
 /** The one-time password. It is not kept anywhere after the dialog closes. */
 export function TempPasswordDialog({ name, employeeId, result, onClose }: { name: string; employeeId?: string; result: TempPassword; onClose: () => void }) {
@@ -34,7 +34,7 @@ export function TempPasswordDialog({ name, employeeId, result, onClose }: { name
         <p className="rounded-md border border-line bg-surface px-3 py-2 tabular-nums text-sm break-all" data-testid="temp-password">
           {result.temporaryPassword}
         </p>
-        <p className="text-[13px] text-ink-2">It works until {new Date(result.tempPasswordExpiresAt).toLocaleDateString()}. They must set their own password at first login.</p>
+        <p className="text-sm text-ink-2">It works until {new Date(result.tempPasswordExpiresAt).toLocaleDateString()}. They must set their own password at first login.</p>
         <div className="flex gap-2">
           <Button
             type="button"
@@ -122,20 +122,20 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
             }}
           >
             <div className="space-y-1.5">
-              <label htmlFor="am-name" className="text-[13px] font-medium">
+              <label htmlFor="am-name" className="text-sm font-medium">
                 Full name
               </label>
               <Input placeholder="Enter a name" id="am-name" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="am-email" className="text-[13px] font-medium">
+              <label htmlFor="am-email" className="text-sm font-medium">
                 Email (optional)
               </label>
               <Input placeholder="name@company.com" id="am-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
-              <p className="text-[12px] text-ink-3">Without an email the person cannot reset a forgotten password alone; you reset it for them.</p>
+              <p className="text-xs text-ink-3">Without an email the person cannot reset a forgotten password alone; you reset it for them.</p>
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="am-eid" className="text-[13px] font-medium">
+              <label htmlFor="am-eid" className="text-sm font-medium">
                 Employee ID
               </label>
               <Input placeholder="e.g. EMP-1024" id="am-eid" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} autoComplete="off" />
@@ -149,16 +149,16 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
               options={(designations.data ?? []).map((d) => ({ value: d.id, label: d.name }))}
             />
             {leaderLabel && (
-              <label className="flex items-start gap-2 text-[13px] text-ink">
+              <label className="flex items-start gap-2 text-sm text-ink">
                 <input type="checkbox" className="mt-0.5" checked={leads} onChange={(e) => setLeads(e.target.checked)} />
                 <span>
                   Make this person the {leaderLabel.toLowerCase()}
-                  {leads && current.length > 0 && !team.severalLeaders && <span className="block text-[12px] text-ink-3">{current.map((m) => m.name).join(', ')} becomes a member.</span>}
+                  {leads && current.length > 0 && !team.severalLeaders && <span className="block text-xs text-ink-3">{current.map((m) => m.name).join(', ')} becomes a member.</span>}
                 </span>
               </label>
             )}
             {add.isError && (
-              <p role="alert" className="text-[13px] text-late-text">
+              <p role="alert" className="text-sm text-late-text">
                 {errorText(add.error)}
               </p>
             )}
@@ -252,7 +252,7 @@ function MemberMenu({ unit, member, me, otherTeams, account }: { unit: OrgUnitNo
   return (
     <span className="inline-flex items-center gap-2">
       {error && (
-        <span role="alert" className="text-[13px] text-late-text">
+        <span role="alert" className="text-sm text-late-text">
           {error}
         </span>
       )}
@@ -317,7 +317,7 @@ export function MembersTable({
             return (
               <Tr key={m.membershipId} className={cn(focusMember === m.membershipId && 'bg-brand-soft hover:bg-brand-soft')}>
                 <Td className="py-2">
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-2.5 max-sm:min-w-[190px]">
                     <Avatar name={m.name} size="md" />
                     <span className="min-w-0">
                       <span className="block text-ink">
@@ -333,20 +333,20 @@ export function MembersTable({
                   </span>
                 </Td>
                 <Td className="hidden text-ink-2 lg:table-cell">{m.designation ?? ''}</Td>
-                <Td>{m.position === 'MEMBER' ? <span className="text-[13px] text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' || m.position === 'MANAGER' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
+                <Td>{m.position === 'MEMBER' ? <span className="text-sm text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' || m.position === 'MANAGER' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
                 {showToday && (
                   <Td>
                     {showStatus && label !== 'Active' ? (
                       <Chip tone={label === 'Blocked' ? 'danger' : 'warn'}>{label}</Chip>
                     ) : off || showStatus ? (
-                      <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
+                      <span className="inline-flex items-center gap-1.5 text-sm text-ink-2">
                         <span aria-hidden className={cn('h-2 w-2 rounded-full', off ? 'bg-chip-warn-ink' : 'bg-brand')} />
                         {off ? 'Off today' : 'Active'}
                       </span>
                     ) : null}
                   </Td>
                 )}
-                {showStatus && <Td className="hidden text-[13px] text-ink-2 lg:table-cell">{formatLogin(m.lastLoginAt)}</Td>}
+                {showStatus && <Td className="hidden text-sm text-ink-2 lg:table-cell">{formatLogin(m.lastLoginAt)}</Td>}
                 <Td className="text-right">
                   <MemberMenu unit={unit} member={m} me={me} otherTeams={otherTeams} account={account && m.canManage === true} />
                 </Td>

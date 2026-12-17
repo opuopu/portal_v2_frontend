@@ -284,7 +284,7 @@ export function Composer({ conversationId, myId, members = [], replyTo, onCancel
                     </>
                   ) : (
                     <>
-                      <Avatar name={p.fullName} photoKey={p.avatarKey} className="h-7 w-7 text-[11px]" />
+                      <Avatar name={p.fullName} photoKey={p.avatarKey} className="h-7 w-7 text-xs" />
                       <span className="truncate">{p.fullName}</span>
                     </>
                   )}

@@ -16,14 +16,14 @@ import { AssigneeList, StaleBanner, StatusChip, SyncNote } from './project-parts
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="min-w-0">
-    <dt className="text-[12px] text-ink-2">{label}</dt>
+    <dt className="text-xs text-ink-2">{label}</dt>
     <dd className="mt-0.5 text-sm break-words text-ink">{children}</dd>
   </div>
 );
 
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div className="space-y-3 rounded-xl bg-paper shadow-card p-4">
-    <h2 className="text-[15px] text-ink">{title}</h2>
+    <h2 className="text-base text-ink">{title}</h2>
     {children}
   </div>
 );
@@ -92,7 +92,7 @@ export function ProjectDetail({ id }: { id: string }) {
   return (
     <section className="space-y-4">
       <div className="space-y-2">
-        <Link href="/projects" className="inline-flex items-center gap-1 rounded-md text-[13px] text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+        <Link href="/projects" className="inline-flex items-center gap-1 rounded-md text-sm text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
           <ArrowLeft aria-hidden className="h-4 w-4 text-icon" />
           Projects
         </Link>
@@ -101,7 +101,9 @@ export function ProjectDetail({ id }: { id: string }) {
           subtitle={`Order ${p.orderNumber} · ${p.clientUserId}`}
           actions={
             <>
-              <SyncNote status={sync.data} />
+              <span className="max-md:basis-full">
+                <SyncNote status={sync.data} />
+              </span>
               {/* T-323: the project's thread and tickets open in My Work, for Sales and Operation alike. */}
               <Button asChild size="sm">
                 <Link href={`/my-work?project=${encodeURIComponent(p.id)}`}>
@@ -117,7 +119,7 @@ export function ProjectDetail({ id }: { id: string }) {
 
       <StaleBanner status={sync.data} />
       {p.notInSheetAt && (
-        <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-[13px] text-due-text">
+        <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-sm text-due-text">
           This order is no longer in the sheet. It is kept here, but it will not change until it returns.
         </p>
       )}
@@ -129,7 +131,7 @@ export function ProjectDetail({ id }: { id: string }) {
           </Fact>
           <Fact label="Deadline">
             <span className={deadline.late ? 'font-medium text-late-text' : undefined}>{deadline.text}</span>
-            {p.deadlineAt && <span className="block text-[13px] text-ink-2">{new Date(p.deadlineAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+            {p.deadlineAt && <span className="block text-sm text-ink-2">{new Date(p.deadlineAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
           </Fact>
           <Fact label="Value">
             <span className="tabular-nums">{formatMoney(p.valueCents)}</span>
@@ -143,7 +145,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <Fact label="Order date">{new Date(p.orderDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Fact>
           {instructionText && <Fact label="Instruction sheet">{instructionText}</Fact>}
         </dl>
-        <p className="border-t border-line px-4 py-2.5 text-[12px] text-ink-2">The sheet owns these fields. Change them in the sheet, not here.</p>
+        <p className="border-t border-line px-4 py-2.5 text-xs text-ink-2">The sheet owns these fields. Change them in the sheet, not here.</p>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">

@@ -25,7 +25,7 @@ function MyWork() {
   const side = me.data?.sides?.[0] ?? null;
   // T-284: a Lead's "Nobody holding" lines sit above the work screen, which takes the rest of the window height.
   const home = (s: typeof side) => (
-    <div className="flex h-[calc(100dvh-var(--shell-top))] min-h-[420px] flex-col [&>div:last-child]:h-auto [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1">
+    <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px] flex-col [&>div:last-child]:h-auto [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1">
       {maySeeLiveProfiles(access.data) && <NobodyHoldingLines />}
       {/* T-324: the Sales desk cards moved to the Sales My dashboard (/dashboard). */}
       <MyWorkScreen side={s} initialProject={project} initialItem={item} initialProfile={profile} />

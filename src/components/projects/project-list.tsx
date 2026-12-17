@@ -194,7 +194,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam, due, 
                 reset();
               }}
               className={cn(
-                'h-8 rounded-md px-3 text-[13px] font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+                'h-8 rounded-md px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
                 show === k ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
               )}
             >
@@ -206,7 +206,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam, due, 
 
       {narrow && (
         <div>
-          <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-[13px] font-medium text-chip-warn-ink">
+          <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-sm font-medium text-chip-warn-ink">
             {narrow.label}
             <button
               type="button"
@@ -225,7 +225,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam, due, 
 
       {(team || noOps) && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Team filter">
-          {team && (<span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft pr-1 pl-3 text-[13px] font-medium text-brand">
+          {team && (<span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft pr-1 pl-3 text-sm font-medium text-brand">
             {teamName}
             <button
               type="button"
@@ -241,7 +241,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam, due, 
             </button>
           </span>)}
           {noOps && (
-            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-[13px] font-medium text-chip-warn-ink">
+            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-chip-warn-bg pr-1 pl-3 text-sm font-medium text-chip-warn-ink">
               No Operation team
               <button
                 type="button"
@@ -263,7 +263,7 @@ export function ProjectList({ team: teamParam, scope, status: statusParam, due, 
             </Button>
           )}
           {noOps && !team && (fillAll.data || fillAll.isError) && (
-            <p role="status" className={cn('text-[13px]', fillAll.isError ? 'text-late-text' : 'text-ink-2')}>
+            <p role="status" className={cn('text-sm', fillAll.isError ? 'text-late-text' : 'text-ink-2')}>
               {fillAll.isError
                 ? fillAll.error instanceof ApiError && fillAll.error.message
                   ? fillAll.error.message

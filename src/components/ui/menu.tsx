@@ -56,8 +56,8 @@ export function RowMenu({
     if (open) return setOpen(false);
     const r = box.current?.getBoundingClientRect();
     if (r) {
-      // About 36px a row plus padding: open upward when that would not fit below.
-      const need = items.length * 36 + 16;
+      // About 40px a row plus padding: open upward when that would not fit below.
+      const need = items.length * 40 + 16;
       const up = r.bottom + need > window.innerHeight && r.top > need;
       const top = up ? r.top - 4 : r.bottom + 4;
       setAt(text ? { top, left: r.left, up } : { top, right: window.innerWidth - r.right, up });
@@ -78,7 +78,7 @@ export function RowMenu({
           aria-expanded={open}
           disabled={disabled}
           onClick={toggle}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-ink-2 hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50"
+          className="flex h-9 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50"
         >
           <MoreHorizontal aria-hidden className="h-4 w-4" />
         </button>
@@ -91,7 +91,7 @@ export function RowMenu({
             // A portal still bubbles React events to the row: keep a click here from also opening the row.
             onClick={(e) => e.stopPropagation()}
             style={at ? { position: 'fixed', top: at.top, left: at.left, right: at.right, transform: at.up ? 'translateY(-100%)' : undefined } : undefined}
-            className={cn('z-50 min-w-44 rounded-xl bg-paper p-1 shadow-md', !at && 'absolute top-full right-0 mt-1')}
+            className={cn('z-50 min-w-44 rounded-lg bg-paper p-1.5 shadow-md', !at && 'absolute top-full right-0 mt-1')}
           >
             {items.map((it) => (
               <button
@@ -103,7 +103,7 @@ export function RowMenu({
                   it.onSelect();
                 }}
                 className={cn(
-                  'flex h-9 w-full items-center rounded-lg px-3 text-left text-[13px] whitespace-nowrap hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none',
+                  'flex h-10 w-full items-center rounded-md px-3 text-left text-sm whitespace-nowrap hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none',
                   it.danger ? 'text-chip-danger-ink' : 'text-ink',
                 )}
               >

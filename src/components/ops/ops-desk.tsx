@@ -4,6 +4,7 @@ import { OrderSummary } from '@/components/ai/order-summary';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlarmClock, ClipboardCheck, Inbox, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton, TOAST_MS } from '@/components/ui/feedback';
@@ -21,9 +22,9 @@ import { isWebUrl } from '@/lib/ops/types';
 import { TEXT } from '@/lib/shifts';
 import { backupsKey, formatDay, type BackupList } from '@/lib/ops/team';
 import { useMyProjects } from '@/lib/work/my-projects';
-import { MyDashboardScreen } from './my-dashboard';
+import { MyDashboardScreen, MyProjectsPage } from './my-dashboard';
 import { MyProjects, type ProjectsFocus } from './my-projects';
-import { EscalationsSection, MemberTable, heading as sectionHeading, opsCards, type MemberFocus } from './ops-dashboard';
+import { EscalationsSection, MemberTable, heading as sectionHeading, opsCards } from './ops-dashboard';
 import {
   ATTENTION_KEY,
   BOARD_KEY,
@@ -51,7 +52,12 @@ import {
 } from '@/lib/ops/desk';
 import { MY_DASHBOARD_BOXES, StatBoxes, TeamSummary, type BoxAction } from '@/components/dashboard/team-summary';
 import { isOpsManagerView, useTeamDashboard, type Escalation } from '@/lib/work/dashboard';
-import { ManagerDashboard } from './manager-dashboard';
+import { useGreeting } from '@/components/dashboard/greeting';
+import { count, NeedsNow, type Need } from '@/components/dashboard/needs-now';
+import { useWorkCounts } from '@/components/notifications/unread';
+import { ManagerDashboard, ManagerWeek } from './manager-dashboard';
+import { QuickLinks } from '@/components/dashboard/quick-links';
+import { BACK_TO_DASHBOARD, asList, asOnly, deskHref, type DeskList } from '@/lib/work/dashboard-links';
 import { ThreadFrom, useThreadHref } from '@/lib/work/thread-link';
 import { AskSalesDialog, AssignDialog, ErrorLine, HelperDialog, SendBackDialog } from './ops-desk-dialogs';
 
@@ -59,7 +65,8 @@ import { AskSalesDialog, AssignDialog, ErrorLine, HelperDialog, SendBackDialog }
 // T-321: one row of pills with counts opens each list; every row is a card with one main action and the rest in "⋯".
 
 // T-323: 'mine' is the Lead's own orders (the old My tasks page), shown only to a Lead who is in an Operation team.
-type View = 'new' | 'board' | 'attention' | 'qc' | 'mine';
+// T-380: each list is its own page (?tab=). With no tab a Lead sees the summary only.
+type View = 'new' | 'board' | 'attention' | 'qc' | 'mine' | 'escalations';
 type OrderRef = { orderId: string; projectId: string; client: string; orderNumber: string | null };
 type Open =
   | { kind: 'assign' | 'reassign' | 'ask'; order: OrderRef }
@@ -115,7 +122,7 @@ function RowTitle({ order, children }: { order: OrderRef; children?: ReactNode }
         {order.client}
       </Link>
       {order.orderNumber && (
-        <span aria-hidden className="text-[13px] text-ink-3">
+        <span aria-hidden className="text-sm text-ink-3">
           #{order.orderNumber.replace(/^#/, '')}
         </span>
       )}
@@ -134,7 +141,7 @@ function RowCard({ children, actions }: { children: ReactNode; actions?: ReactNo
   );
 }
 
-const meta = 'text-[13px] break-words text-ink-2';
+const meta = 'text-sm break-words text-ink-2';
 const rows = 'space-y-2';
 
 /** New orders: not assigned yet. One main button (the suggested person, or Assign), Pick someone, and Ask Sales and Add helper in the menu. */
@@ -327,10 +334,10 @@ export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
             >
               <h3 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold">
                 {STAGE_LABEL[stage]}
-                <span className="text-[13px] font-normal text-ink-2">{cards.length}</span>
+                <span className="text-sm font-normal text-ink-2">{cards.length}</span>
               </h3>
               {cards.length === 0 ? (
-                <p className="px-1 py-3 text-[13px] text-ink-2">{DESK_TEXT.emptyColumn}</p>
+                <p className="px-1 py-3 text-sm text-ink-2">{DESK_TEXT.emptyColumn}</p>
               ) : (
                 <ul className="space-y-2">
                   {cards.map((c) => {
@@ -354,12 +361,12 @@ export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
                         <Link href={projectHref(c.projectId)} draggable={false} className="block font-medium break-words text-ink underline-offset-4 hover:underline">
                           {c.client} · {c.assignee?.name ?? DESK_TEXT.notAssigned}
                         </Link>
-                        <p className="text-[13px] break-words text-ink-2">
+                        <p className="text-sm break-words text-ink-2">
                           {[c.orderNumber ? `#${c.orderNumber.replace(/^#/, '')}` : null, `${c.progress ?? 0}%`, lastLogText(c.minutesSinceLastLog)].filter(Boolean).join(' · ')}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           <MoveMenu card={c} disabled={move.isPending} onMove={(s) => move.mutate({ card: c, stage: s })} />
-                          <button type="button" className="text-[13px] text-brand underline underline-offset-4" aria-label={`Add helper ${orderTitle(c)}`} onClick={() => open({ kind: 'helper', order: c })}>
+                          <button type="button" className="text-sm text-brand underline underline-offset-4" aria-label={`Add helper ${orderTitle(c)}`} onClick={() => open({ kind: 'helper', order: c })}>
                             Add helper
                           </button>
                         </div>
@@ -373,7 +380,7 @@ export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
         })}
       </div>
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 max-md:bottom-20 z-30 flex justify-center px-4">
           <p role="alert" data-toast className="rounded-lg bg-toast px-4 py-2 text-sm text-white">
             {toast}
           </p>
@@ -384,6 +391,11 @@ export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
 }
 
 const REASON_TONE: Record<string, 'danger' | 'warn'> = { LATE: 'danger', DEADLINE_TODAY: 'warn', NO_LOG_48H: 'warn', SALES_NOT_ANSWERING: 'warn', TICKET_UNANSWERED_12H: 'danger', UNASSIGNED_3H: 'warn', QC_WAITING_8H: 'warn' };
+
+/** T-380: the reasons Needs attention can be narrowed to from a link (?only=). */
+const ATTENTION_ONLY = { late: { code: 'LATE', label: 'Late' }, unassigned: { code: 'UNASSIGNED_3H', label: 'Unassigned over 3 h' } } as const;
+type AttentionOnly = keyof typeof ATTENTION_ONLY;
+const asReason = (v: string | null | undefined): AttentionOnly | null => (v === 'late' || v === 'unassigned' ? v : null);
 
 /** An empty list as one line that points to the next thing to do. */
 type Next = { text: string; onSelect: () => void } | null;
@@ -408,12 +420,14 @@ function EmptyLine({ text, next }: { text: string; next?: Next }) {
  * assigned for 3 h, QC waiting for 8 h). Assign or Reassign is the main action, then Escalate (to the Operation
  * Manager) and Open thread; Escalate to Sales Lead and Ask Sales stay in the menu.
  */
-export function AttentionTab({ client, open, say, teamId, next, sides }: Ctx & { next?: Next }) {
+export function AttentionTab({ client, open, say, teamId, next, sides, reason: first = null }: Ctx & { next?: Next; /** T-380: start on the orders with one reason (the Manager's Late and Unassigned figures). */ reason?: AttentionOnly | null }) {
+  const [reason, setReason] = useState(first);
   const projectHref = useThreadHref();
   const qc = useQueryClient();
   const from = listOf(ATTENTION_KEY, '/work/needs-attention', teamId, sides);
   const list = useQuery({ queryKey: from.queryKey, queryFn: () => client.request<Attention>(from.path), retry: false });
-  const { shown, pager } = usePaged(list.data?.orders ?? [], sides);
+  const found = (list.data?.orders ?? []).filter((o) => !reason || o.reasons.some((r) => r.code === ATTENTION_ONLY[reason].code));
+  const { shown, pager } = usePaged(found, sides);
   const [error, setError] = useState<string | null>(null);
   const escalate = useMutation({
     mutationFn: (o: AttentionOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/escalate-sales`, { method: 'POST' }),
@@ -441,7 +455,15 @@ export function AttentionTab({ client, open, say, teamId, next, sides }: Ctx & {
         Needs attention
       </h2>
       <ErrorLine text={error} />
-      {list.data.orders.length === 0 ? (
+      {reason && (
+        <p data-only={reason} className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
+          Showing only <Chip tone={REASON_TONE[ATTENTION_ONLY[reason].code]}>{ATTENTION_ONLY[reason].label}</Chip>
+          <button type="button" onClick={() => setReason(null)} className="rounded font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
+            Show all
+          </button>
+        </p>
+      )}
+      {found.length === 0 ? (
         next ? (
           <EmptyLine text={DESK_TEXT.noAttention} next={next} />
         ) : (
@@ -543,7 +565,7 @@ function QcRow({ order, client, open, say, sides }: Ctx & { order: QcOrder }) {
       <p className={meta}>{[teamFact(order, sides), order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
       <fieldset aria-label={`Checklist ${orderTitle(order)}`} className="flex flex-col gap-x-5 pt-1 lg:flex-row lg:flex-wrap">
         {QC_ITEMS.map((item) => (
-          <label key={item.key} className="flex min-h-8 items-center gap-2 text-[13px] text-ink">
+          <label key={item.key} className="flex min-h-8 items-center gap-2 text-sm text-ink">
             <input
               type="checkbox"
               className="accent-brand"
@@ -588,8 +610,6 @@ export function QcTab(ctx: Ctx) {
   );
 }
 
-const SUBTITLE = 'assign new orders, pass QC and follow the project threads.';
-
 /**
  * T-323: who covers the Lead, in one line, with the link to the Team page where it is set (Backup and off today).
  * Shown for a desk of one team; nothing when the server does not let the person read the backups.
@@ -607,7 +627,7 @@ function BackupLine({ teamId, client }: { teamId: string; client: ApiClient }) {
     <p
       data-backup-line
       data-tone={named ? undefined : 'warn'}
-      className={cn('flex flex-wrap items-baseline gap-x-2 text-[13px]', named ? 'border-t border-line pt-3 text-ink-2' : 'rounded-lg bg-chip-warn-bg px-3 py-2 text-chip-warn-ink')}
+      className={cn('flex flex-wrap items-baseline gap-x-2 text-sm', named ? 'border-t border-line pt-3 text-ink-2' : 'rounded-lg bg-chip-warn-bg px-3 py-2 text-chip-warn-ink')}
     >
       <span>
         Backup: <span className={cn('font-medium', named && 'text-ink')}>{who}</span> · Away: <span className={cn('font-medium', named && 'text-ink')}>{away}</span>
@@ -620,13 +640,16 @@ function BackupLine({ teamId, client }: { teamId: string; client: ApiClient }) {
 }
 
 /** The Ops desk page. The server decides who may see it; anyone else gets one plain sentence. */
-const VIEWS: View[] = ['new', 'board', 'attention', 'qc', 'mine'];
+const VIEWS: View[] = ['new', 'board', 'attention', 'qc', 'mine', 'escalations'];
+const VIEW_TITLE: Record<View, string> = { new: 'New orders', board: 'Board', attention: 'Needs attention', qc: 'QC waiting', mine: 'Projects', escalations: 'Escalations' };
 
 export function OpsDeskScreen({
   client = defaultApi,
   teamName,
   team: teamParam,
   tab,
+  focus = null,
+  reason = null,
   withSummary = true,
   mine = false,
   title = DESK_TEXT.title,
@@ -645,6 +668,10 @@ export function OpsDeskScreen({
   team?: string;
   /** T-322: start on this list (?tab=new; T-323: ?tab=mine). The page starts on New orders when the link names none (ADR 0091: no Open tickets tab). */
   tab?: string;
+  /** T-380: what My projects opens on (?only=, ?person=, ?list=). */
+  focus?: ProjectsFocus | null;
+  /** T-380: Needs attention opens on one reason (?only=late, ?only=unassigned). */
+  reason?: AttentionOnly | null;
   /** T-322: ask for the team summary; false for someone with no dashboard. */
   withSummary?: boolean;
   /** T-323: the person is in an Operation team, so they have projects of their own ("My projects", T-335). */
@@ -659,6 +686,8 @@ export function OpsDeskScreen({
   escalations?: Escalation[] | null;
 }) {
   const only = onlyTeam?.teamId ?? null;
+  const greeting = useGreeting();
+  const tickets = useWorkCounts()?.myTickets ?? 0;
   const sides: Sides | null = sideFilters ? { qs: sideFilters.apply(new URLSearchParams()).toString(), key: sideFilters.key, teamName: (id) => (teamNames.size ? (teamNames.get(id ?? '') ?? 'No team') : null) } : null;
   const deskList = listOf(DESK_KEY, '/work/ops-desk', only, sides);
   const desk = useQuery({ queryKey: deskList.queryKey, queryFn: () => client.request<Desk>(deskList.path), retry: false, placeholderData: sides ? keepPreviousData : undefined });
@@ -666,10 +695,11 @@ export function OpsDeskScreen({
   // T-335: "My projects" (Running, Maintenance, Delivered). A Lead always has it, for the whole team; so does a
   // Manager on one team's Lead view. Anyone else only when they are in an Operation team themself.
   const hasMine = lead || mine;
+  // T-380: a Lead with no list named in the address sees the summary; every other case is one list on its own page.
+  const summaryOnly = lead && !VIEWS.includes(tab as View);
+  const to = (l: DeskList = {}) => deskHref({ team: only ?? teamParam, ...l });
   const myProjects = useMyProjects(only, hasMine);
-  // T-347 / ADR 0086: a card or a row of the member table opens My projects on a focus (a person, a filter, a tab).
-  const [focus, setFocus] = useState<{ n: number; f: ProjectsFocus | null }>({ n: 0, f: null });
-  const view: View = wanted === 'mine' && !hasMine ? 'new' : wanted;
+  const view: View = (wanted === 'mine' && !hasMine) || (wanted === 'escalations' && !escalations) ? 'new' : wanted;
   // T-322: the team summary on top. Someone with no dashboard (the backup standing in) sees no summary, and the page does not ask for it.
   const summary = useTeamDashboard({ client, enabled: withSummary && !lead }).data;
   const [pickedTeam, setPickedTeam] = useState<string | null>(teamParam || null);
@@ -705,34 +735,37 @@ export function OpsDeskScreen({
         { value: 'attention', label: 'Needs attention', count: atRisk, tone: 'danger' },
         { value: 'qc', label: 'QC waiting', count: qcWaiting },
         { value: 'board', label: 'Board' },
-        ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
+        ...(hasMine ? [{ value: 'mine' as const, label: 'Projects', count: myProjects.data?.counts.running }] : []),
+        ...(escalations?.length || view === 'escalations' ? [{ value: 'escalations' as const, label: 'Escalations', count: escalations?.length ?? 0, tone: 'danger' as const }] : []),
       ]
     : [
         { value: 'new', label: 'New orders', count: newCount },
         { value: 'qc', label: 'QC waiting', count: qcWaiting },
         { value: 'attention', label: 'At risk', count: atRisk, tone: 'danger' },
         { value: 'board', label: 'Board' },
-        ...(hasMine ? [{ value: 'mine' as const, label: 'My projects', count: myProjects.data?.counts.running }] : []),
+        ...(hasMine ? [{ value: 'mine' as const, label: 'Projects', count: myProjects.data?.counts.running }] : []),
       ];
   // T-347 / ADR 0086: the Lead's cards, the same as the Manager's in the same order. Late and At risk are counted on
   // the team's My projects rows and open that list on the filter; Unassigned and QC waiting open the desk's own lists
   // (where the Lead assigns and passes QC); Escalations opens its section below.
-  const toLists = () => setTimeout(() => document.getElementById('ops-lists')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 0);
-  const openProjects = (f: ProjectsFocus) => {
-    setFocus((old) => ({ n: old.n + 1, f }));
-    go('mine');
-    toLists();
-  };
-  const openMember = (f: MemberFocus) => openProjects({ person: f.person, only: f.only ?? null, tab: f.tab ?? 'running' });
   const pc = myProjects.data?.counts;
-  const onFilter = (only: 'late' | 'atRisk') => view === 'mine' && focus.f?.only === only && !focus.f.person;
   const boxes = opsCards({
-    late: { value: pc?.late ?? late, hint: 'Deadline passed', onSelect: () => openProjects({ only: 'late', tab: 'running' }), current: onFilter('late') },
-    atRisk: { value: pc?.atRisk ?? 0, hint: 'Due in 2 days', onSelect: () => openProjects({ only: 'atRisk', tab: 'running' }), current: onFilter('atRisk') },
-    unassigned: { value: newCount, hint: 'Orders nobody has yet', onSelect: () => go('new'), current: view === 'new' },
-    qc: { value: qcWaiting, hint: 'Submitted for QC', onSelect: () => go('qc'), current: view === 'qc' },
-    ...(escalations ? { escalations: { value: escalations.length, hint: 'Waiting on the Manager', href: '#escalations' } } : {}),
+    late: { value: pc?.late ?? late, hint: 'Deadline passed', href: to({ tab: 'mine', only: 'late' }) },
+    atRisk: { value: pc?.atRisk ?? 0, hint: 'Due in 2 days', href: to({ tab: 'mine', only: 'atRisk' }) },
+    unassigned: { value: newCount, hint: 'Orders nobody has yet', href: to({ tab: 'new' }) },
+    qc: { value: qcWaiting, hint: 'Submitted for QC', href: to({ tab: 'qc' }) },
+    ...(escalations ? { escalations: { value: escalations.length, hint: 'Waiting on the Manager', href: to({ tab: 'escalations' }) } } : {}),
   });
+  // ADR 0100: what the Lead must do next. The tickets are the threads whose turn is theirs (the number in the menu); they
+  // are left out when a Manager looks at one team.
+  const myTickets = onlyTeam ? 0 : tickets;
+  const lateNow = pc?.late ?? late;
+  const needs: Need[] = [
+    { key: 'unassigned', icon: Inbox, count: newCount, text: count(newCount, 'project is unassigned', 'projects are unassigned'), detail: 'Give each one to someone in the team.', action: newCount === 1 ? 'Assign' : undefined, href: to({ tab: 'new' }) },
+    { key: 'qc', icon: ClipboardCheck, count: qcWaiting, text: count(qcWaiting, 'project waits for your QC', 'projects wait for your QC'), detail: 'Pass it or send it back.', action: qcWaiting === 1 ? 'Check it' : undefined, href: to({ tab: 'qc' }) },
+    { key: 'tickets', icon: Ticket, count: myTickets, text: count(myTickets, 'ticket waits for your reply', 'tickets wait for your reply'), detail: 'Sales is waiting for an answer.', action: myTickets === 1 ? 'Reply' : undefined, href: '/my-work' },
+    { key: 'late', icon: AlarmClock, count: lateNow, text: count(lateNow, 'project is late', 'projects are late'), detail: 'The due date has passed.', href: to({ tab: 'mine', only: 'late' }) },
+  ];
   // An empty list points to the next list with something in it.
   const nextFrom = (self: View): Next => {
     const order: { view: View; n: number; text: string }[] = [
@@ -745,19 +778,20 @@ export function OpsDeskScreen({
   };
   // A Manager's desk covers several teams, so their own team's name would be wrong there.
   const who = onlyTeam ? onlyTeam.teamName : data && data.teams.length > 1 ? `${data.teams.length} teams` : teamName || null;
-  const subtitle = who ? `${who} · ${SUBTITLE}` : SUBTITLE.charAt(0).toUpperCase() + SUBTITLE.slice(1);
-
   // A project opened from a tab opens its own thread page; Back returns to this tab.
-  const threadFrom = sides ? `/ops-desk?tab=${view}${sideFilters!.ops.length ? `&ops=${sideFilters!.ops.join(',')}` : ''}${sideFilters!.sales.length ? `&sales=${sideFilters!.sales.join(',')}` : ''}` : `/ops-desk?tab=${view}${(only ?? teamParam) ? `&team=${encodeURIComponent(only ?? teamParam ?? '')}` : ''}`;
+  const threadFrom = sides ? `/ops-desk?tab=${view}${sideFilters!.ops.length ? `&ops=${sideFilters!.ops.join(',')}` : ''}${sideFilters!.sales.length ? `&sales=${sideFilters!.sales.join(',')}` : ''}` : to(view === 'mine' ? { tab: view, only: focus?.only, person: focus?.person, list: focus?.tab } : { tab: view });
   return (
     <ThreadFrom.Provider value={threadFrom}>
     <div className="w-full space-y-4">
-      {onlyTeam && (
-        <Link href="/ops-desk" data-back-to-teams className="inline-flex text-[13px] font-medium text-brand underline-offset-4 hover:underline">
-          ← All teams
-        </Link>
+      {sides ? (
+        <PageHeader title={title} subtitle="Orders of every Operation team: assign new ones, pass QC, and see what is at risk." />
+      ) : summaryOnly ? (
+        <PageHeader back={onlyTeam ? { href: deskHref(), label: 'All teams' } : undefined} title={onlyTeam ? onlyTeam.teamName : greeting} subtitle={onlyTeam ? undefined : (who ?? undefined)} />
+      ) : lead ? (
+        <PageHeader back={{ href: to(), label: onlyTeam ? `Back to ${onlyTeam.teamName}` : BACK_TO_DASHBOARD }} title={VIEW_TITLE[view]} subtitle={who ?? undefined} />
+      ) : (
+        <PageHeader title={title} subtitle={who ?? undefined} />
       )}
-      <PageHeader title={title} subtitle={sides ? 'Orders of every Operation team: assign new ones, pass QC, and see what is at risk.' : subtitle} />
       {sideFilters && <SideFilters state={sideFilters} onChange={() => setNote(null)} />}
       {desk.isError ? (
         isForbidden(desk.error) ? (
@@ -772,23 +806,24 @@ export function OpsDeskScreen({
       ) : (
         <>
           {data.backupFor.map((b) => (
-            <p key={b.teamId} role="status" className="rounded-lg bg-paper shadow-card px-4 py-2 text-[13px] text-ink">
+            <p key={b.teamId} role="status" className="rounded-lg bg-paper shadow-card px-4 py-2 text-sm text-ink">
               You are backup for {b.leadName} until {shortDay(b.until)}.
             </p>
           ))}
-          {lead && <StatBoxes boxes={boxes} />}
-          {lead && (
+          {summaryOnly && <NeedsNow needs={needs} />}
+          {summaryOnly && <StatBoxes boxes={boxes} />}
+          {summaryOnly && (
             <section aria-labelledby="members-heading" className="space-y-3">
               <h2 id="members-heading" className={sectionHeading}>
-                Team <span className="font-sans text-[13px] font-medium text-ink-2">worst first · open a row for that person&apos;s projects</span>
+                Team <span className="font-sans text-sm font-medium text-ink-2">worst first</span>
               </h2>
-              {myProjects.data ? <MemberTable members={myProjects.data.members ?? []} onOpen={openMember} /> : myProjects.isError ? null : <Skeleton className="h-32 rounded-xl" />}
+              {myProjects.data ? <MemberTable members={myProjects.data.members ?? []} hrefOf={(f) => to({ tab: 'mine', person: f.person, only: f.only, list: f.tab })} /> : myProjects.isError ? null : <Skeleton className="h-32 rounded-xl" />}
             </section>
           )}
           {!lead && summary && summary.teams.length > 0 && (
             <div className="space-y-2">
               {/* A Lead reads one team; a Manager reads the totals, then every team under them. */}
-              <h2 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">
+              <h2 className="px-1 font-display text-base font-semibold text-ink">
                 {summary.teams.length > 1 ? 'Your teams' : 'Your team'}
                 {summary.teams.length > 1 && <span className="font-normal text-ink-3"> · {summary.teams.length}</span>}
               </h2>
@@ -803,29 +838,41 @@ export function OpsDeskScreen({
               />
             </div>
           )}
-          <div id="ops-lists" className="scroll-mt-6">
+          {summaryOnly ? (
+            <QuickLinks
+              links={[
+                { label: 'All projects', href: to({ tab: 'mine' }), count: pc?.running },
+                { label: 'Needs attention', href: to({ tab: 'attention' }), count: atRisk },
+                { label: 'Board', href: to({ tab: 'board' }) },
+              ]}
+            />
+          ) : (
             <FilterPills label="Ops desk lists" options={pills} value={view} onChange={go} />
-          </div>
+          )}
           {note && (
             <p role="status" className="rounded-lg bg-brand-soft px-4 py-2 text-sm text-ink">
               {note}
             </p>
           )}
-          {view === 'new' && team && !onlyTeam && !sides && (
-            <p className="text-[13px] text-ink-2">
-              {`New orders of ${teamLabelText} · `}
-              <button type="button" onClick={() => setPickedTeam(null)} className="font-semibold underline">
-                Show all teams
-              </button>
-            </p>
+          {!summaryOnly && (
+            <>
+              {view === 'new' && team && !onlyTeam && !sides && (
+                <p className="text-sm text-ink-2">
+                  {`New orders of ${teamLabelText} · `}
+                  <button type="button" onClick={() => setPickedTeam(null)} className="font-semibold underline">
+                    Show all teams
+                  </button>
+                </p>
+              )}
+              {view === 'new' && <NewOrders key={sides?.key} orders={newOrders} {...ctx} next={nextFrom('new')} />}
+              {view === 'board' && <BoardTab {...ctx} />}
+              {view === 'attention' && <AttentionTab key={sides?.key} {...ctx} reason={reason} next={nextFrom('attention')} />}
+              {view === 'qc' && <QcTab key={sides?.key} {...ctx} />}
+              {view === 'mine' && <MyProjects teamId={only} heading={false} focus={focus} />}
+              {view === 'escalations' && escalations && <EscalationsSection heading={false} escalations={escalations} />}
+              {view === 'new' && data.teams.length === 1 && !sides && <BackupLine teamId={data.teams[0]} client={client} />}
+            </>
           )}
-          {view === 'new' && <NewOrders key={sides?.key} orders={newOrders} {...ctx} next={nextFrom('new')} />}
-          {view === 'board' && <BoardTab {...ctx} />}
-          {view === 'attention' && <AttentionTab key={sides?.key} {...ctx} next={nextFrom('attention')} />}
-          {view === 'qc' && <QcTab key={sides?.key} {...ctx} />}
-          {view === 'mine' && <MyProjects key={focus.n} teamId={only} heading={false} focus={focus.f} />}
-          {lead && escalations && <EscalationsSection escalations={escalations} />}
-          {data.teams.length === 1 && !sides && <BackupLine teamId={data.teams[0]} client={client} />}
         </>
       )}
       {dialog && (dialog.kind === 'assign' || dialog.kind === 'reassign') && <AssignDialog noPastDate={!!sides} order={target(dialog.order)} reassign={dialog.kind === 'reassign'} client={client} onClose={close} onDone={setNote} />}
@@ -854,7 +901,7 @@ function AdminDesk({ team, tab, mine }: { team?: string; tab: string; mine: bool
  *   the Super Admin                 the orders of every team with the two team filters (ADR 0098)
  * Anyone else gets the desk's one plain "not allowed" sentence.
  */
-export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
+export function OpsDesk({ team, tab, only, person, list }: { team?: string; tab?: string; /** T-380: the filter the list opens on. */ only?: string; person?: string; list?: string } = {}) {
   const { user } = useSession();
   const access = useAccess();
   const a = access.data;
@@ -863,7 +910,11 @@ export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
   const withSummary = seesDashboard(a);
   // The same answer the Manager view reads; it tells a Manager (teams under a line) from a Lead (their own team).
   const summary = useTeamDashboard({ enabled: !!a && withSummary && !admin && !member });
+  const focus: ProjectsFocus = { only: asOnly(only), person: person || null, tab: asList(list) ?? 'running' };
+  // A new address is a new page: the list, its filter and its dialogs start again.
+  const page = [team, tab, only, person, list].join('|');
   if (access.isPending) return <Loading />;
+  if (member && tab) return <MyProjectsPage key={page} focus={focus} />;
   if (member) return <MyDashboardScreen teamName={user?.teamName} withSummary={withSummary} />;
   // ADR 0098: orders only; the team numbers are on the Dashboard.
   if (admin) return <AdminDesk team={team} tab={tab ?? 'new'} mine={seesMyTasks(a)} />;
@@ -874,15 +925,20 @@ export function OpsDesk({ team, tab }: { team?: string; tab?: string } = {}) {
     if (opened)
       return (
         <OpsDeskScreen
-          key={opened.teamId}
+          key={page}
           lead
-          tab={tab ?? 'attention'}
+          tab={tab}
+          focus={focus}
+          reason={asReason(only)}
           withSummary={false}
           onlyTeam={{ teamId: opened.teamId, teamName: opened.teamName }}
           escalations={summary.data.oversight.escalations.filter((e) => e.teamId === opened.teamId)}
         />
       );
+    if (tab === 'week') return <ManagerWeek data={summary.data} />;
+    // T-380: the same lists across every team under the Manager.
+    if (VIEWS.includes(tab as View)) return <OpsDeskScreen key={page} lead tab={tab} focus={focus} reason={asReason(only)} withSummary={false} escalations={summary.data.oversight.escalations} />;
     return <ManagerDashboard data={summary.data} />;
   }
-  return <OpsDeskScreen lead teamName={user?.teamName} team={team} tab={tab ?? 'new'} withSummary={false} mine={seesMyTasks(a)} escalations={summary.data?.oversight?.escalations ?? null} />;
+  return <OpsDeskScreen key={page} lead teamName={user?.teamName} team={team} tab={tab} focus={focus} reason={asReason(only)} withSummary={false} mine={seesMyTasks(a)} escalations={summary.data?.oversight?.escalations ?? null} />;
 }

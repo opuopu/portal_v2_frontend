@@ -77,16 +77,16 @@ export function AddUnit({
         if (name.trim()) create.mutate();
       }}
     >
-      <p className="text-[13px] font-medium">{parentName ? `${label} in ${parentName}` : label}</p>
+      <p className="text-sm font-medium">{parentName ? `${label} in ${parentName}` : label}</p>
       {type === 'DEPARTMENT' && <SelectField id={`${id}-kind`} label="Department" value={kind || options[0]?.value || ''} onChange={(e) => setKind(e.target.value)} options={options} />}
       <div className="space-y-1.5">
-        <label htmlFor={`${id}-name`} className="text-[13px] font-medium">
+        <label htmlFor={`${id}-name`} className="text-sm font-medium">
           Name
         </label>
         <Input placeholder="Enter a name" id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120} autoComplete="off" />
       </div>
       {create.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(create.error)}
         </p>
       )}
@@ -120,7 +120,7 @@ export function UnitEdit({ unit, start, onClose, opsTeam = false }: { unit: OrgU
   const error = rename.isError ? errorText(rename.error) : close.isError ? errorText(close.error) : '';
   if (mode === '') {
     return (
-      <span className="flex gap-3 text-[13px]">
+      <span className="flex gap-3 text-sm">
         <button type="button" className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMode('rename')}>
           Rename
         </button>
@@ -141,12 +141,12 @@ export function UnitEdit({ unit, start, onClose, opsTeam = false }: { unit: OrgU
           }}
         >
           <div className="space-y-1.5">
-            <label htmlFor={`rename-${unit.id}`} className="text-[13px] font-medium">
+            <label htmlFor={`rename-${unit.id}`} className="text-sm font-medium">
               New name
             </label>
             <Input placeholder="Enter a name" id={`rename-${unit.id}`} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120} />
           </div>
-          {opsTeam && <p className="order-last w-full text-[12px] text-ink-3">The KAM sheet may keep the old name. It still goes to this team.</p>}
+          {opsTeam && <p className="order-last w-full text-xs text-ink-3">The KAM sheet may keep the old name. It still goes to this team.</p>}
           <Button type="submit" size="sm" variant="outline" disabled={rename.isPending || !name.trim() || name.trim() === unit.name}>
             Save
           </Button>
@@ -166,7 +166,7 @@ export function UnitEdit({ unit, start, onClose, opsTeam = false }: { unit: OrgU
         </div>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {error}
         </p>
       )}
@@ -195,14 +195,14 @@ export function MemberActions({ unit, member, otherTeams }: { unit: OrgUnitNode;
   const canRemove = !!unit.canRemoveMembers || (!!unit.canRemoveTeamMembers && member.position === 'MEMBER');
   if (!canAppoint && !canRemove) return null;
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       {canAppoint && (
         <button type="button" disabled={appoint.isPending} className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => appoint.mutate()}>
           Make {headLabel}
         </button>
       )}
       {unit.canRemoveMembers && canMove && (
-        <select aria-label={`Move ${member.name} to another team`} value={moveTo} className="h-8 rounded-md border border-input bg-background px-2 text-[13px]" onChange={(e) => setMoveTo(e.target.value)}>
+        <select aria-label={`Move ${member.name} to another team`} value={moveTo} className="h-8 rounded-md border border-input bg-background px-2 text-sm" onChange={(e) => setMoveTo(e.target.value)}>
           <option value="">Move to…</option>
           {otherTeams.map((t) => (
             <option key={t.id} value={t.id}>
@@ -291,7 +291,7 @@ export function useMembershipActions(unit: OrgUnitNode, member: OrgMember, other
               ))}
             </select>
             {move.isError && (
-              <p role="alert" className="text-[13px] text-late-text">
+              <p role="alert" className="text-sm text-late-text">
                 {errorText(move.error)}
               </p>
             )}
@@ -311,7 +311,7 @@ export function useMembershipActions(unit: OrgUnitNode, member: OrgMember, other
           <div className="space-y-3">
             <p className="text-sm">They leave {unit.name}. Their account stays.</p>
             {remove.isError && (
-              <p role="alert" className="text-[13px] text-late-text">
+              <p role="alert" className="text-sm text-late-text">
                 {errorText(remove.error)}
               </p>
             )}
@@ -341,7 +341,7 @@ export function MoveTeam({ unit, places, onClose }: { unit: OrgUnitNode; places:
       <div className="space-y-3">
         <SelectField id="move-team-to" label="Move under" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Choose" options={places.map((p) => ({ value: p.id, label: p.name }))} />
         {move.isError && (
-          <p role="alert" className="text-[13px] text-late-text">
+          <p role="alert" className="text-sm text-late-text">
             {errorText(move.error)}
           </p>
         )}
@@ -365,27 +365,27 @@ export function ClosedUnits({ units }: { units: ClosedUnit[] }) {
   if (units.length === 0) return null;
   return (
     <details className="rounded-xl bg-paper shadow-card">
-      <summary className="cursor-pointer px-4 py-3 text-[14px] font-medium text-ink">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">
         Closed teams and sub-departments <span className="font-normal text-ink-3">{units.length}</span>
       </summary>
       {open.isError && (
-        <p role="alert" className="px-4 pb-2 text-[13px] text-late-text">
+        <p role="alert" className="px-4 pb-2 text-sm text-late-text">
           {errorText(open.error)}
         </p>
       )}
       <ul className="divide-y divide-line border-t border-line">
         {units.map((u) => (
-          <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-2 text-[14px]">
+          <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
             <span className="min-w-0">
               <span className="block truncate text-ink">{u.name}</span>
-              <span className="block truncate text-[12px] text-ink-3">{[UNIT_LABEL[u.type], u.parentName].filter(Boolean).join(' · ')}</span>
+              <span className="block truncate text-xs text-ink-3">{[UNIT_LABEL[u.type], u.parentName].filter(Boolean).join(' · ')}</span>
             </span>
             {u.canReopen ? (
               <Button type="button" size="sm" variant="outline" aria-label={`Reopen ${u.name}`} disabled={open.isPending} onClick={() => open.mutate(u.id)}>
                 Reopen
               </Button>
             ) : (
-              <span className="shrink-0 text-[12px] text-ink-3">Reopen {u.parentName} first</span>
+              <span className="shrink-0 text-xs text-ink-3">Reopen {u.parentName} first</span>
             )}
           </li>
         ))}

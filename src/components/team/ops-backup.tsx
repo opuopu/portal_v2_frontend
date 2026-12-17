@@ -84,15 +84,15 @@ export function LeadBackup({ teamId, members, client = defaultApi }: { teamId: s
         Backup
       </h3>
       {list.isError ? (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {TEXT.loadFailed}
         </p>
       ) : list.isLoading ? (
-        <p className="text-[13px] text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">Loading…</p>
       ) : (
         <>
           {items.length === 0 ? (
-            <p className="text-[13px] text-ink-2">{OPS_TEXT.noDates}</p>
+            <p className="text-sm text-ink-2">{OPS_TEXT.noDates}</p>
           ) : (
             <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
               {items.map((b) => (
@@ -102,13 +102,13 @@ export function LeadBackup({ teamId, members, client = defaultApi }: { teamId: s
                       {b.backup.name}
                       {b.coversToday && <span className="text-ink-2"> · covering today</span>}
                     </p>
-                    <p className="text-[13px] text-ink-2">
+                    <p className="text-sm text-ink-2">
                       {formatDay(b.awayFrom)} to {formatDay(b.awayTo)}
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="text-[13px] text-brand underline underline-offset-4 disabled:opacity-60"
+                    className="text-sm text-brand underline underline-offset-4 disabled:opacity-60"
                     disabled={busy}
                     aria-label={`Remove backup ${b.backup.name}`}
                     onClick={() => remove.mutate(b)}
@@ -130,7 +130,7 @@ export function LeadBackup({ teamId, members, client = defaultApi }: { teamId: s
             }}
           >
             <div className="space-y-1.5">
-              <label htmlFor={`${id}-person`} className="text-[13px] font-medium">
+              <label htmlFor={`${id}-person`} className="text-sm font-medium">
                 Backup person
               </label>
               <Select id={`${id}-person`} value={draft.backupUserId} onChange={set('backupUserId')}>
@@ -146,14 +146,14 @@ export function LeadBackup({ teamId, members, client = defaultApi }: { teamId: s
               <Field id={`${id}-from`} label="Away from" type="date" value={draft.awayFrom} onChange={set('awayFrom')} />
               <Field id={`${id}-to`} label="Away to" type="date" value={draft.awayTo} onChange={set('awayTo')} />
             </div>
-            <p className="text-[13px] text-ink-2">{OPS_TEXT.backupLine}</p>
+            <p className="text-sm text-ink-2">{OPS_TEXT.backupLine}</p>
             {problem && (
-              <p role="alert" className="text-[13px] text-late-text">
+              <p role="alert" className="text-sm text-late-text">
                 {problem}
               </p>
             )}
             {saved && (
-              <p role="status" className="text-[13px] text-ink-2">
+              <p role="status" className="text-sm text-ink-2">
                 {OPS_TEXT.saved}
               </p>
             )}
@@ -194,12 +194,12 @@ export function OffTodayList({ teamId, members, client = defaultApi }: { teamId:
       <h3 id={`${id}-heading`} className="text-base font-semibold">
         Off today
       </h3>
-      <p className="text-[13px] text-ink-2">{OPS_TEXT.offHint}</p>
+      <p className="text-sm text-ink-2">{OPS_TEXT.offHint}</p>
       <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
         {people.map((m) => (
           <li key={m.userId} className="flex items-center justify-between gap-4 px-4 py-2.5">
             <span className="min-w-0 truncate text-sm text-ink">{m.name}</span>
-            <label className="flex shrink-0 items-center gap-2 text-[13px]">
+            <label className="flex shrink-0 items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 aria-label={`Off today ${m.name}`}
@@ -213,7 +213,7 @@ export function OffTodayList({ teamId, members, client = defaultApi }: { teamId:
         ))}
       </ul>
       {problem && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {problem}
         </p>
       )}
@@ -233,7 +233,7 @@ export function BackupBanner({ name, client = defaultApi }: { name?: string | nu
   const teams = today.data?.isBackup ? (today.data.teams ?? []) : [];
   if (!name || teams.length === 0) return null;
   return (
-    <div role="status" className="border-b border-line bg-surface-2 px-5 py-2 text-[13px] text-ink md:px-8">
+    <div role="status" className="border-b border-line bg-surface-2 px-5 py-2 text-sm text-ink md:px-8">
       {teams.map((t) => (
         <p key={t.teamId}>
           {name} is standing in for {t.leadName} today

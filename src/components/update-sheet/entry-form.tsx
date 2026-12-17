@@ -88,7 +88,7 @@ export function EntryForm({ entry }: { entry?: Entry }) {
 
   return (
     <form
-      className="max-w-2xl space-y-5"
+      className="max-w-2xl space-y-5 rounded-xl bg-paper p-5 shadow-card"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -106,8 +106,10 @@ export function EntryForm({ entry }: { entry?: Entry }) {
           </option>
         ))}
       </SelectField>
-      <Field id="clientName" label="Client name" value={clientName} onChange={(e) => setClientName(e.target.value)} error={errors.clientName} />
-      <Field id="orderNumber" label="Order number" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} error={errors.orderNumber} />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field id="clientName" label="Client name" value={clientName} onChange={(e) => setClientName(e.target.value)} error={errors.clientName} />
+        <Field id="orderNumber" label="Order number" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} error={errors.orderNumber} />
+      </div>
       <SelectField id="updateTo" label="Update to" value={updateTo} onChange={(e) => setUpdateTo(e.target.value)} error={errors.updateTo}>
         <option value="">Choose one</option>
         {UPDATE_TO.map(([k, l]) => (
@@ -125,7 +127,7 @@ export function EntryForm({ entry }: { entry?: Entry }) {
         hint={`${length} of ${MAX_CHARS} characters`}
       />
       <div className="space-y-1.5">
-        <label htmlFor="attachment" className="text-[13px] font-medium">
+        <label htmlFor="attachment" className="text-sm font-medium">
           Attachment{updateTo === 'DELIVERY' ? ' (required for a delivery)' : ' (optional)'}
         </label>
         <input
@@ -134,11 +136,11 @@ export function EntryForm({ entry }: { entry?: Entry }) {
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           aria-invalid={errors.attachments ? true : undefined}
           aria-describedby={errors.attachments ? 'attachment-error' : undefined}
-          className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-ink file:bg-transparent file:px-4"
+          className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-solid file:border-input file:bg-paper file:px-4 file:text-sm file:font-semibold file:text-ink"
         />
-        {!file && entry?.attachments && <p className="text-[13px] text-muted-foreground">Current file: {attachmentName(entry.attachments)}. Choose another to replace it.</p>}
+        {!file && entry?.attachments && <p className="text-sm text-muted-foreground">Current file: {attachmentName(entry.attachments)}. Choose another to replace it.</p>}
         {errors.attachments && (
-          <p id="attachment-error" role="alert" className="text-[13px] text-late-text">
+          <p id="attachment-error" role="alert" className="text-sm text-late-text">
             {errors.attachments}
           </p>
         )}
@@ -146,7 +148,7 @@ export function EntryForm({ entry }: { entry?: Entry }) {
       <TextAreaField id="opsComment" label="Ops comment (optional)" value={opsComment} onChange={(e) => setOpsComment(e.target.value)} error={errors.opsComment} />
       <TextAreaField id="salesComment" label="Sales comment (optional)" value={salesComment} onChange={(e) => setSalesComment(e.target.value)} error={errors.salesComment} />
       {formError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {formError}
         </p>
       )}

@@ -117,7 +117,7 @@ describe('mapped team names', () => {
   it('lists each mapping and removes one on request', () => {
     const onRemove = vi.fn();
     render(<AliasList aliases={[{ id: 'a1', text: 'fsd team 4 | rifat', createdAt: '2026-11-01T00:00:00.000Z', team: { id: 't', name: 'FSD Team 4' } }]} onRemove={onRemove} />);
-    expect(screen.getAllByRole('row')[1].textContent).toContain('→ FSD Team 4');
+    expect(screen.getAllByRole('row')[1].textContent).toContain('Goes to FSD Team 4');
     fireEvent.click(screen.getByRole('button', { name: 'Actions for fsd team 4 | rifat' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
     expect(onRemove).toHaveBeenCalledWith('a1');

@@ -57,27 +57,27 @@ export function ThreadScreen({ projectId, item, from }: { projectId: string; ite
   };
 
   return (
-    <div className="flex h-[calc(100dvh-var(--shell-top))] min-h-[420px] flex-col">
+    <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px] flex-col">
       <nav className="shrink-0 border-b border-line bg-paper px-4 py-2">
-        <Link href={back} className={cn('inline-flex items-center gap-1.5 rounded text-[14px] font-medium text-ink-2 hover:text-ink', ring)}>
+        <Link href={back} className={cn('inline-flex items-center gap-1.5 rounded text-sm font-medium text-ink-2 hover:text-ink', ring)}>
           <ArrowLeft aria-hidden className="h-4 w-4" />
           {backLabel(back)}
         </Link>
       </nav>
       {offline && (
-        <p role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-[13px] text-ink">
+        <p role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-sm text-ink">
           You&apos;re offline. Changes will send when you&apos;re back.
         </p>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <ProjectPane projectId={projectId} focusId={item} notify={notify} offline={offline} onBack={() => router.push(back)} onClosed={() => router.push('/my-work')} />
       </div>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex flex-col items-center gap-2">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] max-md:bottom-[148px] z-40 flex flex-col items-center gap-2">
         {toasts.map((t) => (
           <div
             key={t.key}
             role={t.error ? 'alert' : 'status'}
-            className={cn('pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-[14px] text-white', t.error ? 'bg-chip-danger-ink' : 'bg-ink')}
+            className={cn('pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-sm text-white', t.error ? 'bg-chip-danger-ink' : 'bg-ink')}
           >
             {t.text}
             {t.undoItemId && (

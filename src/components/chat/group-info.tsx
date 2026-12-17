@@ -19,7 +19,7 @@ const ROLE_LABEL: Record<ChatRole, string> = { OWNER: 'Group admin', ADMIN: 'Gro
 const MAX_DESCRIPTION = 512;
 
 const iconButton = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring';
-const menuItem = 'flex w-full items-center gap-4 px-5 py-2.5 text-left text-[14.5px] text-ink hover:bg-surface focus-visible:bg-surface focus-visible:outline-none';
+const menuItem = 'flex w-full items-center gap-4 px-5 py-2.5 text-left text-sm text-ink hover:bg-surface focus-visible:bg-surface focus-visible:outline-none';
 
 type MenuAction = { key: string; label: string; icon: typeof ShieldCheck; run: () => void };
 
@@ -238,7 +238,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
               </form>
             ) : (
               <>
-                <h3 className="min-w-0 break-words text-center text-[22px] leading-7 text-ink">{c.name ?? 'Group'}</h3>
+                <h3 className="min-w-0 break-words text-center text-xl leading-7 text-ink">{c.name ?? 'Group'}</h3>
                 {canManageGroup && (
                   <button type="button" aria-label="Edit group name" className={iconButton} onClick={() => setRenaming(true)}>
                     <Pencil aria-hidden className="h-5 w-5" />
@@ -247,7 +247,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
               </>
             )}
           </div>
-          {c.project?.teamName && <p className="mt-1 text-[14px] text-muted-foreground">{c.project.teamName}</p>}
+          {c.project?.teamName && <p className="mt-1 text-sm text-muted-foreground">{c.project.teamName}</p>}
           <p className="mt-1 text-base text-muted-foreground">{`Group · ${c.members.length} members`}</p>
         </div>
         <div className="border-t-8 border-surface px-6 py-4">
@@ -270,7 +270,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
                 value={description}
                 maxLength={MAX_DESCRIPTION}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full resize-none rounded-md border border-line bg-background px-3 py-2 text-[14px] focus-visible:outline-2 focus-visible:outline-ring"
+                className="w-full resize-none rounded-md border border-line bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
               />
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">{`${description.length}/${MAX_DESCRIPTION}`}</span>
@@ -286,7 +286,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
             </form>
           ) : (
             <div className="flex items-start gap-2">
-              <p className="min-h-6 flex-1 whitespace-pre-wrap break-words text-[14px] text-ink-2">{c.description?.trim() ? c.description : canManageGroup ? 'Add group description' : 'No group description'}</p>
+              <p className="min-h-6 flex-1 whitespace-pre-wrap break-words text-sm text-ink-2">{c.description?.trim() ? c.description : canManageGroup ? 'Add group description' : 'No group description'}</p>
               {canManageGroup && (
                 <button type="button" aria-label="Edit group description" className={iconButton} onClick={() => (setDescription(c.description ?? ''), setDescribing(true))}>
                   <Pencil aria-hidden className="h-5 w-5" />
@@ -296,7 +296,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
           )}
         </div>
         <section aria-label="Members" className="border-t-8 border-surface py-3">
-          <h3 className="px-6 pb-2 text-[14px] text-muted-foreground">{`${c.members.length} members`}</h3>
+          <h3 className="px-6 pb-2 text-sm text-muted-foreground">{`${c.members.length} members`}</h3>
           {canAdd && (
             <div className="px-3">
               <button type="button" aria-expanded={adding} className="flex w-full items-center gap-4 rounded px-3 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setAdding((v) => !v)}>
@@ -317,7 +317,7 @@ export function GroupInfoDialog({ c, myId, onClose }: { c: Conversation; myId: s
                     <Avatar name={m.fullName} photoKey={m.avatarKey} className="h-[49px] w-[49px] text-base" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base">{mine ? 'You' : m.fullName}</span>
-                      {m.designation && <span className="block truncate text-[14px] text-muted-foreground">{m.designation}</span>}
+                      {m.designation && <span className="block truncate text-sm text-muted-foreground">{m.designation}</span>}
                     </span>
                     {ROLE_LABEL[m.role] && <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-xs text-ink-2">{ROLE_LABEL[m.role]}</span>}
                   </button>

@@ -106,10 +106,10 @@ export function SearchGroups({
   };
 
   if (only && (q.isPending || (q.isError && !q.data))) return null;
-  if (q.isPending) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">Searching…</p>;
+  if (q.isPending) return <p className="px-4 py-8 text-center text-sm text-ink-2">Searching…</p>;
   if (q.isError && !q.data)
     return (
-      <p role="alert" className="px-4 py-8 text-center text-[14px] text-ink-2">
+      <p role="alert" className="px-4 py-8 text-center text-sm text-ink-2">
         {searchError(q.error)}
       </p>
     );
@@ -122,7 +122,7 @@ export function SearchGroups({
 
   if (groups.length === 0)
     return (
-      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-[14px] text-ink-2">
+      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-ink-2">
         <p>{nothingFoundText(term, who)}</p>
         {who === 'SALES' && (
           <Button type="button" variant="outline" size="sm" onClick={onMaintenance}>
@@ -155,16 +155,16 @@ export function SearchGroups({
         const label = GROUP_LABEL[g.key];
         return (
           <section key={g.key} aria-label={label}>
-            <h3 className="bg-subtle px-4 py-1 text-[12px] font-semibold text-ink-2">{label}</h3>
+            <h3 className="bg-subtle px-4 py-1 text-xs font-semibold text-ink-2">{label}</h3>
             <ul>
               {g.key === 'kam'
                 ? [...g.rows, ...((extra?.rows ?? []) as SearchKamRow[])].map((r) => (
                     <li key={r.projectKey}>
                       <button type="button" onClick={() => onKam(r)} className="flex w-full flex-col border-b border-line px-4 py-2.5 text-left hover:bg-surface">
-                        <span className="truncate text-[14px] font-semibold text-ink">
+                        <span className="truncate text-sm font-semibold text-ink">
                           {r.clientUserId} | {r.profileName}
                         </span>
-                        <span className="truncate text-[13px] text-ink-2">{r.orderNumbers.length > 0 ? r.orderNumbers.map((o) => `#${o}`).join(', ') : 'In the KAM sheet'}</span>
+                        <span className="truncate text-sm text-ink-2">{r.orderNumbers.length > 0 ? r.orderNumbers.map((o) => `#${o}`).join(', ') : 'In the KAM sheet'}</span>
                       </button>
                     </li>
                   ))
@@ -175,14 +175,14 @@ export function SearchGroups({
                         onClick={() => onOpen(r)}
                         className={cn('flex w-full flex-col border-b border-line px-4 py-2.5 text-left hover:bg-surface', selected === r.id && 'bg-brand-soft')}
                       >
-                        <span title={rowFullName(r)} className="truncate text-[14px] font-semibold text-ink">
+                        <span title={rowFullName(r)} className="truncate text-sm font-semibold text-ink">
                           {rowTitle(r)}
                         </span>
-                        <span className="flex items-center gap-2 text-[13px] text-ink-2">
+                        <span className="flex items-center gap-2 text-sm text-ink-2">
                           <span className="min-w-0 flex-1 truncate">
                             {g.key === 'team' ? heldByMark(r.heldBy) : g.key === 'closed' ? SEARCH_TEXT.closedNote : (r.orderNumber ?? '')}
                           </span>
-                          <span className="max-w-[40%] shrink-0 truncate text-[12px] text-ink-3">{r.operationTeam ?? 'No team yet'}</span>
+                          <span className="max-w-[40%] shrink-0 truncate text-xs text-ink-3">{r.operationTeam ?? 'No team yet'}</span>
                         </span>
                       </button>
                     </li>
@@ -194,7 +194,7 @@ export function SearchGroups({
                 disabled={busy === g.key}
                 onClick={() => void showMore(g)}
                 aria-label={`${SEARCH_TEXT.showMore}: ${label}`}
-                className="w-full border-b border-line px-4 py-2 text-left text-[13px] font-semibold text-brand hover:bg-surface disabled:text-ink-3"
+                className="w-full border-b border-line px-4 py-2 text-left text-sm font-semibold text-brand hover:bg-surface disabled:text-ink-3"
               >
                 {busy === g.key ? 'Loading…' : SEARCH_TEXT.showMore}
               </button>
@@ -203,7 +203,7 @@ export function SearchGroups({
         );
       })}
       {moreError && (
-        <p role="alert" className="px-4 py-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="px-4 py-2 text-sm text-chip-danger-ink">
           {moreError}
         </p>
       )}
@@ -241,7 +241,7 @@ export function AskSalesDialog({ client, onClose, onDone }: { client: string; on
 
   return (
     <Dialog title={SEARCH_TEXT.askSales} onClose={onClose}>
-      <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3 text-left text-[14px] text-ink" noValidate>
+      <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3 text-left text-sm text-ink" noValidate>
         <div className="flex flex-col gap-1">
           <label htmlFor="ask-client">Client User ID</label>
           <input id="ask-client" className={FIELD} autoComplete="off" maxLength={200} value={clientUserId} onChange={(e) => setClientUserId(e.target.value)} />
@@ -258,12 +258,12 @@ export function AskSalesDialog({ client, onClose, onDone }: { client: string; on
           </select>
         </div>
         {profiles.isError && (
-          <p role="alert" className="text-[13px] text-chip-danger-ink">
+          <p role="alert" className="text-sm text-chip-danger-ink">
             Could not load this page. Reload to try again.
           </p>
         )}
         {error && (
-          <p role="alert" className="text-[13px] text-chip-danger-ink">
+          <p role="alert" className="text-sm text-chip-danger-ink">
             {error}
           </p>
         )}
@@ -319,7 +319,7 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
   };
 
   return (
-    <div className="shrink-0 border-b border-line bg-brand-soft px-5 py-2 text-[13px] text-ink">
+    <div className="shrink-0 border-b border-line bg-brand-soft px-5 py-2 text-sm text-ink">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p role="status" className="min-w-0 flex-1">
           {heldLineText(h)}
@@ -342,7 +342,7 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
       )}
       {confirm && h.holder && (
         <Dialog title={takeOverTitle(h.profileName)} onClose={() => setConfirm(false)}>
-          <p className="text-[14px] text-ink-2">{takeOverBody(h.holder.name)}</p>
+          <p className="text-sm text-ink-2">{takeOverBody(h.holder.name)}</p>
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
               Cancel
@@ -379,7 +379,7 @@ export function HolderChip({ projectId, initial }: { projectId: string; initial:
       role="status"
       data-holder-chip
       title={heldLineText(h)}
-      className="inline-flex h-6 max-w-[260px] shrink-0 items-center gap-1.5 self-center rounded-full border border-line bg-paper px-2 text-[12px] text-ink"
+      className="inline-flex h-6 max-w-[260px] shrink-0 items-center gap-1.5 self-center rounded-full border border-line bg-paper px-2 text-xs text-ink"
     >
       <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-accent' : 'bg-chip-warn-ink')} />
       <span className="truncate">{h.holder ? `Sales: ${h.holder.name}` : 'Sales: nobody holding'}</span>

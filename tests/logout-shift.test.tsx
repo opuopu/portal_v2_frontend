@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // E2E finding: logging out ends a Sales member's shift (ADR 0060), so the shell asks first while they are on shift.
@@ -15,37 +15,51 @@ vi.mock('../src/components/shifts/shift-card', () => ({ ShiftCard: () => null })
 vi.mock('../src/components/team/ops-backup', () => ({ BackupBanner: () => null }));
 vi.mock('../src/components/shifts/live-profiles', () => ({ maySeeProfilesBoard: () => false }));
 vi.mock('../src/lib/work/dashboard', () => ({ homeItem: () => null }));
-vi.mock('../src/components/shell/nav', () => ({ Nav: () => null }));
+vi.mock('../src/components/shell/nav', () => ({ BAR_ITEM: '', Nav: ({ bar }: { bar?: React.ReactNode }) => (bar ? <nav aria-label="Bottom bar">{bar}</nav> : null) }));
 
 import { AppShell } from '../src/components/shell/app-shell';
 
 beforeEach(() => s.logout.mockReset());
 afterEach(cleanup);
 
-const logOutButtons = () => screen.getAllByRole('button', { name: 'Log out' });
+// On a phone Log out is in the Menu (the bottom bar's last button); on a desktop it is the icon at the bottom of the sidebar.
+const openMenu = () => fireEvent.click(within(screen.getByRole('navigation', { name: 'Bottom bar' })).getByRole('button', { name: 'Menu' }));
+const phoneLogOut = () => within(document.getElementById('mobile-menu') as HTMLElement).getByRole('button', { name: 'Log out' });
+const desktopLogOut = () => within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: 'Log out' });
 
 describe('logout while on shift', () => {
-  it('logs out at once when not on shift', () => {
+  it('logs out at once when not on shift (phone Menu and desktop sidebar)', () => {
     s.shift = 'off';
     render(<AppShell>page</AppShell>);
-    fireEvent.click(logOutButtons()[0]);
+    openMenu();
+    fireEvent.click(phoneLogOut());
     expect(s.logout).toHaveBeenCalledTimes(1);
+    fireEvent.click(desktopLogOut());
+    expect(s.logout).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Log out and end your shift?')).toBeNull();
   });
 
   it('asks first while on shift; Stay logged in keeps the session, Log out ends it', () => {
     s.shift = 'on';
     render(<AppShell>page</AppShell>);
-    fireEvent.click(logOutButtons()[0]);
+    openMenu();
+    fireEvent.click(phoneLogOut());
     expect(s.logout).not.toHaveBeenCalled();
     expect(screen.getByText('Log out and end your shift?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stay logged in' }));
     expect(screen.queryByText('Log out and end your shift?')).toBeNull();
     expect(s.logout).not.toHaveBeenCalled();
-    fireEvent.click(logOutButtons()[0]);
-    const all = logOutButtons();
-    fireEvent.click(all[all.length - 1]);
+    fireEvent.click(phoneLogOut());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Log out' }));
     expect(s.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks first on a desktop too', () => {
+    s.shift = 'on';
+    render(<AppShell>page</AppShell>);
+    fireEvent.click(desktopLogOut());
+    expect(s.logout).not.toHaveBeenCalled();
+    expect(screen.getByText('Log out and end your shift?')).toBeTruthy();
   });
 });
 
@@ -57,6 +71,7 @@ describe('banners and the sidebar', () => {
     const banner = screen.getByRole('region', { name: 'Push notifications' });
     expect(aside.parentElement?.contains(banner)).toBe(true);
     expect(aside.contains(banner)).toBe(false);
-    expect(banner.parentElement?.querySelector('main')).not.toBeNull();
+    // The banners sit in their own wrapper (it sets --shell-banner), next to <main> in the content column.
+    expect(banner.parentElement?.parentElement?.querySelector('main')).not.toBeNull();
   });
 });

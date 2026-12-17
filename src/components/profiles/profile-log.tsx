@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/ops/types';
 import { logAction, type ProfileLogRow } from '@/lib/profiles';
+import { EmptyCard } from '@/components/ui/feedback';
 import { ListFooter } from '@/components/work/list-footer';
 
 const LIMIT = 20;
@@ -24,19 +25,22 @@ export function ProfileLog({ teamId }: { teamId?: string }) {
   const rows = log.data?.pages.flatMap((p) => p.data ?? []) ?? [];
 
   return (
-    <section className="space-y-2" aria-label="Profile log">
-      <h3 className="text-base font-semibold">Profile log</h3>
+    <section className="space-y-3" aria-label="Profile log">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2>Profile log</h2>
+        <p className="text-sm text-ink-2">Who added, renamed, moved, removed or deleted a profile</p>
+      </div>
       {log.isError && rows.length === 0 && <p className="text-late-text">Could not load the log. Reload the page to try again.</p>}
-      {log.isSuccess && rows.length === 0 && <p className="text-muted-foreground">No profile changes yet.</p>}
+      {log.isSuccess && rows.length === 0 && <EmptyCard text="No profile changes yet." />}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-md border border-line">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-sm">
+            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 py-3 text-sm">
               <span>
                 <span className="font-medium">{r.name ?? 'A profile'}</span> {logAction(r)}
               </span>
-              <span className="text-[13px] text-ink-2">
-                {r.actorName ?? 'Portal'} · {formatDateTime(r.createdAt)}
+              <span className="text-xs text-ink-2">
+                {r.actorName ?? 'Portal'}, {formatDateTime(r.createdAt)}
               </span>
             </li>
           ))}

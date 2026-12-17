@@ -9,11 +9,12 @@ import { errorText, useOrgTree, type OrgUnitNode } from '@/lib/org/org';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
 import { Pager } from '@/components/pager';
-import { SelectField } from '@/components/update-sheet/text-area';
+import { Select } from '@/components/ui/controls';
 import { type Alias, type PageMeta, type SheetSource, type SyncStatus, type Unmapped } from '@/lib/sync/types';
 import { statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
 import { AliasList, SourceList, StatusPanel, UnmappedList } from './sync-parts';
 import { ProblemCount } from './problem-count';
+import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 
 /** "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
 const teamOptions = (units: OrgUnitNode[]) =>
@@ -40,14 +41,14 @@ function RegisterForm({ onDone, hasSheet }: { onDone: () => void; hasSheet: bool
   });
   return (
     <form
-      className="space-y-4 rounded-xl border border-line p-4"
+      className="space-y-4 rounded-xl bg-paper p-5 shadow-card"
       aria-label="Register a month"
       onSubmit={(e) => {
         e.preventDefault();
         register.mutate();
       }}
     >
-      <p className="text-[13px] text-ink-2">
+      <p className="text-sm text-ink-2">
         Every month uses the same Google Sheet and only the tab changes. Registering a month makes its tab the one the portal reads, and the previous
         month stops being read.{' '}
         {hasSheet
@@ -70,7 +71,7 @@ function RegisterForm({ onDone, hasSheet }: { onDone: () => void; hasSheet: bool
           {error}
         </p>
       )}
-      <Button type="submit" disabled={register.isPending}>
+      <Button type="submit" variant="outline" disabled={register.isPending}>
         Register month
       </Button>
     </form>
@@ -89,20 +90,20 @@ function MapAction({ text, teams }: { text: string; teams: { id: string; label: 
     onError: (e) => setError(errorText(e)),
   });
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <SelectField id={`map-${text}`} label={`Team for ${text}`} value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+    <div className="flex items-center gap-2 py-2">
+      <Select id={`map-${text}`} aria-label={`Team for ${text}`} className="w-56" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
         <option value="">Choose a team</option>
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
             {t.label}
           </option>
         ))}
-      </SelectField>
-      <Button size="sm" disabled={!teamId || map.isPending} onClick={() => map.mutate()}>
+      </Select>
+      <Button variant="outline" disabled={!teamId || map.isPending} onClick={() => map.mutate()}>
         Map
       </Button>
       {error && (
-        <span role="alert" className="text-[13px] text-late-text">
+        <span role="alert" className="text-sm text-late-text">
           {error}
         </span>
       )}
@@ -165,7 +166,7 @@ export function SyncPage() {
 
   return (
     <section className="space-y-8">
-      <h1>Sheet sync</h1>
+      {access.data?.systemRole !== 'SUPER_ADMIN' && <PageHeader back={BACK_TO_MORE} title="Sheet sync" subtitle="The KAM sheet of this month and its team names." />}
 
       <div className="space-y-3">
         <h2>Status</h2>
@@ -191,10 +192,15 @@ export function SyncPage() {
         <div className="space-y-3">
           <h2>Rows not imported</h2>
           {/* ADR 0088: the rows and what to fix in the sheet are listed once, on Sheet problems. */}
-          <Link href="/more/sheet-problems" className="inline-flex items-center gap-2 text-[14px] font-medium text-brand underline-offset-2 hover:underline">
-            Open Sheet problems
-            <ProblemCount />
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-paper p-4 shadow-card">
+            <p className="text-sm text-ink">Each row that did not import is listed with what to fix in the sheet.</p>
+            <Button asChild variant="outline">
+              <Link href="/more/sheet-problems">
+                Open Sheet problems
+                <ProblemCount />
+              </Link>
+            </Button>
+          </div>
         </div>
       )}
 

@@ -33,8 +33,12 @@ describe('menu', () => {
     expect(screen.getByRole('link', { name: 'Chat' }).className).not.toContain('bg-side-active');
   });
 
-  it('puts a divider between the two groups', () => {
-    const { container } = render(<Nav menu={['my-work', 'chat']} />);
+  // ADR 0100: a word names the second group; the folded menu keeps the line.
+  it('names the second group, and draws a line in the folded menu', () => {
+    const { container, rerender } = render(<Nav menu={['my-work', 'team', 'chat']} />);
+    expect(screen.getByText(/^(Manage|Also)$/)).toBeTruthy();
+    expect(container.querySelectorAll('hr')).toHaveLength(0);
+    rerender(<Nav menu={['my-work', 'team', 'chat']} collapsed />);
     expect(container.querySelectorAll('hr')).toHaveLength(1);
   });
 });

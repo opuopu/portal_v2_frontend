@@ -129,7 +129,8 @@ describe('menu and More', () => {
     role = 'USER';
     wrap(<MorePage />);
     await screen.findByText('Profiles');
-    expect(rows()).toEqual(expect.arrayContaining(['/more/update-sheet', '/more/stations', '/more/announcements', '/more/sheet-problems']));
+    expect(rows()).toEqual(expect.arrayContaining(['/more/update-sheet', '/more/stations', '/more/sheet-problems']));
+    expect(rows()).not.toContain('/more/announcements');
   });
 });
 

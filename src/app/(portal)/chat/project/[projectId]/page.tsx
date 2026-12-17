@@ -17,7 +17,7 @@ export default function ProjectGroupPage() {
   if (group.isError) {
     return (
       <div className="p-6">
-        <p role="alert" className="text-[15px]">
+        <p role="alert" className="text-base">
           This project has no chat group you can open. It may not be created yet, or you are not a member.
         </p>
         <Link href="/chat" className="mt-3 inline-block underline underline-offset-4">

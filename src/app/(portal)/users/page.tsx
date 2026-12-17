@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/ui/page';
+import { TeamTabs } from '@/components/team/team-tabs';
 import { UsersList } from '@/components/users/users-list';
 import { useOrgTree } from '@/lib/org/org';
 
@@ -12,6 +12,8 @@ function UsersContent() {
   const initialQuery = useSearchParams().get('q') ?? '';
   return (
     <>
+      <TeamTabs me={data?.me} current="people" />
+      <h2 className="sr-only">People and access</h2>
       {isLoading && <p className="text-sm text-ink-2">Loading…</p>}
       {isError && <p className="text-sm text-late-text">Could not load this page. Reload to try again.</p>}
       {data &&
@@ -28,13 +30,8 @@ export default function UsersPage() {
   return (
     <section className="flex flex-col gap-5">
       <PageHeader
-        title="People and access"
+        title="Team"
         subtitle="Search people, then block, delete, restore or set tool permissions from the row menu."
-        actions={
-          <Link className="text-[13px] font-medium text-brand underline-offset-4 hover:underline" href="/team">
-            Back to Team
-          </Link>
-        }
       />
       <Suspense fallback={<p className="text-sm text-ink-2">Loading…</p>}>
         <UsersContent />

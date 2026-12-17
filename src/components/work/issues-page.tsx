@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink, Eye } from 'lucide-react';
+import { ExternalLink, Flag } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -41,25 +41,35 @@ function IssueTableRow({ issue, onOpen, side, showTeam, highlight }: { issue: Is
   const files = issue.files?.length ?? 0;
   return (
     <Tr id={`row-${issue.id}`} className={cn('h-auto align-top', highlight && 'ring-2 ring-inset ring-brand/40')}>
-      <Td className="py-3 font-medium text-ink">{issue.reasonLabel}</Td>
       <Td className="py-3">
-        <div className="text-ink [overflow-wrap:anywhere]">{issue.project?.name || projectLine(issue.project) || 'No project'}</div>
-        {(team || issue.project) && <div className="text-[12px] text-ink-2">{[team, issue.project ? projectLine(issue.project) : ''].filter(Boolean).join(' · ')}</div>}
+        <span className="flex items-center gap-3">
+          <span aria-hidden className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]', issue.status === 'RESOLVED' ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}>
+            <Flag className="h-[18px] w-[18px]" />
+          </span>
+          <span className="font-semibold text-ink">{issue.reasonLabel}</span>
+        </span>
+      </Td>
+      <Td className="py-3">
+        <div className="text-ink [overflow-wrap:anywhere]" title={issue.project?.name ?? undefined}>
+          <span className="font-semibold">{issue.project?.clientName || issue.project?.name || 'No project'}</span>
+          {issue.project?.clientName && issue.project.profileName && <span className="text-ink-2"> || {issue.project.profileName}</span>}
+        </div>
+        {team && <div className="text-xs text-ink-2">{team}</div>}
         <ProjectChips p={issue.project} side={side} className="mt-1" />
       </Td>
       <Td className="py-3">
         <div className="text-ink">{issue.raisedBy.fullName}</div>
-        <div className="text-[12px] text-ink-2">{dayAndClock(issue.createdAt)}</div>
+        <div className="text-xs text-ink-2">{dayAndClock(issue.createdAt)}</div>
       </Td>
       <Td className="py-3">
         <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
       </Td>
       <Td className="py-3 text-ink-2" aria-label={`${files} files`}>
         {files}
+        <span className="md:hidden">{files === 1 ? ' file' : ' files'}</span>
       </Td>
       <Td className="py-3 text-right">
-        <Button type="button" variant="soft" size="sm" onClick={() => onOpen(issue)}>
-          <Eye aria-hidden className="h-3.5 w-3.5" />
+        <Button type="button" variant="outline" size="sm" onClick={() => onOpen(issue)}>
           View details
         </Button>
       </Td>
@@ -76,16 +86,16 @@ function IssueDetails({ issue, onClose, onChange, side }: { issue: IssueRow; onC
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
           <ProjectChips p={issue.project} side={side} />
-          {issue.project && <span className="text-[13px] text-ink-2">{projectLine(issue.project)}</span>}
+          {issue.project && <span className="text-sm text-ink-2">{projectLine(issue.project)}</span>}
         </div>
         <section className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-medium text-ink-2">Description</h3>
-          <p className="text-[14px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
+          <h3 className="text-xs font-medium text-ink-2">Description</h3>
+          <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
         </section>
         <IssueThumbs files={issue.files} />
         <section className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-medium text-ink-2">Activity</h3>
-          <ul className="flex flex-col gap-1 text-[13px] text-ink">
+          <h3 className="text-xs font-medium text-ink-2">Activity</h3>
+          <ul className="flex flex-col gap-1 text-sm text-ink">
             <li>
               Raised by {issue.raisedBy.fullName} · {dayAndClock(issue.createdAt)}
             </li>
@@ -224,7 +234,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
             </div>
           )}
           {(linked || salesLinked) && (
-            <p className="text-[13px] text-ink-2">
+            <p className="text-sm text-ink-2">
               {'Showing one team · '}
               <button
                 type="button"
@@ -273,8 +283,8 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
             <EmptyState text="No issues here." />
           </div>
         ) : (
-          <div aria-busy={q.isPlaceholderData} className={cn('overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
-            <Table aria-label="Issues" className="min-w-[760px]">
+          <div aria-busy={q.isPlaceholderData} className={cn('relative overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
+            <Table aria-label="Issues" className="md:min-w-[760px] max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-3 max-md:[&_tr]:py-2 max-md:[&_td]:border-0 max-md:[&_td]:py-1 max-md:[&_td:nth-child(-n+3)]:basis-full">
               <thead>
                 <tr>
                   <Th>Type</Th>

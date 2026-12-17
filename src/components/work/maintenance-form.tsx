@@ -17,7 +17,7 @@ type Hit = { id: string; name: string; tab: string };
 type Lookup = { matches: Hit[]; existing: Hit | null };
 
 const FIELD = 'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 aria-[invalid=true]:border-chip-danger-ink';
-const LABEL = 'flex flex-col gap-1 text-[14px] text-ink';
+const LABEL = 'flex flex-col gap-1 text-sm text-ink';
 const CANCEL_BTN = buttonVariants({ variant: 'outline' });
 const SAVE_BTN = buttonVariants();
 
@@ -27,7 +27,7 @@ const tabLabel = (t: string) => TAB_LABEL[t] ?? t;
 function Err({ id, text }: { id: string; text: string }) {
   if (!text) return null;
   return (
-    <p id={id} role="alert" className="text-[13px] text-chip-danger-ink">
+    <p id={id} role="alert" className="text-sm text-chip-danger-ink">
       {text}
     </p>
   );
@@ -137,7 +137,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
                   <button
                     type="button"
                     onClick={() => onOpen(m.id, m.name)}
-                    className="w-full px-3 py-2 text-left text-[14px] text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring"
+                    className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     {m.name} · {tabLabel(m.tab)}
                   </button>
@@ -186,7 +186,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
               add(Array.from(e.dataTransfer.files));
             }}
             className={cn(
-              'flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-[13px] text-ink-2',
+              'flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-ink-2',
               over ? 'border-ink bg-brand-soft' : 'border-line',
             )}
           >
@@ -209,7 +209,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
               }}
             />
             {files.map((f, i) => (
-              <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-[12px] text-ink">
+              <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-xs text-ink">
                 <FileText aria-hidden className="h-3 w-3" />
                 {f.name}
                 <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((_, j) => j !== i))}>

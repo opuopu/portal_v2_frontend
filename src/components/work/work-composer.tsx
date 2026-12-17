@@ -85,7 +85,7 @@ export const postKind = (type: PickerType): Pick<PostInput, 'kind' | 'updateType
 export function TypePicker({ side, value, onChange, types }: { side: Side; value: PickerType; onChange: (t: PickerType) => void; /** T-326: the list to show; default the side's own. */ types?: PickerType[] }) {
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
-      <span id="work-type-label" className="text-[13px] font-medium text-ink-2">
+      <span id="work-type-label" className="text-sm font-medium text-ink-2">
         Type
       </span>
       <div role="radiogroup" aria-labelledby="work-type-label" className="flex flex-wrap rounded-lg border border-line bg-surface p-0.5">
@@ -97,7 +97,7 @@ export function TypePicker({ side, value, onChange, types }: { side: Side; value
             aria-checked={value === t}
             onClick={() => onChange(t)}
             className={cn(
-              'h-8 rounded-md px-3 text-[13px] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+              'h-8 rounded-md px-3 text-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
               value === t ? 'border border-line bg-paper font-medium text-ink' : 'text-ink-2 hover:text-ink',
             )}
           >
@@ -124,15 +124,15 @@ export const validLink = (link: string) => link.length <= 500 && /^https:\/\/[^\
 
 /** Who joins: everyone who can see the project, ticked one by one. `null` while the list loads; a string when it failed. */
 function PeoplePicker({ people, value, onChange }: { people: MeetingPerson[] | string | null; value: string[]; onChange: (ids: string[]) => void }) {
-  if (people === null) return <p className="mt-1 text-[13px] text-ink-2">Loading people...</p>;
-  if (typeof people === 'string') return <p className="mt-1 text-[13px] text-ink-2">{people}</p>;
-  if (people.length === 0) return <p className="mt-1 text-[13px] text-ink-2">Nobody else can see this project yet.</p>;
+  if (people === null) return <p className="mt-1 text-sm text-ink-2">Loading people...</p>;
+  if (typeof people === 'string') return <p className="mt-1 text-sm text-ink-2">{people}</p>;
+  if (people.length === 0) return <p className="mt-1 text-sm text-ink-2">Nobody else can see this project yet.</p>;
   return (
     <div className="mt-1 flex max-h-40 flex-wrap gap-x-4 gap-y-2 overflow-y-auto">
       {people.map((p) => (
-        <label key={p.id} className="flex items-center gap-2 text-[14px] text-ink">
+        <label key={p.id} className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={value.includes(p.id)} onChange={(e) => onChange(e.target.checked ? [...value, p.id] : value.filter((id) => id !== p.id))} />
-          {p.fullName} <span className="text-[12px] text-ink-2">· {SIDE_NAME[p.side]}</span>
+          {p.fullName} <span className="text-xs text-ink-2">· {SIDE_NAME[p.side]}</span>
         </label>
       ))}
     </div>
@@ -151,11 +151,11 @@ export function MeetingFields({
 }) {
   return (
     <div className="mb-2 grid gap-2 sm:grid-cols-2">
-      <label className="block text-[13px] font-medium text-ink-2">
+      <label className="block text-sm font-medium text-ink-2">
         Time
         <input type="datetime-local" value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} className={cn(FIELD, 'mt-1 font-normal')} />
       </label>
-      <label className="block text-[13px] font-medium text-ink-2">
+      <label className="block text-sm font-medium text-ink-2">
         Link
         <input
           type="url"
@@ -168,7 +168,7 @@ export function MeetingFields({
         />
       </label>
       <fieldset className="sm:col-span-2">
-        <legend className="text-[13px] font-medium text-ink-2">Who joins</legend>
+        <legend className="text-sm font-medium text-ink-2">Who joins</legend>
         <PeoplePicker people={people} value={value.joinIds} onChange={(joinIds) => onChange({ ...value, joinIds })} />
       </fieldset>
     </div>
@@ -178,7 +178,7 @@ export function MeetingFields({
 /** Daily log: "Progress 60%", 0 to 100 in steps of 10. */
 export function ProgressSlider({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
-    <label className="mb-2 block text-[13px] font-medium text-ink-2">
+    <label className="mb-2 block text-sm font-medium text-ink-2">
       Progress {value}%
       <input type="range" min={0} max={100} step={10} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 block w-full accent-brand" />
     </label>
@@ -225,8 +225,8 @@ export function BottomBar({
     // there is no room, so none is cut; the two buttons stay together on the right.
     <div className="flex flex-wrap items-center gap-2">
       {phrases.length > 0 && (
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label={`Quick update to ${to}`}>
-          <span className="w-[72px] shrink-0 text-[12px] font-medium text-ink-3" title={`Quick update to ${to}`}>
+        <div className="relative flex min-w-0 items-center gap-1.5 max-[799px]:basis-full max-[799px]:overflow-x-auto min-[800px]:flex-1 min-[800px]:flex-wrap" role="group" aria-label={`Quick update to ${to}`}>
+          <span className="w-[72px] shrink-0 text-xs max-[799px]:sr-only font-medium text-ink-3" title={`Quick update to ${to}`}>
             Quick reply
           </span>
           {shown.map((p) => (
@@ -235,7 +235,7 @@ export function BottomBar({
               type="button"
               disabled={busy}
               onClick={() => onQuick(phrases.indexOf(p))}
-              className="h-10 max-w-full truncate rounded-full bg-subtle px-3 text-[13px] text-ink hover:bg-line disabled:opacity-60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+              className="h-10 max-w-full truncate rounded-md max-[799px]:max-w-none max-[799px]:shrink-0 bg-surface-2 px-3.5 text-sm font-medium text-brand-pressed hover:bg-[color-mix(in_srgb,var(--brand-soft)_86%,var(--primary))] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
             >
               {p}
             </button>
@@ -244,14 +244,14 @@ export function BottomBar({
             <button
               type="button"
               onClick={() => setMore((m) => !m)}
-              className="h-10 rounded-full px-2 text-[13px] font-medium text-ink-2 underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+              className="h-10 shrink-0 rounded-md px-2 text-sm font-medium text-ink-2 underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
             >
               {more ? 'Less' : 'More'}
             </button>
           )}
         </div>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2 max-[799px]:w-full max-[799px]:[&>button]:min-w-0 max-[799px]:[&>button]:flex-1 max-[799px]:[&>button]:px-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onRequest}>
           <Bell aria-hidden className="h-4 w-4" />
           {side === 'OPERATION' ? 'Ask for feedback' : 'Client wants update'}
@@ -466,18 +466,18 @@ export function PostPanel({
       />
       {type === 'DAILY_LOG' && <ProgressSlider value={progress} onChange={setProgress} />}
       {type === 'MEETING' && <MeetingFields value={meeting} onChange={setMeeting} people={loadPeople ? people : undefined} />}
-      {type === 'SUBMIT_QC' && <p className="mb-2 text-[14px] text-ink">The order moves to QC and your Lead is asked to check it. Sales gets the delivery only after QC pass.</p>}
+      {type === 'SUBMIT_QC' && <p className="mb-2 text-sm text-ink">The order moves to QC and your Lead is asked to check it. Sales gets the delivery only after QC pass.</p>}
       {side === 'OPERATION' && (type === 'DRAFT' || type === 'DELIVERY') && (
-        <p className="mb-2 text-[14px] text-ink">
+        <p className="mb-2 text-sm text-ink">
           {lead ? `Goes straight to ${to}.` : `Your Lead checks it first. ${to} sees it after QC pass; until then they see only "Submitted for QC".`}
         </p>
       )}
       {type === 'QC_PASS' && (
         <fieldset className="mb-2">
-          <legend className="text-[13px] font-medium text-ink-2">Tick all three to pass. Sales then sees the message held for QC.</legend>
+          <legend className="text-sm font-medium text-ink-2">Tick all three to pass. Sales then sees the message held for QC.</legend>
           <div className="mt-1 flex flex-col gap-1.5">
             {QC_TICKS.map((k) => (
-              <label key={k} className="flex items-center gap-2 text-[14px] text-ink">
+              <label key={k} className="flex items-center gap-2 text-sm text-ink">
                 <input type="checkbox" checked={ticks[k]} onChange={(e) => setTicks((t) => ({ ...t, [k]: e.target.checked }))} />
                 {QC_TICK_LABEL[k]}
               </label>
@@ -508,7 +508,7 @@ export function PostPanel({
           add(Array.from(e.dataTransfer.files));
         }}
         className={cn(
-          'mt-2 flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-[13px] text-ink-2',
+          'mt-2 flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-ink-2',
           qc ? 'hidden' : 'flex',
           over ? 'border-brand' : 'border-line',
           over && 'bg-brand-soft',
@@ -533,7 +533,7 @@ export function PostPanel({
           }}
         />
         {files.map((f, i) => (
-          <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-[12px] text-ink">
+          <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-xs text-ink">
             <FileText aria-hidden className="h-3 w-3" />
             {f.name}
             <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((_, j) => j !== i))}>
@@ -543,19 +543,19 @@ export function PostPanel({
         ))}
       </div>
       {kind === 'WORK_UPDATE' && side === 'OPERATION' && (
-        <label className="mt-2 flex items-center gap-2 text-[14px] text-ink">
+        <label className="mt-2 flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />
           Ready to share with client as-is
         </label>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {error}
         </p>
       )}
       <div className="mt-3 flex items-center justify-end gap-2 border-t border-line pt-3">
         {tooShort && (
-          <span data-too-short className="mr-auto text-[12px] text-ink-2">
+          <span data-too-short className="mr-auto text-xs text-ink-2">
             Write at least 2 words
           </span>
         )}
@@ -568,7 +568,7 @@ export function PostPanel({
       </div>
       {confirm && (
         <Dialog title="Discard this update?" onClose={() => setConfirm(false)}>
-          <p className="text-[15px]">What you wrote will be lost.</p>
+          <p className="text-base">What you wrote will be lost.</p>
           <div className="mt-5 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
               Keep writing

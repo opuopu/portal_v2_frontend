@@ -34,12 +34,12 @@ export function TeamActivity({ teamId }: { teamId: string }) {
   return (
     <div className="space-y-2">
       <h3 className="text-base font-semibold">Team activity</h3>
-      {log.isError && <p className="text-[13px] text-ink-2">The activity log is not available to you.</p>}
-      {log.data && log.data.length === 0 && <p className="text-[13px] text-ink-2">Nothing has happened yet.</p>}
+      {log.isError && <p className="text-sm text-ink-2">The activity log is not available to you.</p>}
+      {log.data && log.data.length === 0 && <p className="text-sm text-ink-2">Nothing has happened yet.</p>}
       <ul className="divide-y divide-line rounded-lg border border-line empty:hidden">
         {(log.data ?? []).map((a) => (
-          <li key={a.id} className="px-3 py-2 text-[13px]">
-            {a.summary} <span className="text-ink-2">· {a.actor?.fullName ?? 'Someone'} · {new Date(a.createdAt).toLocaleString()}</span>
+          <li key={a.id} className="px-3 py-2 text-sm">
+            {a.summary} <span className="text-ink-2">· {a.actor?.fullName ?? 'Someone'} · {new Date(a.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}</span>
           </li>
         ))}
       </ul>
@@ -126,12 +126,12 @@ export function UnitPanel({
     <section aria-label={unit.name} className="space-y-3 rounded-xl bg-paper shadow-card p-4 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          {trail.length > 0 && <p className="mb-0.5 truncate text-[13px] text-ink-3">{trail.join(' / ')}</p>}
+          {trail.length > 0 && <p className="mb-0.5 truncate text-sm text-ink-3">{trail.join(' / ')}</p>}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="text-[20px] leading-snug font-semibold break-words text-ink">{unit.name}</h2>
+            <h2 className="text-xl leading-snug font-semibold break-words text-ink">{unit.name}</h2>
             <Chip>{UNIT_LABEL[unit.type]}</Chip>
           </div>
-          <p className="mt-0.5 text-[13px] text-ink-2">{facts}</p>
+          <p className="mt-0.5 text-sm text-ink-2">{facts}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {isTeam && unit.canChangeLead && !lead && form !== 'changeLead' && (

@@ -85,21 +85,23 @@ describe('team summary', () => {
     const value = (el: HTMLElement) => el.querySelector('[data-stat-value]') as HTMLElement;
     const issues = screen.getByRole('link', { name: 'Running issues: 2, Code Crafters' });
     expect(issues.getAttribute('data-tone')).toBe('danger');
-    expect(value(issues).className).toContain('text-late');
+    expect(value(issues).className).toContain('text-late-text');
     const unassigned = screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' });
     expect(unassigned.getAttribute('data-tone')).toBe('warn');
-    expect(value(unassigned).className).toContain('text-mine');
+    expect(value(unassigned).className).toContain('text-sun-ink');
     for (const name of ['Running issues: 0, Deal Makers', 'Unassigned: 0, Deal Makers', 'Open projects: 12, Code Crafters', 'Manpower: 8, Code Crafters']) {
       const el = screen.getByRole('link', { name });
       expect(el.getAttribute('data-tone')).toBeNull();
       expect(value(el).className).toContain('text-ink');
     }
-    // White cards with the card shadow: no fill from the tone, no tint, no gradient.
+    // The strip is the white card with the card shadow; a figure is a plain cell in it: no fill from the tone, no tint, no gradient.
     for (const el of [issues, unassigned]) {
-      expect(el.className).toContain('bg-paper');
-      expect(el.className).toContain('rounded-2xl');
+      expect(el.className).toContain('rounded-xl');
       expect(el.className).not.toMatch(/bg-chip-|-tint|gradient/);
-      expect(el.className).toContain('shadow-card');
+      const strip = el.closest('div') as HTMLElement;
+      expect(strip.className).toContain('bg-paper');
+      expect(strip.className).toContain('rounded-2xl');
+      expect(strip.className).toContain('shadow-card');
     }
   });
 
@@ -109,7 +111,7 @@ describe('team summary', () => {
     expect(screen.queryByRole('link', { name: /^Open projects/ })).toBeNull();
     const on = screen.getByRole('link', { name: 'Unassigned: 3, Code Crafters' });
     expect(on.getAttribute('aria-current')).toBe('true');
-    expect(on.className).toContain('ring-ink');
+    expect(on.className).toContain('bg-brand-soft');
     expect(screen.getByRole('link', { name: 'Running issues: 2, Code Crafters' }).getAttribute('aria-current')).toBeNull();
   });
 

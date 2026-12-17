@@ -68,7 +68,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
           onFocus={() => setOpen(true)}
           placeholder={suggest?.grouped ? SEARCH_TEXT.placeholder : 'Search projects'}
           aria-label="Search projects"
-          className="w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-3"
+          className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
         />
       </div>
       {show && (
@@ -77,11 +77,11 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
           onMouseDown={(e) => e.preventDefault()}
           className="absolute inset-x-0 top-11 z-20 max-h-[320px] overflow-y-auto rounded-lg border border-line bg-paper py-1"
         >
-          {!search.trim() && items.length > 0 && <p className="px-3 py-1 text-[12px] text-ink-3">Recent</p>}
+          {!search.trim() && items.length > 0 && <p className="px-3 py-1 text-xs text-ink-3">Recent</p>}
           {waiting && items.length === 0 ? (
-            <p className="px-3 py-2 text-[13px] text-ink-2">Searching…</p>
+            <p className="px-3 py-2 text-sm text-ink-2">Searching…</p>
           ) : (
-            <Command.Empty className="px-3 py-2 text-[13px] text-ink-2">No matching projects.</Command.Empty>
+            <Command.Empty className="px-3 py-2 text-sm text-ink-2">No matching projects.</Command.Empty>
           )}
           {items.map((p) => (
             <Command.Item
@@ -91,7 +91,7 @@ export function WorkSearch({ search, onSearch, suggest }: { search: string; onSe
                 setOpen(false);
                 suggest?.onPick(p);
               }}
-              className="cursor-pointer truncate px-3 py-2 text-[14px] text-ink data-[selected=true]:bg-subtle"
+              className="cursor-pointer truncate px-3 py-2 text-sm text-ink data-[selected=true]:bg-subtle"
             >
               {p.name}
             </Command.Item>

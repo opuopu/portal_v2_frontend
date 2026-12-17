@@ -21,7 +21,7 @@ export const useTicketHours = (client: ApiClient = defaultApi, enabled = true) =
 const STEP_WORD: Record<HoursStep['step'], string> = { REMINDER: 'reminder', ESCALATION_1: 'escalation', ESCALATION_2: 'second escalation' };
 
 function Cell({ ticket, steps, canEdit, draft, onChange }: { ticket: HoursTicket; steps: HoursStep[]; canEdit: boolean; draft: Record<string, string>; onChange: (key: string, v: string) => void }) {
-  if (steps.length === 0) return <span className="text-ink-2">—</span>;
+  if (steps.length === 0) return <span className="text-ink-2">None</span>;
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1.5">
       {steps.map((s) =>
@@ -30,11 +30,11 @@ function Cell({ ticket, steps, canEdit, draft, onChange }: { ticket: HoursTicket
             <Input
               aria-label={`${ticket.name} ${STEP_WORD[s.step]}`}
               inputMode="numeric"
-              className="h-8 w-16 px-2 tabular-nums"
+              className="h-10 w-16 px-2 text-center tabular-nums"
               value={draft[s.key] ?? String(s.hours)}
               onChange={(e) => onChange(s.key, e.target.value)}
             />
-            <span className="text-[13px] text-ink-2">h</span>
+            <span className="text-sm text-ink-2">h</span>
           </span>
         ) : (
           <span key={s.key} className="tabular-nums">
@@ -89,26 +89,29 @@ export function TicketHours({ client = defaultApi, canEdit }: { client?: ApiClie
 
   return (
     <section className="space-y-3" aria-labelledby="ticket-hours-heading">
-      <h2 id="ticket-hours-heading">Ticket hours</h2>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 id="ticket-hours-heading">Ticket hours</h2>
+        <p className="text-sm text-ink-2">When a ticket gets a reminder, and when it goes up a level</p>
+      </div>
       {list.isError ? (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {TEXT.loadFailed}
         </p>
       ) : list.isLoading ? (
-        <p className="text-[13px] text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">Loading…</p>
       ) : (
         <form className="space-y-3" noValidate onSubmit={submit}>
-          <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
+          <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-[13px] text-ink-2">
-                  <th scope="col" className="px-3 py-2 font-medium">
+                <tr className="border-b border-line text-left text-sm text-ink-2">
+                  <th scope="col" className="px-4 py-2.5 text-xs font-semibold">
                     Ticket
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-2.5 text-xs font-semibold">
                     Reminder
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-2.5 text-xs font-semibold">
                     Escalation
                   </th>
                 </tr>
@@ -116,13 +119,13 @@ export function TicketHours({ client = defaultApi, canEdit }: { client?: ApiClie
               <tbody className="divide-y divide-line">
                 {tickets.map((t) => (
                   <tr key={t.type}>
-                    <th scope="row" className="px-3 py-2 text-left font-normal text-ink">
+                    <th scope="row" className="px-4 py-2 text-left font-medium text-ink">
                       {t.name}
                     </th>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-2">
                       <Cell ticket={t} steps={t.steps.filter((s) => s.step === 'REMINDER')} canEdit={canEdit} draft={draft} onChange={change} />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-2">
                       <Cell ticket={t} steps={t.steps.filter((s) => s.step !== 'REMINDER')} canEdit={canEdit} draft={draft} onChange={change} />
                     </td>
                   </tr>
@@ -130,19 +133,19 @@ export function TicketHours({ client = defaultApi, canEdit }: { client?: ApiClie
               </tbody>
             </table>
           </div>
-          <p className="text-[13px] text-ink-2">{OPS_TEXT.hoursLine}</p>
+          <p className="text-sm text-ink-2">{OPS_TEXT.hoursLine}</p>
           {problem && (
-            <p role="alert" className="text-[13px] text-late-text">
+            <p role="alert" className="text-sm text-late-text">
               {problem}
             </p>
           )}
           {saved && (
-            <p role="status" className="text-[13px] text-ink-2">
+            <p role="status" className="text-sm text-ink-2">
               {OPS_TEXT.saved}
             </p>
           )}
           {canEdit && (
-            <Button type="submit" size="sm" disabled={save.isPending}>
+            <Button type="submit" disabled={save.isPending}>
               Save
             </Button>
           )}

@@ -247,13 +247,13 @@ export const groupRows = (rows: MyTicketRow[], filter: TicketFilter = 'WAITING_O
 
 /** "WAITING ON ME · 2", "PROJECTS · 14". */
 export const groupHeading = (g: RowGroup, n: number, side?: TicketSide | null): string =>
-  `${g === 'WAITING_ON_ME' ? 'WAITING ON ME' : g === 'WAITING_ON_THEM' ? themText(side).toUpperCase() : g} · ${n}`;
+  `${filterLabel(g, side)} · ${n}`;
 
-/** The dashed box at the end of the list. */
+/** The quiet line at the end of the list, only when something is due (T-380). */
 export const remindersText = (n: number, side: TicketSide | null | undefined): string =>
   side === 'SALES'
-    ? `${n} client update${n === 1 ? '' : 's'} due today. They show on the order cards in My dashboard, not here.`
-    : `${n} reminder${n === 1 ? '' : 's'} due today. They show on the order cards in My dashboard, not here.`;
+    ? `${n} client update${n === 1 ? '' : 's'} due today.`
+    : `${n} reminder${n === 1 ? '' : 's'} due today.`;
 
 // ───────── Turn (ADR 0070) ─────────
 

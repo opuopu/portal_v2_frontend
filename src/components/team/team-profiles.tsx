@@ -69,7 +69,7 @@ export function SalesProfiles({ teamId, teamName, canMove }: { teamId: string; t
               <RenameInline profile={p} onCancel={() => setRenaming(null)} onDone={() => (setRenaming(null), refresh())} />
             </li>
           ) : (
-            <li key={p.id} className="flex items-center gap-0.5 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-[13px]">
+            <li key={p.id} className="flex items-center gap-0.5 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-sm">
               <span className="pr-1">{p.name}</span>
               <button type="button" aria-label={`Rename ${p.name}`} className={iconButton} onClick={() => setRenaming(p.id)}>
                 <Pencil className="size-3.5" aria-hidden />
@@ -101,25 +101,25 @@ export function SalesProfiles({ teamId, teamName, canMove }: { teamId: string; t
           autoComplete="off"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[13px] text-ink-2">Separate names with commas or new lines.</p>
+          <p className="text-sm text-ink-2">Separate names with commas or new lines.</p>
           <Button type="submit" variant="outline" disabled={!names.trim() || add.isPending}>
             {add.isPending ? 'Adding…' : 'Add profiles'}
           </Button>
         </div>
       </form>
       {result && (
-        <p role="status" className="text-[13px]">
+        <p role="status" className="text-sm">
           {addSummary(result)}
         </p>
       )}
       {taken.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[13px] font-medium">In another team</p>
+          <p className="text-sm font-medium">In another team</p>
           <ul className="divide-y divide-line rounded-md border border-line">
             {taken.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-sm">
                 <span>
-                  {t.name} <span className="text-[13px] text-ink-2">is on {t.teamName}</span>
+                  {t.name} <span className="text-sm text-ink-2">is on {t.teamName}</span>
                 </span>
                 <span className="flex gap-2">
                   {canMove && (
@@ -137,7 +137,7 @@ export function SalesProfiles({ teamId, teamName, canMove }: { teamId: string; t
         </div>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(error.error)}
         </p>
       )}

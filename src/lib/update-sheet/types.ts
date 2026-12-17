@@ -1,3 +1,5 @@
+import { niceWhen } from '@/lib/when';
+
 export type Person = { id: string; fullName: string } | null;
 
 export const UPDATE_TO = [
@@ -66,8 +68,7 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   MEETING_CANCELLED: 'cancelled the meeting',
 };
 
-export const formatDateTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const formatDateTime = (iso: string) => niceWhen(iso);
 
 export function entryStatus(e: Pick<Entry, 'sentAt' | 'salesComment'>): 'Sent' | 'Concern' | 'Not sent' {
   if (e.sentAt) return 'Sent';

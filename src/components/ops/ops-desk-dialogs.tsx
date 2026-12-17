@@ -30,7 +30,7 @@ const textArea =
 
 export const ErrorLine = ({ text }: { text: string | null }) =>
   text ? (
-    <p role="alert" className="mt-3 text-[13px] text-late-text">
+    <p role="alert" className="mt-3 text-sm text-late-text">
       {text}
     </p>
   ) : null;
@@ -139,7 +139,7 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
           )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor={`${id}-priority`} className="text-[13px] font-medium">
+              <label htmlFor={`${id}-priority`} className="text-sm font-medium">
                 Priority
               </label>
               <Select id={`${id}-priority`} value={priorityValue} onChange={(e) => setPriority(e.target.value as Priority)}>
@@ -152,8 +152,8 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
             </div>
             <Field id={`${id}-deadline`} label="Internal deadline" type="date" value={dayValue} onChange={(e) => setDay(e.target.value)} />
           </div>
-          <p className="mt-1.5 text-[13px] text-ink-2">{passed ? 'The KAM deadline has passed, so today is filled in.' : DESK_TEXT.deadlineHint}</p>
-          {reassign && <p className="mt-3 text-[13px] text-ink-2">{DESK_TEXT.reassignNote}</p>}
+          <p className="mt-1.5 text-sm text-ink-2">{passed ? 'The KAM deadline has passed, so today is filled in.' : DESK_TEXT.deadlineHint}</p>
+          {reassign && <p className="mt-3 text-sm text-ink-2">{DESK_TEXT.reassignNote}</p>}
           <ErrorLine text={error} />
           <Buttons onClose={onClose} label={reassign ? 'Reassign' : 'Assign'} busy={assign.isPending} />
         </form>
@@ -210,7 +210,7 @@ function NoteDialog({
           post.mutate(t);
         }}
       >
-        <label htmlFor="desk-note" className="mb-1.5 block text-[13px] font-medium">
+        <label htmlFor="desk-note" className="mb-1.5 block text-sm font-medium">
           {label}
         </label>
         <textarea
@@ -330,7 +330,7 @@ export function HelperDialog({
                   <span className="min-w-0 break-words">{h.name}</span>
                   <button
                     type="button"
-                    className="shrink-0 text-[13px] text-brand underline underline-offset-4 disabled:opacity-60"
+                    className="shrink-0 text-sm text-brand underline underline-offset-4 disabled:opacity-60"
                     disabled={busy}
                     aria-label={`Remove ${h.name}`}
                     onClick={() => {
@@ -344,7 +344,7 @@ export function HelperDialog({
               ))}
             </ul>
           )}
-          <label htmlFor="desk-helper" className="mb-1.5 block text-[13px] font-medium">
+          <label htmlFor="desk-helper" className="mb-1.5 block text-sm font-medium">
             {fieldLabel}
           </label>
           <Select
@@ -363,7 +363,7 @@ export function HelperDialog({
             ))}
           </Select>
           {note && (
-            <p role="status" className="mt-3 text-[13px] text-ink-2">
+            <p role="status" className="mt-3 text-sm text-ink-2">
               {note}
             </p>
           )}

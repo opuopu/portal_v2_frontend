@@ -8,7 +8,7 @@ const defaultHint = (label: string, type?: string) => (type && TYPE_HINT[type]) 
 export function Field({ id, label, error, ...input }: InputProps & { id: string; label: string; error?: string }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-[13px] font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
       <Input
@@ -19,7 +19,7 @@ export function Field({ id, label, error, ...input }: InputProps & { id: string;
         {...input}
       />
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-[13px] text-late-text">
+        <p id={`${id}-error`} role="alert" className="text-sm text-late-text">
           {error}
         </p>
       )}

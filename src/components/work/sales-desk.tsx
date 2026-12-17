@@ -25,7 +25,7 @@ export function WorkStageSection({ projectId }: { projectId: string }) {
     // A project this person may not open is told by the project itself; the line stays quiet.
     if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404)) return null;
     return (
-      <p role="alert" className="mt-2 rounded-lg bg-paper shadow-card px-3 py-2 text-[13px] text-ink-2">
+      <p role="alert" className="mt-2 rounded-lg bg-paper shadow-card px-3 py-2 text-sm text-ink-2">
         The work stage could not be loaded.{' '}
         <button type="button" onClick={() => void q.refetch()} className="underline">
           Retry
@@ -38,9 +38,9 @@ export function WorkStageSection({ projectId }: { projectId: string }) {
   const deadline = s.internalDeadlineAt ?? s.deadlineAt;
   return (
     <div data-work-stage className="mt-2 rounded-lg bg-paper shadow-card px-3 py-2">
-      <h3 className="font-serif text-[15px] font-semibold text-ink">Work stage</h3>
-      <p className="text-[13px] break-words text-ink">{workStageLine(s)}</p>
-      <p className="text-[12px] text-ink-2">{deadline ? `Internal deadline ${dayMonth(deadline)}` : 'No internal deadline'}</p>
+      <h3 className="font-serif text-base font-semibold text-ink">Work stage</h3>
+      <p className="text-sm break-words text-ink">{workStageLine(s)}</p>
+      <p className="text-xs text-ink-2">{deadline ? `Internal deadline ${dayMonth(deadline)}` : 'No internal deadline'}</p>
     </div>
   );
 }
@@ -69,7 +69,7 @@ export function WorkStageChip({ projectId }: { projectId: string }) {
       data-work-stage
       title="Work stage of the current order: its stage, who is building it and the internal deadline"
       className={cn(
-        'inline-flex h-6 max-w-full items-center rounded-full px-2 text-[11px] font-medium whitespace-nowrap',
+        'inline-flex h-6 max-w-full items-center rounded-full px-2 text-xs font-medium whitespace-nowrap',
         s.assignee ? 'bg-chip-ack-bg text-chip-ack-ink' : 'bg-chip-warn-bg text-chip-warn-ink',
       )}
     >

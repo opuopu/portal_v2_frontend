@@ -1,4 +1,5 @@
 import type { PageMeta } from '@/lib/update-sheet/types';
+import { niceWhen } from '@/lib/when';
 
 export type { PageMeta };
 export type Person = { id: string; fullName: string } | null;
@@ -6,7 +7,7 @@ export type Person = { id: string; fullName: string } | null;
 /** Only http and https links become clickable. Anything else is shown as plain text. */
 export const isWebUrl = (u: string) => /^https?:\/\//i.test(u);
 
-export const formatDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const formatDateTime = (iso: string) => niceWhen(iso);
 
 export const PRIORITIES = [
   ['LOW', 'Low'],
@@ -35,6 +36,9 @@ export type Complaint = {
   resolvedAt: string | null;
   createdAt: string;
 };
+
+/** Announcements are hidden everywhere (client, 2026-12-16). The page and the API stay; set this to true to show them again. */
+export const SHOW_ANNOUNCEMENTS: boolean = false;
 
 export type Announcement = {
   id: string;

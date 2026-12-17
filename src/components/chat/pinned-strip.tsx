@@ -40,9 +40,9 @@ export function PinnedStrip({ conversationId, onJump }: { conversationId: string
   if (list.length === 0) return null;
   const shown = open ? list : list.slice(0, 1);
   return (
-    <div className="shrink-0 border-t border-line bg-surface text-[14px]" aria-label="Pinned messages" role="region">
+    <div className="shrink-0 border-t border-line bg-surface text-sm" aria-label="Pinned messages" role="region">
       {list.length > 1 && (
-        <div className="flex items-center justify-between gap-2 px-4 pt-1 text-[13px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 px-4 pt-1 text-sm text-muted-foreground">
           <span>{`Pinned (${list.length})`}</span>
           <button type="button" aria-expanded={open} className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpen((v) => !v)}>
             {open ? 'Show less' : 'Show all'}

@@ -121,7 +121,7 @@ export function ActivityView() {
 
       {groupByDay(rows).map((g) => (
         <section key={g.label} aria-label={g.label}>
-          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-2">{g.label}</h2>
+          <h2 className="mb-2 px-1 text-sm font-medium text-ink-2">{g.label}</h2>
           <ul className="divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
             {g.rows.map((n) => {
               const Icon = ICON[activityKind(n.type)];
@@ -150,8 +150,8 @@ export function ActivityView() {
                           what
                         )}
                       </span>
-                      {project && <span className="block truncate text-[13px] text-ink-2">{project}</span>}
-                      {preview && <span className="block truncate text-[13px] text-ink-3">{preview}</span>}
+                      {project && <span className="block truncate text-sm text-ink-2">{project}</span>}
+                      {preview && <span className="block truncate text-sm text-ink-3">{preview}</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
                       {n.muted && <BellOff aria-label="Muted project" className="h-3.5 w-3.5" />}

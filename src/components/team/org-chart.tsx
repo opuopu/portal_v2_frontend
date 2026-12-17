@@ -93,13 +93,13 @@ function TeamSheet({
   const rows = Math.max(MIN_ROWS, ms.length + (n.canManage ? 1 : 0));
   const lead = leadName(n);
   const cell =
-    "block w-full truncate border-b border-ink-2 px-2 py-1 text-left text-[14px] hover:bg-surface";
+    "block w-full truncate border-b border-ink-2 px-2 py-1 text-left text-sm hover:bg-surface";
   return (
     <div className="orgc-card w-[240px] border border-ink-2 bg-paper">
       <button
         type="button"
         onClick={() => onUnit(n.id)}
-        className={`block w-full border-b border-ink-2 bg-surface px-2 py-1.5 text-center text-[14px] font-semibold hover:bg-surface-2 ${focus} ${unitHit(n, q) ? "bg-accent" : ""} ${sel?.unitId === n.id && !sel.membershipId ? picked : ""}`}
+        className={`block w-full border-b border-ink-2 bg-surface px-2 py-1.5 text-center text-sm font-semibold hover:bg-surface-2 ${focus} ${unitHit(n, q) ? "bg-accent" : ""} ${sel?.unitId === n.id && !sel.membershipId ? picked : ""}`}
       >
         {n.name} | {lead ?? "No leader yet"}
       </button>
@@ -113,7 +113,7 @@ function TeamSheet({
               onClick={() => onMember(n.id, m.membershipId)}
               className={`${cell} ${focus} ${m.position === "HEAD" ? "font-semibold" : ""} ${memberHit(m, q) ? "bg-accent" : ""} ${sel?.membershipId === m.membershipId ? picked : ""}`}
             >
-              {m.employeeId && <span className="tabular-nums text-[13px]">{m.employeeId} - </span>}
+              {m.employeeId && <span className="tabular-nums text-sm">{m.employeeId} - </span>}
               {m.name}
             </button>
           );
@@ -124,7 +124,7 @@ function TeamSheet({
               key="add"
               type="button"
               onClick={() => onUnit(n.id)}
-              className={`${cell} ${focus} text-[13px] text-brand`}
+              className={`${cell} ${focus} text-sm text-brand`}
             >
               + Add person
             </button>
@@ -204,18 +204,18 @@ function Node({
             {expandable && (
               <span
                 aria-hidden="true"
-                className="inline-grid h-[18px] w-[18px] flex-none place-items-center rounded-full border border-dark-muted bg-paper text-[11px] text-ink-2"
+                className="inline-grid h-[18px] w-[18px] flex-none place-items-center rounded-full border border-dark-muted bg-paper text-xs text-ink-2"
               >
                 {isOpen ? "−" : "+"}
               </span>
             )}
           </span>
           {lead && (
-            <span className="mt-0.5 block text-[13px] text-ink-2">
+            <span className="mt-0.5 block text-sm text-ink-2">
               {HEAD_LABEL[n.type]}: {lead}
             </span>
           )}
-          <span className="mt-0.5 block text-[13px] tabular-nums text-ink-2">
+          <span className="mt-0.5 block text-sm tabular-nums text-ink-2">
             {meta}
           </span>
         </button>
@@ -243,7 +243,8 @@ function Node({
 /** "3 departments · 5 sub-departments · 12 teams · 80 people" for a built tree. */
 export function treeStats(roots: Kid[]): string {
   const total = roots.reduce((t, r) => t + people(r), 0);
-  return `${countType(roots, "DEPARTMENT")} departments · ${countType(roots, "SERVICE_LINE")} sub-departments · ${countType(roots, "TEAM")} teams · ${total} people`;
+  const word = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+  return [word(countType(roots, "DEPARTMENT"), "department"), word(countType(roots, "SERVICE_LINE"), "sub-department"), word(countType(roots, "TEAM"), "team"), `${total} ${total === 1 ? "person" : "people"}`].filter(Boolean).join(" · ");
 }
 
 /** Downloads the whole team structure as an Excel file. */
@@ -296,7 +297,7 @@ export function ExcelExport({
         {exporting ? "Preparing…" : "Excel"}
       </Button>
       {exportError && (
-        <p role="alert" className="basis-full text-[13px] text-late-text">
+        <p role="alert" className="basis-full text-sm text-late-text">
           {exportError}
         </p>
       )}
@@ -417,7 +418,7 @@ export function OrgChart({
         </Button>
         {!bare && <ExcelExport units={units} superAdmins={superAdmins} />}
         {!bare && (
-          <p className="text-[13px] tabular-nums text-ink-2 sm:ml-auto">
+          <p className="text-sm tabular-nums text-ink-2 sm:ml-auto">
             {stats}
           </p>
         )}
@@ -439,7 +440,7 @@ export function OrgChart({
             >
               −
             </Button>
-            <span className="w-11 text-center text-[13px] tabular-nums text-ink-2">
+            <span className="w-11 text-center text-sm tabular-nums text-ink-2">
               {Math.round(scale * 100)}%
             </span>
             <Button
@@ -496,7 +497,7 @@ export function OrgChart({
                           ? superAdmins.map((a) => a.name).join(", ")
                           : "Super Admin"}
                       </span>
-                      <span className="mt-0.5 block text-[13px] tabular-nums">
+                      <span className="mt-0.5 block text-sm tabular-nums">
                         {countType(shown, "DEPARTMENT")}{" "}
                         {countType(shown, "DEPARTMENT") === 1
                           ? "department"
@@ -531,7 +532,7 @@ export function OrgChart({
                   <span className="tabular-nums text-xs text-ink-2">
                     {selMember.employeeId ?? ""}
                   </span>
-                  <span className="text-[13px] text-ink-2">
+                  <span className="text-sm text-ink-2">
                     {" · "}
                     {selMember.position === "HEAD"
                       ? HEAD_LABEL[selUnit.type]
@@ -544,7 +545,7 @@ export function OrgChart({
               ) : (
                 <p className="min-w-0 text-sm">
                   <span className="font-semibold">{selUnit.name}</span>{" "}
-                  <span className="text-[13px] text-ink-2">
+                  <span className="text-sm text-ink-2">
                     {UNIT_LABEL[selUnit.type]}
                   </span>
                 </p>
@@ -597,7 +598,7 @@ export function OrgChart({
             )}
           </div>
         ) : (
-          <p className="mx-auto w-fit max-w-full rounded-full border border-line bg-surface px-4 py-1.5 text-center text-[13px] text-ink-2">
+          <p className="mx-auto w-fit max-w-full rounded-full border border-line bg-surface px-4 py-1.5 text-center text-sm text-ink-2">
             Click a card to open it. Click a person to edit or remove them, or a
             team heading to rename it or add someone.
           </p>

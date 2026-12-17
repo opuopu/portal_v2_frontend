@@ -46,7 +46,7 @@ export function SideTeamFilter({ side, picked, onChange }: { side: FilterSide; p
     const own = g.teams.map((t) => t.id);
     onChange(on ? [...new Set([...picked, ...own])] : picked.filter((x) => !own.includes(x)));
   };
-  const row = 'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[14px] text-ink hover:bg-surface-2';
+  const row = 'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-surface-2';
 
   return (
     <div ref={ref} className="relative w-full sm:w-56">
@@ -55,7 +55,7 @@ export function SideTeamFilter({ side, picked, onChange }: { side: FilterSide; p
         aria-label={`${name} teams`}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2 rounded-full bg-paper px-3.5 text-left text-[13px] shadow-card hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        className="flex h-11 w-full items-center gap-2 rounded-md bg-paper px-3.5 text-left text-sm shadow-card hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         <span className="text-ink-2">{name}</span>
         <span className={cn('min-w-0 flex-1 truncate font-medium', picked.length ? 'text-brand' : 'text-ink')}>{pickedText(groups, picked)}</span>
@@ -69,7 +69,7 @@ export function SideTeamFilter({ side, picked, onChange }: { side: FilterSide; p
             placeholder="Find a team"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="mb-1 h-8 w-full rounded-lg border border-line bg-paper px-2.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+            className="mb-1 h-8 w-full rounded-lg border border-line bg-paper px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
           />
           <label className={row}>
             <input type="checkbox" checked={picked.length === 0} onChange={() => onChange([])} />
@@ -99,7 +99,7 @@ export function SideTeamFilter({ side, picked, onChange }: { side: FilterSide; p
               </div>
             );
           })}
-          {shown.length === 0 && <p className="px-2 py-3 text-[13px] text-ink-2">{loading ? 'Loading teams…' : 'No team matches.'}</p>}
+          {shown.length === 0 && <p className="px-2 py-3 text-sm text-ink-2">{loading ? 'Loading teams…' : 'No team matches.'}</p>}
         </div>
       )}
     </div>
@@ -124,7 +124,7 @@ export function SideFilters({ state, onChange }: { state: SideFilterState; onCha
             state.setSales([]);
             onChange?.();
           }}
-          className="h-9 px-1 text-[13px] font-medium text-ink-2 underline underline-offset-2 hover:text-ink"
+          className="h-9 px-1 text-sm font-medium text-ink-2 underline underline-offset-2 hover:text-ink"
         >
           Clear teams
         </button>

@@ -61,7 +61,7 @@ export function ComplaintForm() {
 
   return (
     <form
-      className="max-w-2xl space-y-5"
+      className="max-w-2xl space-y-5 rounded-xl bg-paper p-5 shadow-card"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -81,7 +81,7 @@ export function ComplaintForm() {
       </SelectField>
       <RichEditor id="message" label="Message" initial="" onChange={setMessage} error={errors.message} hint={`${length} of ${MAX_CHARS} characters`} />
       <div className="space-y-1.5">
-        <label htmlFor="docs" className="text-[13px] font-medium">
+        <label htmlFor="docs" className="text-sm font-medium">
           Supporting documents (optional, up to {MAX_DOCS})
         </label>
         <input
@@ -91,16 +91,16 @@ export function ComplaintForm() {
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
           aria-invalid={errors.supportingDocs ? true : undefined}
           aria-describedby={errors.supportingDocs ? 'docs-error' : undefined}
-          className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-ink file:bg-transparent file:px-4"
+          className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-solid file:border-input file:bg-paper file:px-4 file:text-sm file:font-semibold file:text-ink"
         />
         {errors.supportingDocs && (
-          <p id="docs-error" role="alert" className="text-[13px] text-late-text">
+          <p id="docs-error" role="alert" className="text-sm text-late-text">
             {errors.supportingDocs}
           </p>
         )}
       </div>
       {formError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {formError}
         </p>
       )}

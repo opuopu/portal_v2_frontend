@@ -94,11 +94,11 @@ function UnitPicker({
         aria-expanded={open}
         aria-label={`Unit: ${unit?.name ?? 'none'}. Change unit`}
         onClick={() => (open ? setOpen(false) : show())}
-        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg bg-paper shadow-card px-3 py-1.5 text-left text-[14px] text-ink hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg bg-paper shadow-card px-3 py-1.5 text-left text-sm text-ink hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         <span className="min-w-0">
           <span className="block truncate font-medium">{unit?.name ?? 'Choose a unit'}</span>
-          {trail.length > 0 && <span className="block truncate text-[12px] text-ink-3">{trail.join(' / ')}</span>}
+          {trail.length > 0 && <span className="block truncate text-xs text-ink-3">{trail.join(' / ')}</span>}
         </span>
         <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-icon" />
       </button>
@@ -127,7 +127,7 @@ function UnitPicker({
             />
           </div>
           {rows.length === 0 ? (
-            <p className="px-2 py-3 text-[13px] text-ink-2">No team or person matches.</p>
+            <p className="px-2 py-3 text-sm text-ink-2">No team or person matches.</p>
           ) : (
             <ul id={`${id}-list`} role="listbox" aria-label="Departments and teams" className="max-h-80 overflow-y-auto">
               {rows.map((r, i) => {
@@ -144,7 +144,7 @@ function UnitPicker({
                     onMouseEnter={() => setAt(i)}
                     onClick={() => pick(r)}
                     className={cn(
-                      'flex min-h-9 cursor-pointer items-baseline justify-between gap-3 rounded-lg py-1.5 pr-2.5 text-[14px]',
+                      'flex min-h-9 cursor-pointer items-baseline justify-between gap-3 rounded-lg py-1.5 pr-2.5 text-sm',
                       on ? 'text-brand' : r.member ? 'text-ink-2' : 'text-ink',
                       i === at && (on ? 'bg-brand-soft' : 'bg-surface'),
                       r.depth === 0 && !r.member && i > 0 && 'mt-1',
@@ -152,14 +152,14 @@ function UnitPicker({
                     style={{ paddingLeft: 10 + r.depth * 16 }}
                   >
                     {r.member ? (
-                      <span className="min-w-0 truncate text-[13px]">
+                      <span className="min-w-0 truncate text-sm">
                         {r.member.name}
                         {r.member.employeeId && <span className="tabular-nums text-xs text-ink-3"> {r.member.employeeId}</span>}
                       </span>
                     ) : (
                       <>
                         <span className={cn('min-w-0 truncate', r.n.type === 'DEPARTMENT' && 'font-semibold')}>{r.n.name}</span>
-                        <span className={cn('shrink-0 text-[12px] tabular-nums', on ? 'text-brand' : 'text-ink-3')}>
+                        <span className={cn('shrink-0 text-xs tabular-nums', on ? 'text-brand' : 'text-ink-3')}>
                           {lead ? `${lead} · ` : ''}
                           {count} {count === 1 ? 'member' : 'members'}
                         </span>
@@ -187,7 +187,7 @@ function UnitTree({ tops, unit, onSelect }: { tops: Kid[]; unit?: OrgUnitNode; o
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-icon" />
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a team or person" aria-label="Search the structure" autoComplete="off" className="pl-9" />
       </div>
-      {rows.length === 0 && <p className="px-2 py-3 text-[13px] text-ink-2">No team or person matches.</p>}
+      {rows.length === 0 && <p className="px-2 py-3 text-sm text-ink-2">No team or person matches.</p>}
       <ul className="max-h-[calc(100vh-180px)] overflow-y-auto">
         {rows.map((r) => {
           const on = !r.member && r.n.id === unit?.id;
@@ -199,12 +199,12 @@ function UnitTree({ tops, unit, onSelect }: { tops: Kid[]; unit?: OrgUnitNode; o
                 onClick={() => onSelect(r.n.id, r.member?.membershipId)}
                 style={{ paddingLeft: 10 + r.depth * 14 }}
                 className={cn(
-                  'flex min-h-8 w-full items-baseline justify-between gap-2 rounded-lg py-1.5 pr-2.5 text-left text-[13px] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+                  'flex min-h-8 w-full items-baseline justify-between gap-2 rounded-lg py-1.5 pr-2.5 text-left text-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
                   on ? 'bg-brand-soft font-medium text-brand' : r.member ? 'text-ink-2 hover:bg-surface' : 'text-ink hover:bg-surface',
                 )}
               >
                 <span className={cn('min-w-0 truncate', !r.member && r.n.type === 'DEPARTMENT' && 'font-semibold')}>{r.member ? r.member.name : r.n.name}</span>
-                {!r.member && <span className={cn('shrink-0 text-[12px] font-normal tabular-nums', on ? 'text-brand' : 'text-ink-3')}>{people(r.n)}</span>}
+                {!r.member && <span className={cn('shrink-0 text-xs font-normal tabular-nums', on ? 'text-brand' : 'text-ink-3')}>{people(r.n)}</span>}
               </button>
             </li>
           );
@@ -269,7 +269,7 @@ export function TeamStructure({ data, initialUnit }: { data: OrgTreeData; /** T-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-[13px] tabular-nums text-ink-3 sm:ml-auto">{treeStats(roots)}</p>
+        <p className="text-sm tabular-nums text-ink-3 sm:ml-auto">{treeStats(roots)}</p>
         <ExcelExport units={units} superAdmins={superAdmins} />
       </div>
 
@@ -283,7 +283,7 @@ export function TeamStructure({ data, initialUnit }: { data: OrgTreeData; /** T-
           {showPicker && (
             <div className={cn(admin && 'lg:hidden', 'flex flex-wrap items-center gap-x-4 gap-y-1')}>
               <UnitPicker tops={tops} unit={unit} trail={trail} onSelect={select} />
-              {admins && <p className="min-w-0 truncate text-[12px] text-ink-3">{admins}</p>}
+              {admins && <p className="min-w-0 truncate text-xs text-ink-3">{admins}</p>}
             </div>
           )}
           {unit && (

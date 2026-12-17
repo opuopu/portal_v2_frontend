@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { Chip } from '@/components/ui/display';
+import { EmptyCard } from '@/components/ui/feedback';
 import { Field } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
@@ -35,34 +38,33 @@ function Row({ d, index, all, onError }: { d: Designation; index: number; all: D
   });
 
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2">
+    <li className="flex flex-wrap items-center gap-2 py-2.5">
       <label className="sr-only" htmlFor={`name-${d.id}`}>
         Name of {d.name}
       </label>
       <input placeholder="e.g. Team Lead"
         id={`name-${d.id}`}
-        className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+        className="h-10 min-w-0 flex-1 rounded-md border border-transparent bg-background px-3 text-sm font-medium text-ink hover:border-input focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 max-sm:basis-full"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() && name.trim() !== d.name && patch.mutate({ name: name.trim() })}
       />
-      <span className={d.isActive ? 'text-[13px] text-done-text' : 'text-[13px] text-muted-foreground'}>
-        {d.isActive ? 'Active' : 'Hidden'}
-      </span>
-      <Button size="sm" variant="ghost" onClick={() => patch.mutate({ isActive: !d.isActive })}>
+      <Chip tone={d.isActive ? 'done' : 'neutral'} className="max-sm:ml-3">{d.isActive ? 'Active' : 'Hidden'}</Chip>
+      <Button size="sm" variant="outline" className="ml-auto w-16" aria-label={`${d.isActive ? 'Hide' : 'Show'} ${d.name}`} onClick={() => patch.mutate({ isActive: !d.isActive })}>
         {d.isActive ? 'Hide' : 'Show'}
       </Button>
-      <Button size="sm" variant="ghost" aria-label={`Move ${d.name} up`} disabled={index === 0} onClick={() => move.mutate(index - 1)}>
-        Up
+      <Button size="sm" variant="ghost" className="w-9 px-0" aria-label={`Move ${d.name} up`} disabled={index === 0} onClick={() => move.mutate(index - 1)}>
+        <ArrowUp aria-hidden className="h-4 w-4" />
       </Button>
       <Button
         size="sm"
         variant="ghost"
+        className="w-9 px-0"
         aria-label={`Move ${d.name} down`}
         disabled={index === all.length - 1}
         onClick={() => move.mutate(index + 1)}
       >
-        Down
+        <ArrowDown aria-hidden className="h-4 w-4" />
       </Button>
     </li>
   );
@@ -96,24 +98,27 @@ export function DesignationsAdmin() {
         <div className="flex-1">
           <Field id="new-designation" label="New designation" value={newName} onChange={(e) => setNewName(e.target.value)} />
         </div>
-        <Button type="submit" disabled={create.isPending || !newName.trim()}>
+        <Button type="submit" className="h-11" disabled={create.isPending || !newName.trim()}>
           Add
         </Button>
       </form>
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {error}
         </p>
       )}
       {isLoading && <p className="text-muted-foreground">Loading…</p>}
       {isError && <p className="text-late-text">Could not load designations. Reload the page to try again.</p>}
-      {data && data.length === 0 && <p className="text-muted-foreground">No designations yet. Add the first one above.</p>}
+      {data && data.length === 0 && <EmptyCard text="No designations yet. Add the first one above." />}
       {data && data.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line px-4">
+        <>
+        <p className="text-sm text-ink-2">Click a name to change it. A hidden designation stays on the people who already have it.</p>
+        <ul className="max-w-3xl divide-y divide-line rounded-xl bg-paper px-2 shadow-card">
           {data.map((d, i) => (
             <Row key={d.id} d={d} index={i} all={data} onError={setError} />
           ))}
         </ul>
+        </>
       )}
     </div>
   );

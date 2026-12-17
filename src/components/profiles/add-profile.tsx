@@ -64,19 +64,19 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
         }}
       >
         <div className="space-y-1.5">
-          <label htmlFor="new-profile-name" className="text-[13px] font-medium text-ink">
+          <label htmlFor="new-profile-name" className="text-sm font-medium text-ink">
             Profile name
           </label>
           <Input id="new-profile-name" value={name} autoFocus autoComplete="off" placeholder="As written in the KAM sheet" onChange={(e) => setName(e.target.value)} />
           {matches.length > 0 && (
             <div>
-              <p className="mb-1 text-[12px] text-ink-2">From the KAM sheet, no team yet</p>
+              <p className="mb-1 text-xs text-ink-2">From the KAM sheet, no team yet</p>
               <ul aria-label="Names from the KAM sheet" className="divide-y divide-line overflow-hidden rounded-lg border border-line">
                 {matches.map((p) => (
                   <li key={p.id}>
-                    <button type="button" onClick={() => setName(p.name)} className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[14px] text-ink hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
+                    <button type="button" onClick={() => setName(p.name)} className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
                       <span className="truncate">{p.name}</span>
-                      <span className="shrink-0 text-[12px] text-ink-2">{plural(p.projectCount, 'project')}</span>
+                      <span className="shrink-0 text-xs text-ink-2">{plural(p.projectCount, 'project')}</span>
                     </button>
                   </li>
                 ))}
@@ -85,7 +85,7 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
           )}
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="new-profile-team" className="text-[13px] font-medium text-ink">
+          <label htmlFor="new-profile-team" className="text-sm font-medium text-ink">
             Sales team
           </label>
           <Select id="new-profile-team" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
@@ -96,10 +96,10 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
               </option>
             ))}
           </Select>
-          {known && !team && <p className="text-[12px] text-ink-2">This profile exists already. Choose its Sales team.</p>}
+          {known && !team && <p className="text-xs text-ink-2">This profile exists already. Choose its Sales team.</p>}
         </div>
         {save.isError && (
-          <p role="alert" className="text-[13px] text-late-text">
+          <p role="alert" className="text-sm text-late-text">
             {errorText(save.error)}
           </p>
         )}
@@ -132,9 +132,9 @@ export function MoveProfileDialog({ profile, teams, busy, error, onPick, onClose
               </option>
             ))}
         </Select>
-        {profile.team && <p className="text-[13px] text-ink-2">Its projects move from {profile.team.name} to the new team.</p>}
+        {profile.team && <p className="text-sm text-ink-2">Its projects move from {profile.team.name} to the new team.</p>}
         {error && (
-          <p role="alert" className="text-[13px] text-late-text">
+          <p role="alert" className="text-sm text-late-text">
             {error}
           </p>
         )}

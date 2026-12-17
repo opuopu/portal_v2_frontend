@@ -1,11 +1,14 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, CalendarDays, ClipboardList, FolderKanban, ListChecks, MessageCircle, MoreHorizontal, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import type { MenuKey } from '@/lib/auth/access';
 import { useUrgentCount, useWorkBadge, useWorkCounts } from '@/components/notifications/unread';
 import { useChatUnread } from '@/lib/realtime/chat-events';
 import { CHAT_ENABLED } from '@/lib/env';
+import { cn } from '@/lib/utils';
 import { NavItem } from './nav-item';
 import { LayoutDashboard } from 'lucide-react';
 import type { HomeItem } from '@/lib/work/dashboard';
@@ -37,6 +40,11 @@ const ITEMS: Entry[] = [
 // T-323: the first item for everyone on the Operation side (member, Lead, backup, Manager). My tasks lives inside it.
 const MY_DASHBOARD: Entry = { key: 'ops-desk', label: 'My dashboard', href: '/ops-desk', icon: LayoutDashboard };
 
+/** The bottom bar's places, most used first; the first four this person has are shown. */
+const BAR_ORDER: Entry['key'][] = ['dashboard', 'ops-desk', 'my-work', 'issues', 'activity', 'projects'];
+export const BAR_ITEM =
+  'flex min-w-0 flex-col items-center justify-center gap-1 rounded-md text-xs focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
+
 const GROUP_ONE = ['dashboard', 'activity', 'my-work', 'meetings', 'issues'];
 
 /** The menu. An item the person may not use is left out, not greyed. Two groups with a thin divider; every item is a NavItem. */
@@ -49,6 +57,7 @@ export function Nav({
   ops = false,
   home = null,
   hideWork = false,
+  bar,
 }: {
   menu: MenuKey[];
   onNavigate?: () => void;
@@ -63,6 +72,8 @@ export function Nav({
   home?: HomeItem;
   /** ADR 0098: the Super Admin has no My Work item. The page and links to a thread stay. */
   hideWork?: boolean;
+  /** ADR 0100: the phone's bottom bar: up to four places used most, then this (the Menu button, which opens the full menu). */
+  bar?: ReactNode;
 }) {
   const pathname = usePathname() ?? '';
   const unread = useWorkBadge();
@@ -124,12 +135,37 @@ export function Nav({
       </li>
     );
   };
+  if (bar) {
+    const most = BAR_ORDER.flatMap((k) => shown.filter((i) => i.key === k)).slice(0, 4);
+    return (
+      <nav aria-label="Bottom bar" className="mx-auto grid h-16 max-w-lg auto-cols-fr grid-flow-col px-1">
+        {most.map((i) => {
+          const n = countOf(i.key);
+          const on = pathname === i.href || pathname.startsWith(i.href + '/');
+          return (
+            <Link key={i.key} href={i.href} onClick={onNavigate} aria-current={on ? 'page' : undefined} className={cn(BAR_ITEM, on ? 'font-semibold text-link' : 'text-ink-2')}>
+              <span className="relative">
+                <i.icon aria-hidden strokeWidth={1.75} className="h-[22px] w-[22px]" />
+                {n > 0 && (
+                  <span aria-label={labelOf(i.key, n)} className="absolute -top-2 left-3 min-w-5 rounded-full bg-sun px-1 text-center text-[11px] leading-5 font-bold text-sun-ink">
+                    {n > 99 ? '99+' : n}
+                  </span>
+                )}
+              </span>
+              <span className="max-w-full truncate">{i.key === 'dashboard' || (i.key === 'ops-desk' && ops) ? 'Home' : i.label}</span>
+            </Link>
+          );
+        })}
+        {bar}
+      </nav>
+    );
+  }
   const one = shown.filter((i) => groupOne.includes(i.key));
   const two = shown.filter((i) => !groupOne.includes(i.key));
   return (
-    <nav aria-label="Main" className="px-2">
+    <nav aria-label="Main" className="px-3">
       <ul className="flex flex-col gap-1">{one.map(item)}</ul>
-      {one.length > 0 && two.length > 0 && <hr className="mx-1 my-2 border-line" />}
+      {one.length > 0 && two.length > 0 && (collapsed ? <hr className="mx-1 my-2 border-line" /> : <p className="px-3.5 pt-4 pb-1 text-sm text-side-muted">{two.length > 1 ? 'Manage' : 'Also'}</p>)}
       <ul className="flex flex-col gap-1">{two.map(item)}</ul>
     </nav>
   );

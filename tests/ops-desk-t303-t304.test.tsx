@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/ops-desk' }));
 vi.mock('../src/lib/auth/access', async (original) => ({ ...(await original<typeof import('../src/lib/auth/access')>()), useAccess: () => ({ data: { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: {} }, isLoading: false, isSuccess: true }) }));
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authenticated', user: { id: 'me', name: 'Imran', teamName: 'Code Crafters' } }) }));
 const probe = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../src/lib/api', async (original) => ({ ...(await original<typeof import('../src/lib/api')>()), api: probe }));
 
@@ -161,7 +162,8 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     expect(within(pills).getAllByRole('tab').map((t) => t.textContent)).toEqual(['New orders1', 'QC waiting2', 'At risk3', 'Board']);
     expect(screen.getByRole('tab', { name: /New orders/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
-    expect(screen.getByText('Assign new orders, pass QC and follow the project threads.')).toBeTruthy();
+    // T-380: the page subtitle is only the team name; the long sentence is gone.
+    expect(screen.queryByText(/Assign new orders, pass QC/)).toBeNull();
     expect(screen.getByText('You are backup for Sadia until 12 Dec.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'acme_client · #2' })).toBeTruthy();
     expect(screen.getByText('Deadline today')).toBeTruthy();
@@ -176,7 +178,7 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     const { client } = deskClient();
     wrap(<OpsDeskScreen client={client} teamName="Code Crafters" />);
     await screen.findByRole('tablist', { name: 'Ops desk lists' });
-    expect(screen.getByText('Code Crafters · assign new orders, pass QC and follow the project threads.')).toBeTruthy();
+    expect(screen.getByText('Code Crafters')).toBeTruthy();
   });
 
   it('with a suggestion, Pick someone opens the Assign dialog', async () => {

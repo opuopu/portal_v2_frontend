@@ -13,7 +13,7 @@ export function TeamTabs({ me, current }: { me?: OrgMe; current: TeamTab }) {
   if (me?.canEditDesignations || current === 'designations') tabs.push({ value: 'designations', label: 'Designations', href: '/team/designations' });
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Team sections" className="flex gap-5 overflow-x-auto border-b border-line">
+    <nav aria-label="Team sections" className="flex gap-1 overflow-x-auto md:gap-2">
       {tabs.map((t) => {
         const on = t.value === current;
         return (
@@ -22,8 +22,8 @@ export function TeamTabs({ me, current }: { me?: OrgMe; current: TeamTab }) {
             href={t.href}
             aria-current={on ? 'page' : undefined}
             className={cn(
-              '-mb-px border-b-2 px-0.5 pb-2 text-[14px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-              on ? 'border-brand font-medium text-brand' : 'border-transparent text-ink-2 hover:text-ink',
+              'inline-flex h-10 items-center rounded-md px-3 text-sm md:px-3.5 font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+              on ? 'bg-brand-soft text-brand-2' : 'text-ink-2 hover:bg-subtle hover:text-ink',
             )}
           >
             {t.label}

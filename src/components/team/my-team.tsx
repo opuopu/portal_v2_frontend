@@ -12,14 +12,14 @@ export function MyTeam({ data }: { data: OrgTreeData }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[20px] font-semibold text-ink">My Team</h2>
+        <h2 className="text-xl font-semibold text-ink">My Team</h2>
         <div className="flex flex-wrap items-start gap-2">
           {parents.map((p) => (
             <CreateTeam key={p.id} parentId={p.id} parentName={p.name} />
           ))}
         </div>
       </div>
-      {teams.length === 0 && <p className="text-[13px] text-ink-2">You do not lead any team yet.</p>}
+      {teams.length === 0 && <p className="text-sm text-ink-2">You do not lead any team yet.</p>}
       {teams.map((t) => {
         const parent = nameOf(t.parentId);
         return (

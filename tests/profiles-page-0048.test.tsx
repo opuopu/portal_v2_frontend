@@ -115,7 +115,7 @@ describe('Profiles page', () => {
   it('shows the table with aliases, team, projects and Unassigned', async () => {
     wrap(<ProfilesPage />);
     expect(await screen.findByText('app cake fiverr')).toBeTruthy();
-    expect(screen.getByText('app_cake')).toBeTruthy();
+    expect(screen.getByText(/Old name: app_cake/)).toBeTruthy();
     expect(screen.getAllByText('Unassigned').length).toBeGreaterThan(0);
     expect(menuOf('app cake fiverr')).toEqual(['Rename', 'Move to another team', 'Remove from Alpha']);
   });
@@ -142,7 +142,7 @@ describe('Profiles page', () => {
     fireEvent.click(screen.getByLabelText('Select lonely fiverr'));
     fireEvent.change(screen.getByRole('combobox', { name: 'Assign to team' }), { target: { value: 't2' } });
     await waitFor(() => expect(calls.find((c) => c.path === '/profiles/assign')?.body).toEqual({ teamId: 't2', profileIds: ['p1', 'p2'] }));
-    expect(await screen.findByText('Assigned 2 · 3 projects linked')).toBeTruthy();
+    expect(await screen.findByText('Assigned 2, 3 projects linked')).toBeTruthy();
   });
 
   it('tells others they cannot open it', async () => {

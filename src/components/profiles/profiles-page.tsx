@@ -2,10 +2,13 @@
 
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { IdCard, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
-import { PageHeader } from '@/components/ui/page';
+import { Chip, ProfileMark } from '@/components/ui/display';
+import { EmptyCard } from '@/components/ui/feedback';
+import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
+import { FilterPick, FilterToggle } from '@/components/ui/pick-pill';
 import { SearchInput, Select } from '@/components/ui/controls';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { ListFooter } from '@/components/work/list-footer';
@@ -40,14 +43,14 @@ const LIMIT = 50;
 const assignSummary = (r: AssignResult) =>
   [`Assigned ${r.moved.length}`, r.alreadyHere.length ? `Already there ${r.alreadyHere.length}` : '', r.linkedProjects ? `${r.linkedProjects} projects linked` : '']
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
 /** A team picker that acts as soon as a team is chosen. */
 function TeamPicker({ teams, label, exclude, onPick, disabled }: { teams: Team[]; label: string; exclude?: string; onPick: (teamId: string) => void; disabled?: boolean }) {
   return (
     <Select
       aria-label={label}
-      className="h-8 w-40 text-[13px]"
+      className="h-9 w-40"
       value=""
       disabled={disabled}
       onChange={(e) => e.target.value && onPick(e.target.value)}
@@ -68,7 +71,7 @@ function TeamPicker({ teams, label, exclude, onPick, disabled }: { teams: Team[]
 export function DefaultOpsTeamPicker({ profile, teams, disabled, onPick }: { profile: Pick<Row, 'id' | 'name' | 'defaultOpsTeamId'>; teams: Team[]; disabled?: boolean; onPick: (teamId: string | null) => void }) {
   const current = profile.defaultOpsTeamId ?? '';
   return (
-    <Select aria-label={`Default Ops team for ${profile.name}`} className="h-8 w-40 text-[13px]" value={current} disabled={disabled} onChange={(e) => e.target.value !== current && onPick(e.target.value || null)}>
+    <Select aria-label={`Default Ops team for ${profile.name}`} className="h-9 w-40" value={current} disabled={disabled} onChange={(e) => e.target.value !== current && onPick(e.target.value || null)}>
       <option value="">None</option>
       {current && !teams.some((t) => t.id === current) && <option value={current}>Another team</option>}
       {teams.map((t) => (
@@ -172,6 +175,7 @@ export function ProfilesPage() {
   return (
     <section className="space-y-5">
       <PageHeader
+        back={BACK_TO_MORE}
         title="Profiles"
         subtitle={seesFree ? 'Every Sales profile and its team. Names must match the KAM sheet.' : "Your team's Sales profiles. Names must match the KAM sheet."}
         actions={
@@ -182,10 +186,10 @@ export function ProfilesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <form
           role="search"
-          className="flex items-end gap-2"
+          className="w-full sm:w-64"
           onSubmit={(e) => {
             e.preventDefault();
             setF((x) => ({ ...x, q: draft.trim() }));
@@ -193,26 +197,15 @@ export function ProfilesPage() {
         >
           <SearchInput aria-label="Search profiles" placeholder="Name or old name" value={draft} onChange={(e) => setDraft(e.target.value)} onClear={() => (setDraft(''), setF((x) => ({ ...x, q: '' })))} />
         </form>
-        {teamList.length > 1 && <Select aria-label="Team" className="h-9 w-44" value={f.teamId} onChange={(e) => setF((x) => ({ ...x, teamId: e.target.value, unassigned: false }))}>
-          <option value="">All teams</option>
-          {teamList.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </Select>}
-        {seesFree && (<label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={f.unassigned} onChange={(e) => setF((x) => ({ ...x, unassigned: e.target.checked, teamId: '' }))} />
-          Unassigned
-        </label>)}
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={f.noProjects} onChange={(e) => setF((x) => ({ ...x, noProjects: e.target.checked }))} />
-          No projects
-        </label>
+        {teamList.length > 1 && (
+          <FilterPick label="Team" allLabel="All teams" value={f.teamId} onChange={(teamId) => setF((x) => ({ ...x, teamId, unassigned: false }))} options={teamList.map((t) => ({ value: t.id, label: t.name }))} />
+        )}
+        {seesFree && <FilterToggle label="Unassigned" checked={f.unassigned} onChange={(unassigned) => setF((x) => ({ ...x, unassigned, teamId: '' }))} />}
+        <FilterToggle label="No projects" checked={f.noProjects} onChange={(noProjects) => setF((x) => ({ ...x, noProjects }))} />
       </div>
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm" role="region" aria-label="Selected profiles">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-soft px-4 py-3 text-sm font-medium text-ink" role="region" aria-label="Selected profiles">
           <span>{selected.size} selected</span>
           <TeamPicker teams={moveTeams} label="Assign to team" disabled={assign.isPending} onPick={(teamId) => assign.mutate({ teamId, profileIds: [...selected] })} />
           <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
@@ -221,26 +214,26 @@ export function ProfilesPage() {
         </div>
       )}
       {notice && (
-        <p role="status" className="text-[13px]">
+        <p role="status" className="text-sm">
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(error.error)}
         </p>
       )}
       {setOpsTeam.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {opsTeamError(setOpsTeam.error)}
         </p>
       )}
 
       {list.isError && rows.length === 0 && <p className="text-late-text">Could not load the profiles. Reload the page to try again.</p>}
-      {list.isSuccess && rows.length === 0 && <p className="text-muted-foreground">No profiles match. Clear the filters to see more.</p>}
+      {list.isSuccess && rows.length === 0 && <EmptyCard icon={IdCard} text="No profiles match. Clear the filters to see more." />}
       {rows.length > 0 && (
         <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
-          <Table>
+          <Table stack>
             <thead>
               <Tr>
                 {moveTeams.length > 0 && (
@@ -249,7 +242,6 @@ export function ProfilesPage() {
                   </Th>
                 )}
                 <Th>Profile</Th>
-                <Th>Old names</Th>
                 <Th>Sales team</Th>
                 <Th>Default Ops team</Th>
                 <Th>Projects</Th>
@@ -267,21 +259,30 @@ export function ProfilesPage() {
                       <input type="checkbox" aria-label={`Select ${r.name}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                     </Td>
                   )}
-                  <Td className="font-medium">
-                    {renaming === r.id ? <RenameInline profile={r} onCancel={() => setRenaming(null)} onDone={() => (setRenaming(null), refresh())} /> : r.name}
+                  <Td className="font-medium max-md:flex-1 max-md:pr-10">
+                    {renaming === r.id ? (
+                      <RenameInline profile={r} onCancel={() => setRenaming(null)} onDone={() => (setRenaming(null), refresh())} />
+                    ) : (
+                      <span className="flex items-center gap-3 md:py-2">
+                        <ProfileMark name={r.name} />
+                        <span className="min-w-0">
+                          <span className="block text-ink">{r.name}</span>
+                          <span className="block text-xs font-normal text-ink-2">{r.aliases.length ? `Old ${r.aliases.length > 1 ? 'names' : 'name'}: ${r.aliases.join(', ')}` : 'No old names'}</span>
+                        </span>
+                      </span>
+                    )}
                   </Td>
-                  <Td className="text-[13px] text-ink-2">{r.aliases.length ? r.aliases.join(', ') : '—'}</Td>
-                  <Td>{r.team?.name ?? <span className="text-ink-2">Unassigned</span>}</Td>
-                  <Td>
+                  <Td data-full>{r.team?.name ?? <Chip tone="warn">Unassigned</Chip>}</Td>
+                  <Td data-full className="max-md:flex max-md:items-center max-md:gap-2" data-label="Default Ops team">
                     {canSetOpsTeam ? (
                       <DefaultOpsTeamPicker profile={r} teams={opsTeams} disabled={setOpsTeam.isPending} onPick={(teamId) => setOpsTeam.mutate({ id: r.id, teamId })} />
                     ) : (
-                      <span className="text-[13px] text-ink-2">{opsTeams.find((t) => t.id === r.defaultOpsTeamId)?.name ?? (r.defaultOpsTeamId ? 'Another team' : 'None')}</span>
+                      <span className="text-sm text-ink-2">{opsTeams.find((t) => t.id === r.defaultOpsTeamId)?.name ?? (r.defaultOpsTeamId ? 'Another team' : 'None')}</span>
                     )}
                   </Td>
-                  <Td>{r.projectCount}</Td>
-                  <Td className="whitespace-nowrap text-[13px]">{formatDateTime(r.updatedAt)}</Td>
-                  <Td className="text-right">
+                  <Td data-label="Projects">{r.projectCount}</Td>
+                  <Td className="whitespace-nowrap text-ink-2">{formatDateTime(r.updatedAt)}</Td>
+                  <Td data-end className="text-right">
                     <RowMenu label={`Actions for ${r.name}`} items={rowMenu(r)} />
                   </Td>
                 </Tr>

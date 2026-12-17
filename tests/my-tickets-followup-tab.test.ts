@@ -7,7 +7,7 @@ describe('My tickets follow-up tab', () => {
     expect(filterLabel('WAITING_ON_THEM', 'OPERATION')).toBe('Waiting on Sales');
     expect(filterLabel('WAITING_ON_THEM', 'SALES')).toBe('Waiting on Ops');
     expect(filterShortLabel('WAITING_ON_THEM', 'SALES')).toBe('On Ops');
-    expect(groupHeading('WAITING_ON_THEM', 2, 'SALES')).toBe('WAITING ON OPS · 2');
+    expect(groupHeading('WAITING_ON_THEM', 2, 'SALES')).toBe('Waiting on Ops · 2');
   });
   it('groups only the rows of the tab', () => {
     const rows = [{ id: 'a', group: 'WAITING_ON_THEM' }, { id: 'b', group: 'WAITING_ON_ME' }] as MyTicketRow[];

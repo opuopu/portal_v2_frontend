@@ -35,7 +35,7 @@ export function RichEditor({
 
   return (
     <div className="space-y-1.5">
-      <span id={`${id}-label`} className="block text-[13px] font-medium">
+      <span id={`${id}-label`} className="block text-sm font-medium">
         {label}
       </span>
       <div className="flex gap-1" role="toolbar" aria-label="Formatting">
@@ -69,9 +69,9 @@ export function RichEditor({
         onInput={(e) => onChange((e.currentTarget as HTMLDivElement).innerHTML)}
         className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring aria-[invalid=true]:border-late-text [&_ul]:list-disc [&_ul]:pl-5"
       />
-      {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-[13px] text-late-text">
+        <p id={`${id}-error`} role="alert" className="text-sm text-late-text">
           {error}
         </p>
       )}

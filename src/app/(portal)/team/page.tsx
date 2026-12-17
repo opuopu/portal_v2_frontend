@@ -22,7 +22,7 @@ export default function TeamPage({ searchParams }: { searchParams?: Promise<{ un
     return (
       <section className="space-y-4">
         <PageHeader title="Team" />
-        <p className="text-[14px] text-ink-2">The Team page is for Team Leaders, Managers, Heads and admins. Ask your leader if you need to see your team.</p>
+        <p className="text-sm text-ink-2">The Team page is for Team Leaders, Managers, Heads and admins. Ask your leader if you need to see your team.</p>
       </section>
     );
   }
@@ -30,9 +30,9 @@ export default function TeamPage({ searchParams }: { searchParams?: Promise<{ un
     <section className="space-y-4">
       <PageHeader title="Team" subtitle={me?.canCreateDepartment ? ADMIN_SUBTITLE : SUBTITLE} actions={me?.canCreateDepartment && kinds.length > 0 ? <AddUnit type="DEPARTMENT" kinds={[...kinds]} /> : undefined} />
       <TeamTabs me={me} current="structure" />
-      {isLoading && <p className="text-[14px] text-ink-2">Loading…</p>}
+      {isLoading && <p className="text-sm text-ink-2">Loading…</p>}
       {isError && <p className="text-late-text">Could not load the team. Reload the page to try again.</p>}
-      {data && data.units.length === 0 && <p className="text-[14px] text-ink-2">No departments yet. A Super Admin creates the first department.</p>}
+      {data && data.units.length === 0 && <p className="text-sm text-ink-2">No departments yet. A Super Admin creates the first department.</p>}
       {data && data.units.length > 0 && <TeamStructure data={data} initialUnit={unit} />}
     </section>
   );

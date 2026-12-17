@@ -64,6 +64,6 @@ describe('user actions', () => {
   it('shows no email, phone or photo', () => {
     row(HEAD, 'ACTIVE');
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.getByText(/Developer · Alpha · Ops/)).toBeTruthy();
+    expect(screen.getByText('Developer, Alpha, Ops')).toBeTruthy();
   });
 });

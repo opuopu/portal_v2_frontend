@@ -18,7 +18,7 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authen
 
 import MyTasksPage from '../src/app/(portal)/my-tasks/page';
 import { OpsDesk } from '../src/components/ops/ops-desk';
-import { MyDashboardScreen } from '../src/components/ops/my-dashboard';
+import { MyDashboardScreen, MyProjectsPage } from '../src/components/ops/my-dashboard';
 import { Nav } from '../src/components/shell/nav';
 import { api, ApiError } from '../src/lib/api';
 import { isOperationUser, seesMyDashboard, type Access } from '../src/lib/auth/access';
@@ -135,20 +135,35 @@ describe('row words', () => {
 });
 
 describe('member view', () => {
-  it('T-347: shows the shared cards, then my projects, and none of the Lead’s tools (ADR 0091: no tickets block)', async () => {
+  it('T-347 / T-380: shows the shared cards as links and no projects table, and none of the Lead’s tools (ADR 0091: no tickets block)', async () => {
     serve();
     wrap(<MyDashboardScreen teamName="Code Crafters" />);
-    await screen.findByRole('tab', { name: /^Running/ });
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
-    const summary = within(screen.getByRole('region', { name: 'Summary' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening), Rakib$/);
+    const summary = within(await screen.findByRole('region', { name: 'Summary' }));
     // Late, At risk and QC waiting open My projects on that filter. A member has no Unassigned and no Escalations card.
-    await waitFor(() => expect([...summary.getAllByRole('button'), ...summary.getAllByRole('link')].map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 1', 'At risk: 0', 'QC waiting: 0', 'Client issues: 0']));
-    expect(summary.getByRole('button', { name: 'Late: 1' }).getAttribute('data-tone')).toBe('danger');
+    await waitFor(() => expect(summary.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 1', 'At risk: 0', 'QC waiting: 0', 'Client issues: 0']));
+    expect(summary.queryAllByRole('button')).toHaveLength(0);
+    expect(summary.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/ops-desk?tab=mine&only=late', '/ops-desk?tab=mine&only=atRisk', '/ops-desk?tab=mine&only=qc', '/issues']);
+    expect(summary.getByRole('link', { name: 'Late: 1' }).getAttribute('data-tone')).toBe('danger');
     expect(summary.getByRole('link', { name: 'Client issues: 0' }).getAttribute('data-tone')).toBeNull();
     expect(summary.queryByRole('link', { name: /^Unassigned/ })).toBeNull();
     expect(summary.queryByRole('link', { name: /^Escalations/ })).toBeNull();
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['My projects']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Needs you now']);
+    // The projects are not on the dashboard any more; a link opens them.
+    expect(document.querySelector('[data-project-row]')).toBeNull();
+    expect(screen.getByRole('link', { name: /^All my projects/ }).getAttribute('href')).toBe('/ops-desk?tab=mine');
 
+    // A member's page asks only for their own desk, and has no assign, QC pass, board or team lists.
+    expect(reads().sort()).toEqual(['/work/my-desk', '/work/my-projects']);
+    for (const name of [/^Assign/, /^QC pass/, /^Reassign/, /^Move/, /^Send back/]) expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Board/ })).toBeNull();
+  });
+
+  it('T-335 / T-380: the projects page has one line per project, and the Late card’s list shows only the late rows', async () => {
+    serve();
+    wrap(<MyProjectsPage focus={{ tab: 'running' }} />);
+    await screen.findByRole('tab', { name: /^Running/ });
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/ops-desk');
     // T-335: one line per project. The title opens the thread; the order ID and the turn state are not on the row.
     const firstRow = document.querySelector('[data-project-row="running:o1"]') as HTMLElement;
     const first = within(firstRow);
@@ -166,20 +181,19 @@ describe('member view', () => {
     const second = within(document.querySelector('[data-project-row="running:o2"]') as HTMLElement);
     expect(second.getByText('Late 2h')).toBeTruthy();
     expect(second.getByRole('button', { name: 'Submit for QC: mary' })).toBeTruthy();
+    cleanup();
 
-    // The Late card shows only the late rows.
-    fireEvent.click(summary.getByRole('button', { name: 'Late: 1' }));
+    // ?tab=mine&only=late (the Late card): only the late rows, and Show all brings the rest back.
+    wrap(<MyProjectsPage focus={{ tab: 'running', only: 'late' }} />);
     await waitFor(() => expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o2']));
-
-    // A member's page asks only for their own desk, and has no assign, QC pass, board or team lists.
-    expect(reads().sort()).toEqual(['/work/my-desk', '/work/my-projects']);
-    for (const name of [/^Assign/, /^QC pass/, /^Reassign/, /^Move/, /^Send back/]) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.queryByRole('tab', { name: /Board/ })).toBeNull();
+    expect(document.querySelector('[data-only="late"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-project-row]')).toHaveLength(2));
   });
 
   it('adds a daily log from the row: one line and the progress, posted to the project thread', async () => {
     serve();
-    wrap(<MyDashboardScreen />);
+    wrap(<MyProjectsPage focus={{ tab: 'running' }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add log: john_doe' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add daily log' }));
@@ -191,14 +205,13 @@ describe('member view', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(writes()).toEqual([['/work/projects/p1/items', { kind: 'DAILY_LOG', body: 'Header done', progress: 70, readyToShare: false, attachments: [], orderId: 'o1' }]]);
     expect(screen.getByText('Daily log added.')).toBeTruthy();
-    // The dashboard and the projects are read again.
-    await waitFor(() => expect(reads().filter((p) => p === '/work/my-desk').length).toBeGreaterThan(1));
+    // The projects are read again (T-380: the dashboard is another page, so its desk is not on screen).
     await waitFor(() => expect(reads().filter((p) => p === '/work/my-projects').length).toBeGreaterThan(1));
   });
 
   it('says the empty lists plainly, and the server’s sentence to someone outside the Operation team', async () => {
     serve({ '/work/my-desk': desk({ counts: { openOrders: 0, dueSoon: 0, runningIssues: 0 }, orders: [], tickets: [] }), '/work/my-projects': projects({ running: [] }), '/work/my-tickets?filter=WAITING_ON_ME': ticketList([]) });
-    wrap(<MyDashboardScreen />);
+    wrap(<MyProjectsPage focus={{ tab: 'running' }} />);
     expect(await screen.findByText('No running projects. Your Lead assigns new orders.')).toBeTruthy();
     cleanup();
     request.mockReset();
@@ -213,15 +226,27 @@ describe('which view the page opens', () => {
   it('gives a plain member their own dashboard and never asks the Lead’s desk', async () => {
     serve({ '/auth/me/access': acc({ isOpsMember: true }) });
     wrap(<OpsDesk />);
-    await screen.findByRole('heading', { level: 2, name: /My projects/ });
+    await screen.findByRole('heading', { level: 2, name: 'Needs you now' });
     expect(reads()).not.toContain('/work/ops-desk');
     expect(reads()).not.toContain('/work/dashboard');
     expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
+    // ?tab=mine is the member's projects page.
+    cleanup();
+    serve({ '/auth/me/access': acc({ isOpsMember: true }) });
+    wrap(<OpsDesk tab="mine" />);
+    expect(await screen.findByRole('tab', { name: /^Running/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' })).toBeTruthy();
+    expect(reads()).not.toContain('/work/ops-desk');
   });
 
-  it('starts a Lead on New / Unassigned when the link names no list', async () => {
+  it('shows a Lead the summary when the link names no list, and New / Unassigned on ?tab=new', async () => {
     serve({ '/auth/me/access': acc({ canUseOpsDesk: true }), '/work/ops-desk': leadDesk });
     wrap(<OpsDesk />);
+    await screen.findByRole('region', { name: 'Summary' });
+    expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
+    cleanup();
+    serve({ '/auth/me/access': acc({ canUseOpsDesk: true }), '/work/ops-desk': leadDesk });
+    wrap(<OpsDesk tab="new" />);
     const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
     expect(within(pills).getAllByRole('tab')[0].textContent).toMatch(/^New \/ Unassigned/);
     expect(within(pills).getByRole('tab', { name: /^New \/ Unassigned/ }).getAttribute('aria-selected')).toBe('true');
@@ -237,24 +262,38 @@ describe('which view the page opens', () => {
       '/work/my-projects': projects({ role: 'LEAD', running: [prow({ progress: 90 })] }),
       '/ops-teams/t1/backups': { teamId: 't1', lead: null, deputy: null, routingToday: null, backupToday: null, line: null, items: [{ id: 'b1', teamId: 't1', lead: { id: 'u0', name: 'Imran' }, backup: { id: 'u1', name: 'Bina' }, awayFrom: '2026-12-10', awayTo: '2026-12-12', coversToday: false }] },
     });
-    wrap(<OpsDesk tab="mine" />);
-    const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My dashboard');
-    expect(within(pills).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['New / Unassigned', 'Needs attention', 'QC waiting', 'Board', 'My projects']);
-    // T-327: the Lead's four boxes replace the team block: the team name is in the subtitle, and there is no Manpower box.
+    wrap(<OpsDesk />);
+    // T-327: the Lead's cards replace the team block: the team name is in the subtitle, and there is no Manpower box.
+    const boxes = within(await screen.findByRole('region', { name: 'Summary' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening), Rakib$/);
     expect(screen.queryByRole('heading', { level: 2, name: 'Your team' })).toBeNull();
-    expect(screen.getByText(/^Code Crafters · /)).toBeTruthy();
-    const boxes = within(screen.getByRole('region', { name: 'Summary' }));
-    // T-347: the shared cards; no Escalations card without the team's escalations.
-    await waitFor(() => expect([...boxes.getAllByRole('button'), ...boxes.queryAllByRole('link')].map((b) => b.getAttribute('aria-label'))).toEqual(['Late: 0', 'At risk: 0', 'Unassigned: 0', 'QC waiting: 0']));
+    expect(screen.getByText('Code Crafters')).toBeTruthy();
+    // T-347: the shared cards, all links (T-380); no Escalations card without the team's escalations.
+    await waitFor(() => expect(boxes.getAllByRole('link').map((b) => b.getAttribute('aria-label'))).toEqual(['Late: 0', 'At risk: 0', 'Unassigned: 0', 'QC waiting: 0']));
+    expect(boxes.queryAllByRole('button')).toHaveLength(0);
     expect(screen.queryByText('Manpower')).toBeNull();
     expect(screen.queryByText('Tap to see the list')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Open projects/ })).toBeNull();
-    // ?tab=mine (where /my-tasks now goes) opens the team's projects, with the assignee and the same actions.
+    // T-380: no list on the summary; "More lists" links to them.
+    expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
+    expect(document.querySelector('[data-project-row]')).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'More lists' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/ops-desk?tab=mine', '/ops-desk?tab=attention', '/ops-desk?tab=board']);
+    cleanup();
+
+    // ?tab=mine (where /my-tasks now goes) opens the team's projects as its own list, with the assignee and the same actions.
+    wrap(<OpsDesk tab="mine" />);
+    const pills = await screen.findByRole('tablist', { name: 'Ops desk lists' });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Projects');
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/ops-desk');
+    expect(within(pills).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['New / Unassigned', 'Needs attention', 'QC waiting', 'Board', 'Projects']);
     expect(await screen.findByRole('button', { name: 'Submit for QC: john_doe' })).toBeTruthy();
     expect(document.querySelector('[data-project-row="running:o1"] [data-assignee]')?.textContent).toBe('Rakib');
     expect(reads()).not.toContain('/work/my-tasks');
     expect(reads()).not.toContain('/work/my-desk');
+    cleanup();
+
+    // The backup line is on the New orders list.
+    wrap(<OpsDesk tab="new" />);
     const line = await waitFor(() => {
       const el = document.querySelector('[data-backup-line]') as HTMLElement | null;
       expect(el).not.toBeNull();

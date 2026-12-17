@@ -8,12 +8,12 @@ export function Bubble({ mine, kind, chip, time, children }: { mine?: boolean; k
     <div className={cn('bubble-shadow max-w-[65%] min-w-[240px] rounded-lg px-3 py-2 text-sm [overflow-wrap:anywhere]', mine ? 'bg-bubble-out' : 'border border-line bg-bubble-in')}>
       {(kind || chip) && (
         <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-ink-2">{kind}</span>
+          <span className="text-xs text-ink-2">{kind}</span>
           {chip}
         </div>
       )}
       <div>{children}</div>
-      {time && <div className="mt-1 text-right text-[11px] text-bubble-meta">{time}</div>}
+      {time && <div className="mt-1 text-right text-xs text-bubble-meta">{time}</div>}
     </div>
   );
 }
@@ -24,7 +24,7 @@ export function MessageGroup({ name, side, mine, children }: { name: string; sid
     <div className={cn('flex items-start gap-2', mine ? 'flex-row-reverse' : 'flex-row')}>
       <Avatar name={name} size="md" />
       <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', mine ? 'items-end' : 'items-start')}>
-        <div className="mb-0.5 text-[13px] font-medium text-ink">
+        <div className="mb-0.5 text-sm font-medium text-ink">
           {name}
           {side && <span className="font-normal text-ink-2"> · {side}</span>}
         </div>
@@ -65,8 +65,8 @@ export function FileCard({ name, size }: { name: string; size: string }) {
     <button type="button" className="flex h-10 max-w-[240px] items-center gap-2 rounded-lg bg-paper shadow-card px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
       <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
       <span className="min-w-0">
-        <span className="block truncate text-[13px] text-ink">{name}</span>
-        <span className="block text-[11px] text-ink-3">{size}</span>
+        <span className="block truncate text-sm text-ink">{name}</span>
+        <span className="block text-xs text-ink-3">{size}</span>
       </span>
     </button>
   );
@@ -83,7 +83,7 @@ export function ListRow({ name, preview, time, unread = 0, late, selected, onCli
           <span className={cn('shrink-0 text-xs', late ? 'text-chip-danger-ink' : 'text-ink-3')}>{time}</span>
         </span>
         <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span className="truncate text-[13px] text-ink-2">{preview}</span>
+          <span className="truncate text-sm text-ink-2">{preview}</span>
           <CountBadge count={unread} />
         </span>
       </span>

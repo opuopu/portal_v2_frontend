@@ -98,15 +98,12 @@ export function ListHeader({
     // T-333: one stack with one 12px gap and the rows' side padding, so no part touches or overlaps another.
     <div data-list-header className="flex shrink-0 flex-col gap-3 px-4 pb-3 pt-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-[16px] font-bold text-ink">{title}</h1>
-          <p className="text-[12px] text-ink-2">{teamName}</p>
-        </div>
+        <h1 className="min-w-0 truncate text-xl font-semibold text-ink">{title}</h1>
         <div className="flex shrink-0 items-center gap-2">
           {titleExtra}
-          {syncedText && <span className="text-[12px] text-ink-3">{syncedText}</span>}
+          {syncedText && <span className="text-xs text-ink-3">{syncedText}</span>}
           {!onRefresh ? null : cooldown > 0 ? (
-            <span role="status" className="flex h-10 items-center rounded-full bg-subtle px-3 text-[12px] text-ink-3">
+            <span role="status" className="flex h-10 items-center rounded-full bg-subtle px-3 text-xs text-ink-3">
               Sync again in {cooldown}s
             </span>
           ) : (
@@ -124,6 +121,7 @@ export function ListHeader({
           {menu}
         </div>
       </div>
+      <p className="-mt-2.5 text-xs text-ink-2">{teamName}</p>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <WorkSearch search={search} onSearch={onSearch} suggest={suggest} />
@@ -149,7 +147,7 @@ export function ListHeader({
           />
         </div>
       ) : openCount !== null ? (
-        <p role="status" aria-label="Open count" className="flex h-5 items-center gap-1 text-[12px] text-ink-2">
+        <p role="status" aria-label="Open count" className="flex h-5 items-center gap-1 text-xs text-ink-2">
           <span className="font-semibold tabular-nums text-ink">{openCount}</span>
           <span>open</span>
         </p>
@@ -162,7 +160,7 @@ export function ListHeader({
 const teamOf = (p: ProjectHead) => p.operationTeam ?? 'No team yet';
 
 /** Operation team name in grey on line 2. */
-const TeamName = ({ p }: { p: ProjectHead }) => <span className={cn('max-w-[40%] shrink-0 truncate text-[12px]', p.operationTeam ? 'text-ink-3' : 'text-ink-3 italic')}>{teamOf(p)}</span>;
+const TeamName = ({ p }: { p: ProjectHead }) => <span className={cn('max-w-[40%] shrink-0 truncate text-xs', p.operationTeam ? 'text-ink-3' : 'text-ink-3 italic')}>{teamOf(p)}</span>;
 
 /** ADR 0043: the projects this person muted; their rows carry a small muted icon. */
 export const MutedProjects = createContext<ReadonlySet<string>>(new Set());
@@ -176,7 +174,7 @@ function RowTitle({ p, bold = false, trailing }: { p: ProjectHead; bold?: boolea
   const amount = rowAmount(p);
   return (
     <span className="flex items-baseline gap-2">
-      <span title={rowFullName(p)} className={cn('flex min-w-0 flex-1 items-baseline text-[14px] text-ink', bold ? 'font-bold' : 'font-semibold')}>
+      <span title={rowFullName(p)} className={cn('flex min-w-0 flex-1 items-baseline text-sm text-ink', bold ? 'font-bold' : 'font-semibold')}>
         <span className="min-w-0 truncate">{rowTitle(p)}</span>
         {amount && <span className="ml-1 shrink-0 whitespace-nowrap">| {amount}</span>}
       </span>
@@ -211,7 +209,7 @@ export function OpenProjectList({
   /** ADR 0085: Close project is gone; still accepted from older callers and ignored. */
   onClose?: (projectId: string) => void;
 }) {
-  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">{emptyText}</p>;
+  if (rows.length === 0) return <p className="px-4 py-8 text-center text-sm text-ink-2">{emptyText}</p>;
   const groups = byTeam
     ? [...new Set(rows.map((r) => teamOf(r)))].sort((a, b) => a.localeCompare(b)).map((label) => ({ label, rows: rows.filter((r) => teamOf(r) === label) }))
     : [{ label: '', rows }];
@@ -219,7 +217,7 @@ export function OpenProjectList({
     <div>
       {groups.map((g) => (
         <div key={g.label}>
-          {byTeam && <h3 className="bg-subtle px-4 py-1 text-[12px] font-semibold text-ink-2">{g.label}</h3>}
+          {byTeam && <h3 className="bg-subtle px-4 py-1 text-xs font-semibold text-ink-2">{g.label}</h3>}
           <ul>
             {g.rows.map((r) => {
               const l = r.lastLine;
@@ -232,10 +230,10 @@ export function OpenProjectList({
                       <RowTitle p={r} bold={r.unread} />
                       <span className="flex h-[22px] items-center gap-2">
                         {r.newCount > 0 && <Chip tone="new">New</Chip>}
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{preview}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-ink-2">{preview}</span>
                         <TeamName p={r} />
                         <span className="flex shrink-0 items-center gap-1.5">
-                          {l && <span className={cn('text-[12px] tabular-nums', r.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')}>{waited(l.at)}</span>}
+                          {l && <span className={cn('text-xs tabular-nums', r.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')}>{waited(l.at)}</span>}
                           {r.unread && <span aria-label="New activity" className="h-2 w-2 rounded-full bg-mine" />}
                         </span>
                       </span>
@@ -266,7 +264,7 @@ export function ProjectList({
   onOpen: (r: ListRow) => void;
   side?: Side | null;
 }) {
-  if (rows.length === 0) return <p className="px-4 py-8 text-center text-[14px] text-ink-2">{emptyText}</p>;
+  if (rows.length === 0) return <p className="px-4 py-8 text-center text-sm text-ink-2">{emptyText}</p>;
   return (
     <ul>
       {rows.map((r) => {
@@ -285,10 +283,10 @@ export function ProjectList({
                 <ProjectChips p={r} side={side} className="mb-[2px]" />
                 <span className="flex h-[22px] items-center gap-2">
                   {r.newCount > 0 && <Chip tone="new">New</Chip>}
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{preview}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-ink-2">{preview}</span>
                   <TeamName p={r} />
                   <span className="flex shrink-0 items-center gap-1.5">
-                    {l && <span className="text-[12px] text-ink-3">{waited(l.at)}</span>}
+                    {l && <span className="text-xs text-ink-3">{waited(l.at)}</span>}
                     {r.unread && <span aria-label="New activity" className="h-2 w-2 rounded-full bg-mine" />}
                   </span>
                 </span>

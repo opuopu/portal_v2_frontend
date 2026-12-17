@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { fetchSalesBoard, salesBoardKey } from '@/lib/work/sales-board';
 import { isNotSales } from '@/lib/work/sales-desk';
+import { useGreeting } from './greeting';
 import { SalesBoardView } from './sales-board';
 import { LOAD_FAILED, ring } from './sales-desk-rows';
 
@@ -20,13 +21,17 @@ import { LOAD_FAILED, ring } from './sales-desk-rows';
 export function SalesLeadDashboard({
   team: firstTeam = null,
   box = null,
+  member = null,
 }: {
   /** `?team=`: one of the Lead's teams. */
   team?: string | null;
-  /** `?box=`: the list to open first. */
+  /** `?box=`: the list this page shows; none shows the summary (T-380). */
   box?: string | null;
+  /** `?member=`: that person's projects. */
+  member?: string | null;
 }) {
   const router = useRouter();
+  const greeting = useGreeting();
   const [team, setTeam] = useState<string | null>(firstTeam);
   const q = useQuery({
     queryKey: salesBoardKey(team),
@@ -47,7 +52,7 @@ export function SalesLeadDashboard({
 
   return (
     <div className="flex w-full flex-col gap-6" data-desk-scope="team">
-      <PageHeader title="My dashboard" subtitle="Your team at a glance. Your own work is in My Work." />
+      {(!box || !data) && <PageHeader title={greeting} subtitle="Your team at a glance." />}
       {refused ? (
         <p className="text-sm text-ink-2">Going to My Work…</p>
       ) : q.isError && !data ? (
@@ -60,7 +65,7 @@ export function SalesLeadDashboard({
         </div>
       ) : (
         <>
-          {teams.length > 1 && (
+          {!box && teams.length > 1 && (
             <nav aria-label="Teams" className="flex flex-wrap gap-2">
               {[{ teamId: null as string | null, name: 'All my teams' }, ...teams].map((t) => {
                 const on = team === t.teamId;
@@ -70,7 +75,7 @@ export function SalesLeadDashboard({
                     type="button"
                     aria-pressed={on}
                     onClick={() => setTeam(t.teamId)}
-                    className={cn('h-8 rounded-full px-3.5 text-[13px] font-medium', on ? 'bg-ink text-paper' : 'bg-paper text-ink-2 shadow-card hover:text-ink', ring)}
+                    className={cn('h-10 rounded-md px-3.5 text-sm font-medium', on ? 'bg-brand-soft text-brand-2' : 'bg-paper text-ink-2 hover:text-ink', ring)}
                   >
                     {t.name}
                   </button>
@@ -78,8 +83,7 @@ export function SalesLeadDashboard({
               })}
             </nav>
           )}
-          {/* Keyed by team so a new team starts on its member table. */}
-          <SalesBoardView key={team ?? 'all'} data={data} firstBox={box} />
+          <SalesBoardView data={data} box={box} memberId={member} team={team} />
         </>
       )}
     </div>

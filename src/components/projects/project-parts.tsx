@@ -20,14 +20,14 @@ export function StaleBanner({ status }: { status: SyncStatus | undefined }) {
   if (!status) return null;
   if (!status.registered) {
     return (
-      <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-[13px] text-due-text">
+      <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-sm text-due-text">
         No sheet is registered for this month, so no projects are being synced. Ask Super Admin or the Sales Head to register it.
       </p>
     );
   }
   if (!status.stale) return null;
   return (
-    <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-[13px] text-due-text">
+    <p role="status" className="rounded-xl border border-line bg-due-bg px-4 py-3 text-sm text-due-text">
       Project data may be out of date.{' '}
       {status.lastSyncAt ? `Last synced ${new Date(status.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.` : 'It has not synced yet.'}
     </p>
@@ -41,7 +41,7 @@ export function SyncNote({ status, now = new Date() }: { status: SyncStatus | un
   const sameDay = at.toDateString() === now.toDateString();
   const short = sameDay ? at.toLocaleTimeString(undefined, { timeStyle: 'short' }) : at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   return (
-    <p className="flex items-center gap-2 text-[13px] text-ink-2" title={at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}>
+    <p className="flex items-center gap-2 text-sm text-ink-2" title={at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}>
       <span aria-hidden className="h-2 w-2 rounded-full bg-mine" />
       Sheet synced {short}
     </p>
@@ -77,7 +77,7 @@ const CHIP_TONE: Partial<Record<ProjectStatus, string>> = {
 
 export function StatusChip({ status }: { status: ProjectStatus }) {
   return (
-    <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap', CHIP_TONE[status] ?? 'bg-surface text-ink-2')}>
+    <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap', CHIP_TONE[status] ?? 'bg-surface text-ink-2')}>
       {statusLabel(status)}
     </span>
   );
@@ -90,7 +90,7 @@ const COLS = 'sm:grid-cols-[1.3fr_1.3fr_0.8fr_0.8fr_0.9fr_20px]';
 export function ProjectTable({ children, dim }: { children: React.ReactNode; dim?: boolean }) {
   return (
     <div className="overflow-hidden rounded-xl bg-paper shadow-card">
-      <div aria-hidden className={cn('hidden h-10 items-center gap-x-4 border-b border-line bg-surface px-4 text-[12px] font-medium text-ink-2 sm:grid', COLS)}>
+      <div aria-hidden className={cn('hidden h-10 items-center gap-x-4 border-b border-line bg-surface px-4 text-xs font-medium text-ink-2 sm:grid', COLS)}>
         <span>Client</span>
         <span>Profile</span>
         <span>Value</span>
@@ -123,7 +123,7 @@ export function ProjectRow({ project, now }: { project: Project; now?: Date }) {
         <span className="order-2 justify-self-end sm:order-none sm:justify-self-start">
           <StatusChip status={project.status} />
         </span>
-        <span className={cn('order-4 justify-self-end text-[13px] sm:order-none sm:justify-self-start', deadline.late ? 'font-medium text-late-text' : 'text-ink-2')}>{deadline.text}</span>
+        <span className={cn('order-4 justify-self-end text-sm sm:order-none sm:justify-self-start', deadline.late ? 'font-medium text-late-text' : 'text-ink-2')}>{deadline.text}</span>
         <ChevronRight aria-hidden className="hidden h-4 w-4 text-icon sm:block" />
       </Link>
     </li>
@@ -147,7 +147,7 @@ export function AssigneeList({
       {assignees.map((a) => (
         <li key={a.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2">
           <span className="text-sm">
-            {a.name} <span className="tabular-nums text-[13px] text-muted-foreground">{a.employeeId}</span>
+            {a.name} <span className="tabular-nums text-sm text-muted-foreground">{a.employeeId}</span>
           </span>
           {canAssign && (
             <button
@@ -155,7 +155,7 @@ export function AssigneeList({
               disabled={busy}
               onClick={() => onRemove(a.id)}
               aria-label={`Remove ${a.name}`}
-              className="text-[13px] underline underline-offset-4 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+              className="text-sm underline underline-offset-4 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
             >
               Remove
             </button>

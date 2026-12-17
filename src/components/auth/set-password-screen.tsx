@@ -41,7 +41,7 @@ export function SetPasswordScreen() {
           {busy ? 'Saving…' : 'Set password'}
         </Button>
       </form>
-      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => void logout()}>
+      <button type="button" className="text-sm underline underline-offset-4" onClick={() => void logout()}>
         Log out
       </button>
     </main>

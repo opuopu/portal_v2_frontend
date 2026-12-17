@@ -64,7 +64,7 @@ export function AskThreadPanel({ projectId, viewer = false, projectKey }: { proj
             maxLength={ASK_MAX}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask a question about this project"
-            className="h-8 min-w-0 flex-1 rounded-lg bg-paper shadow-card px-3 text-[13px] text-ink"
+            className="h-8 min-w-0 flex-1 rounded-lg bg-paper shadow-card px-3 text-sm text-ink"
           />
           <Button type="submit" size="sm" disabled={!question.trim() || ai.waiting}>
             Ask
@@ -75,15 +75,15 @@ export function AskThreadPanel({ projectId, viewer = false, projectKey }: { proj
       {!ai.waiting && failed && <AiStatusLine alert>{ai.startError ? aiErrorLine(ai.startError) : (r?.message ?? FAILED_TEXT)}</AiStatusLine>}
       {!ai.waiting && parsed && (
         <AiDraftBox label={r?.label} className="mt-2">
-          <p className="text-[14px] break-words whitespace-pre-wrap text-ink">{parsed.answer}</p>
+          <p className="text-sm break-words whitespace-pre-wrap text-ink">{parsed.answer}</p>
           {parsed.ids.length > 0 && (
             <div className="mt-2">
-              <p className="text-[12px] text-ink-2">Quoted messages</p>
+              <p className="text-xs text-ink-2">Quoted messages</p>
               <ul className="mt-1 space-y-1">
                 {parsed.ids.map((id) => {
                   const item = items.find((i) => i.id.toLowerCase() === id);
                   return (
-                    <li key={id} className="rounded-lg bg-subtle px-2 py-1 text-[13px] text-ink">
+                    <li key={id} className="rounded-lg bg-subtle px-2 py-1 text-sm text-ink">
                       <Link href={`/my-work?project=${projectId}&item=${id}`} className="text-brand underline underline-offset-2">
                         {item ? `“${cut(item.body)}”` : 'Open message'}
                       </Link>

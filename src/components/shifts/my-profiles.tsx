@@ -78,7 +78,7 @@ export function MyProfiles({ data }: { data: BoardData }) {
           <SearchInput aria-label={BOARD_TEXT.search} placeholder={BOARD_TEXT.search} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
         </div>
         {stations.length > 0 && (
-          <label className="flex items-center gap-2 text-[13px] text-ink-2">
+          <label className="flex items-center gap-2 text-sm text-ink-2">
             Station
             <Select value={station} onChange={(e) => setStation(e.target.value)} className="w-44">
               <option value="">{LIVE_TEXT.allStations}</option>
@@ -130,13 +130,13 @@ export function MyProfiles({ data }: { data: BoardData }) {
                               <span className="min-w-0 break-words">{m.name}</span>
                               {m.userId === me && <Chip tone="done">You</Chip>}
                             </p>
-                            {teamLine(person) && <p className="truncate text-[13px] text-ink-2">{teamLine(person)}</p>}
-                            <p className="truncate text-[13px] text-ink-2">{m.onShift ? shiftLine(m) : 'Not on shift'}</p>
+                            {teamLine(person) && <p className="truncate text-sm text-ink-2">{teamLine(person)}</p>}
+                            <p className="truncate text-sm text-ink-2">{m.onShift ? shiftLine(m) : 'Not on shift'}</p>
                           </div>
                           {person.canAllow && <RowMenu label={`More for ${m.name}`} items={[{ label: 'Allowed profiles', onSelect: () => setOpen({ kind: 'allow', member: m }) }]} />}
                         </div>
                         {holds.length === 0 ? (
-                          <p className="mt-3 text-[13px] text-ink-2">{BOARD_TEXT.noHolds}</p>
+                          <p className="mt-3 text-sm text-ink-2">{BOARD_TEXT.noHolds}</p>
                         ) : (
                           <ul aria-label={`Profiles ${m.name} holds`} className="mt-3 flex flex-col gap-1.5">
                             {holds.map(chip)}
@@ -176,7 +176,7 @@ export function MyProfiles({ data }: { data: BoardData }) {
                     <Avatar name={person.member.name} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-ink">{person.member.name}</span>
-                      {teamLine(person) && <span className="block truncate text-[12px] text-ink-2">{teamLine(person)}</span>}
+                      {teamLine(person) && <span className="block truncate text-xs text-ink-2">{teamLine(person)}</span>}
                     </span>
                     {person.canAllow && (
                       <RowMenu label={`More for ${person.member.name}`} items={[{ label: 'Allowed profiles', onSelect: () => setOpen({ kind: 'allow', member: person.member }) }]} />

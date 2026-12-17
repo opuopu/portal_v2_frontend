@@ -80,27 +80,27 @@ export function AddMember({
         if (picked) add.mutate();
       }}
     >
-      <p className="text-[13px] font-medium">Add to {unitName}</p>
+      <p className="text-sm font-medium">Add to {unitName}</p>
       {picked ? (
         <p className="text-sm">
           {picked.fullName} <span className="tabular-nums text-xs text-muted-foreground">{picked.employeeId}</span>{' '}
-          <button type="button" className="text-[13px] underline" onClick={() => setPicked(null)}>
+          <button type="button" className="text-sm underline" onClick={() => setPicked(null)}>
             Change
           </button>
         </p>
       ) : (
         <div className="space-y-1.5">
-          <label htmlFor={`find-${unitId}`} className="text-[13px] font-medium">
+          <label htmlFor={`find-${unitId}`} className="text-sm font-medium">
             Name or employee ID
           </label>
           <Input placeholder="Search by name or ID" id={`find-${unitId}`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus autoComplete="off" />
           {search.length >= 2 && candidates.isError && (
-            <p role="alert" className="text-[13px] text-late-text">
+            <p role="alert" className="text-sm text-late-text">
               {errorText(candidates.error)}
             </p>
           )}
           {candidates.data && candidates.data.length === 0 && (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               No active person matches. Someone new to the portal is added as a new person.
             </p>
           )}
@@ -142,7 +142,7 @@ export function AddMember({
         />
       )}
       {add.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(add.error)}
         </p>
       )}

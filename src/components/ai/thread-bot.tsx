@@ -217,12 +217,12 @@ export function ThreadBot({
           className="pointer-events-auto flex min-h-0 max-h-[720px] w-[min(420px,calc(100vw-32px))] flex-1 flex-col overflow-hidden rounded-2xl bg-paper shadow-md"
         >
           <header className="flex shrink-0 items-center gap-3 bg-dark-bg px-4 py-3 text-dark-text">
-            <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-side-box">
+            <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
               <Bot className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-semibold">Portal Bot</p>
-              <p className="flex items-center gap-1.5 text-[12px] text-dark-muted">
+              <p className="text-sm font-semibold">Portal Bot</p>
+              <p className="flex items-center gap-1.5 text-xs text-dark-muted">
                 <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', paused ? 'bg-dark-muted' : 'bg-brand')} />
                 {paused ? 'Paused for today' : 'Online'}
               </p>
@@ -231,7 +231,7 @@ export function ThreadBot({
               type="button"
               aria-label="Close Portal Bot"
               onClick={() => setOpen(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-dark-muted hover:bg-side-box hover:text-dark-text"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-dark-muted hover:bg-white/15 hover:text-dark-text"
             >
               <X className="h-4 w-4" />
             </button>
@@ -247,10 +247,10 @@ export function ThreadBot({
             {msgs.map((m) =>
               m.who === 'me' ? (
                 <div key={m.id} className="flex justify-end">
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-bubble-out px-3 py-2 text-[13px] break-words text-ink">{m.text}</p>
+                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-bubble-out px-3 py-2 text-sm break-words text-ink">{m.text}</p>
                 </div>
               ) : m.who === 'note' ? (
-                <p key={m.id} role="alert" className="px-1 text-[12px] text-chip-danger-ink">
+                <p key={m.id} role="alert" className="px-1 text-xs text-chip-danger-ink">
                   {m.text}
                 </p>
               ) : (
@@ -275,7 +275,7 @@ export function ThreadBot({
 
           <div className="shrink-0 border-t border-line bg-paper px-3 pt-2 pb-3">
             {paused ? (
-              <p role="status" className="py-2 text-[13px] text-ink-2">
+              <p role="status" className="py-2 text-sm text-ink-2">
                 {PAUSED_TEXT}
               </p>
             ) : (
@@ -287,7 +287,7 @@ export function ThreadBot({
                       type="button"
                       disabled={busy}
                       onClick={() => pick(q)}
-                      className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-subtle disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
                     >
                       {q.upload && <ImageUp aria-hidden className="h-3.5 w-3.5" />}
                       {q.label}
@@ -315,7 +315,7 @@ export function ThreadBot({
                     maxLength={ASK_MAX}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder="Ask about this project…"
-                    className="h-9 min-w-0 flex-1 rounded-full bg-surface px-3.5 text-[13px] text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+                    className="h-9 min-w-0 flex-1 rounded-full bg-surface px-3.5 text-sm text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
                   />
                   <button
                     type="submit"
@@ -364,7 +364,7 @@ export function ThreadBot({
           }
           setOpen((v) => !v);
         }}
-        className="pointer-events-auto inline-flex h-12 w-12 touch-none items-center justify-center rounded-full bg-dark-bg text-dark-text shadow-side hover:bg-side-box focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        className="pointer-events-auto inline-flex h-12 w-12 touch-none items-center justify-center rounded-full bg-dark-bg text-dark-text shadow-side hover:bg-white/15 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         {open ? <X className="h-5 w-5" /> : <Bot className="h-6 w-6" />}
       </button>
@@ -378,8 +378,8 @@ function BotBubble({ children, label }: { children: React.ReactNode; label?: str
       <span aria-hidden className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-dark-bg text-dark-text">
         <Bot className="h-4 w-4" />
       </span>
-      <div className="max-w-[85%] min-w-0 rounded-2xl rounded-bl-md bg-paper px-3 py-2 text-[13px] break-words text-ink shadow-card" data-ai-draft={label ? '' : undefined}>
-        {label && <p className="mb-1 text-[11px] font-medium text-ink-2">{label}</p>}
+      <div className="max-w-[85%] min-w-0 rounded-2xl rounded-bl-md bg-paper px-3 py-2 text-sm break-words text-ink shadow-card" data-ai-draft={label ? '' : undefined}>
+        {label && <p className="mb-1 text-xs font-medium text-ink-2">{label}</p>}
         {children}
       </div>
     </div>
@@ -465,7 +465,7 @@ function BotReply({
           <dd>{proofWord(p.profileNameMatches)}</dd>
         </dl>
         {p.note && <p className="mt-1.5">{p.note}</p>}
-        <p className="mt-1.5 text-[12px] text-ink-2">The order status is not changed. Your KAM sets Delivered.</p>
+        <p className="mt-1.5 text-xs text-ink-2">The order status is not changed. Your KAM sets Delivered.</p>
       </BotBubble>
     );
   }
@@ -482,7 +482,7 @@ function BotReply({
             {ids.map((id) => {
               const item = items.find((i) => i.id.toLowerCase() === id);
               return (
-                <li key={id} className="rounded-lg bg-subtle px-2 py-1 text-[12px]">
+                <li key={id} className="rounded-lg bg-subtle px-2 py-1 text-xs">
                   <Link href={`/my-work?project=${projectId}&item=${id}`} className="text-brand underline underline-offset-2">
                     {item ? `“${cut(item.body)}”` : 'Open message'}
                   </Link>
@@ -520,13 +520,13 @@ function BotReply({
     <BotBubble label={r.label}>
       <p className="whitespace-pre-wrap">{text}</p>
       {isClient && (r.flagged?.dates || r.flagged?.prices) ? (
-        <p className="mt-1.5 text-[12px] text-ink-2">Some dates or prices were removed because the work log does not show them. Check before you send.</p>
+        <p className="mt-1.5 text-xs text-ink-2">Some dates or prices were removed because the work log does not show them. Check before you send.</p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => void copy()}
-          className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium hover:bg-subtle"
+          className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs font-medium hover:bg-subtle"
         >
           <Copy aria-hidden className="h-3.5 w-3.5" />
           {copied ? 'Copied' : 'Copy'}
@@ -535,7 +535,7 @@ function BotReply({
           <button
             type="button"
             onClick={() => onUseDraft(text)}
-            className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-[12px] font-medium text-white hover:bg-brand-pressed"
+            className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-medium text-white hover:bg-brand-pressed"
           >
             <CornerDownLeft aria-hidden className="h-3.5 w-3.5" />
             Use in reply
@@ -546,14 +546,14 @@ function BotReply({
             type="button"
             disabled={marked === 'busy' || marked === 'done'}
             onClick={() => void markUpdated()}
-            className="inline-flex items-center rounded-full bg-brand px-2.5 py-0.5 text-[12px] font-medium text-white hover:bg-brand-pressed disabled:opacity-50"
+            className="inline-flex items-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-medium text-white hover:bg-brand-pressed disabled:opacity-50"
           >
             {marked === 'done' ? 'Marked client updated' : 'Mark client updated'}
           </button>
         )}
       </div>
       {marked === 'failed' && (
-        <p role="alert" className="mt-1 text-[12px] text-chip-danger-ink">
+        <p role="alert" className="mt-1 text-xs text-chip-danger-ink">
           Couldn&apos;t save. Try again.
         </p>
       )}

@@ -157,16 +157,17 @@ export type ReplyHow = 'ACKNOWLEDGED' | 'DONE' | 'SENT_TO_CLIENT';
 const REPLY_HOWS: readonly string[] = ['ACKNOWLEDGED', 'DONE', 'SENT_TO_CLIENT'];
 
 /**
- * The other side's latest answer on one message (Acknowledged, Done or Sent to client), for the coloured chip on
- * the bubble; null when there is none. Clear is not an answer here: it keeps its grey line.
+ * The other side's answer on one message, for the coloured chip on the bubble: the furthest one (Sent to client, then
+ * Done, then Acknowledged), because the chip is the only trace in the conversation (T-380); null when there is none.
  */
 export const replyOf = (events: Pick<WorkEvent, 'type' | 'meta' | 'actor' | 'at'>[]): { how: ReplyHow; by: string; at: string } | null => {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
+  let best: { how: ReplyHow; by: string; at: string } | null = null;
+  for (const e of events) {
     const how = str(e.meta?.how);
-    if (e.type === 'TURN_CLEARED' && REPLY_HOWS.includes(how)) return { how: how as ReplyHow, by: str(e.meta?.by) || e.actor?.fullName || 'Someone', at: e.at };
+    if (e.type !== 'TURN_CLEARED' || !REPLY_HOWS.includes(how)) continue;
+    if (!best || REPLY_HOWS.indexOf(how) >= REPLY_HOWS.indexOf(best.how)) best = { how: how as ReplyHow, by: str(e.meta?.by) || e.actor?.fullName || 'Someone', at: e.at };
   }
-  return null;
+  return best;
 };
 
 /** True for the grey line the reply chip already shows. */

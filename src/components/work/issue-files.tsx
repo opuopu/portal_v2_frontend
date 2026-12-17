@@ -57,7 +57,7 @@ export function IssueFilePicker({
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[14px] font-medium text-ink">{label}</span>
+      <span className="text-sm font-medium text-ink">{label}</span>
       <div
         data-issue-drop
         onDragOver={(e) => {
@@ -71,7 +71,7 @@ export function IssueFilePicker({
           add(Array.from(e.dataTransfer.files));
         }}
         onPaste={(e) => add(Array.from(e.clipboardData?.files ?? []))}
-        className={cn('flex flex-col gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-[13px] text-ink-2', over && 'border-accent bg-surface')}
+        className={cn('flex flex-col gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-2', over && 'border-accent bg-surface')}
       >
         <span>
           {hint} Drop {imagesOnly ? 'images' : 'images or files'} here, paste a screenshot, or{' '}
@@ -94,7 +94,7 @@ export function IssueFilePicker({
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="inline-flex h-7 max-w-[220px] items-center gap-1 rounded-full bg-surface pr-1 pl-2.5 text-[12px] text-ink">
+              <li key={`${f.name}-${i}`} className="inline-flex h-7 max-w-[220px] items-center gap-1 rounded-full bg-surface pr-1 pl-2.5 text-xs text-ink">
                 <Paperclip aria-hidden className="h-3 w-3 shrink-0 text-ink-3" />
                 <span className="truncate">{f.name}</span>
                 <button
@@ -110,7 +110,7 @@ export function IssueFilePicker({
           </ul>
         )}
         {skipped > 0 && (
-          <span className="text-[12px] text-chip-danger-ink">
+          <span className="text-xs text-chip-danger-ink">
             {skipped === 1 ? 'One file was' : `${skipped} files were`} left out: {imagesOnly ? 'images only' : 'images, PDF, Word, Excel or text'}, 25 MB at most.
           </span>
         )}
@@ -136,7 +136,7 @@ export function IssueFiles({ files }: { files?: IssueFile[] }) {
       {added.length > 0 && row(added)}
       {proof.length > 0 && (
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-chip-done-ink">Proof</span>
+          <span className="text-xs font-medium text-chip-done-ink">Proof</span>
           {row(proof)}
         </div>
       )}
@@ -163,7 +163,7 @@ function Thumb({ file }: { file: IssueFile }) {
           <Paperclip aria-hidden className="h-5 w-5" />
         )}
       </span>
-      <span className="block truncate px-1.5 py-0.5 text-[11px] text-ink">{file.name}</span>
+      <span className="block truncate px-1.5 py-0.5 text-xs text-ink">{file.name}</span>
     </button>
   );
 }
@@ -184,13 +184,13 @@ export function IssueThumbs({ files }: { files?: IssueFile[] }) {
     <>
       {added.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-[12px] font-medium text-ink-2">Attachments ({added.length})</h3>
+          <h3 className="text-xs font-medium text-ink-2">Attachments ({added.length})</h3>
           {grid(added)}
         </section>
       )}
       {proof.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-[12px] font-medium text-chip-done-ink">Proof ({proof.length})</h3>
+          <h3 className="text-xs font-medium text-chip-done-ink">Proof ({proof.length})</h3>
           {grid(proof)}
         </section>
       )}

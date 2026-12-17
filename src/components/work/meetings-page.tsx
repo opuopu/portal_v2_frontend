@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink, Eye, Video } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -12,9 +12,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
-import { Chip } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/dialog';
-import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components/work/project-date-filters';
 import { FilterPills, PageHeader } from '@/components/ui/page';
 import { MeetingRecordingPanel, MeetingTasksList } from '@/components/ai/meeting-recording';
@@ -35,49 +33,45 @@ const NO_MORE = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPage
 const when2 = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 /** "Mon, 14 Dec 2026 · 3:30 PM" in Dhaka time. */
 const dateTime = (iso: string) => `${when2.format(new Date(iso))} · ${clock(iso)}`;
-const th = 'px-4 py-2.5 text-left text-[12px] font-medium text-ink-2';
-const td = 'px-4 py-2.5 align-middle text-sm text-ink';
 
 /** The meeting link, only when it is https. */
 const safeLink = (m: MeetingRow) => (m.link && /^https:\/\//i.test(m.link) ? m.link : null);
 
-/** One meeting as a table row: Zoom logo and title, project, Dhaka date and time, status, Join and View details. */
-export function MeetingTableRow({ meeting, past, onDetails, highlight = false }: { meeting: MeetingRow; past: boolean; onDetails: (m: MeetingRow) => void; highlight?: boolean }) {
+const dayKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+const shortDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', weekday: 'short', day: 'numeric', month: 'short' });
+
+/**
+ * One meeting as a row card (ADR 0100): the time, "Client || profile", the note and who joins. A meeting is a reminder,
+ * so its link is in the details, not here. Today's meeting is yellow: it needs you.
+ */
+export function MeetingCard({ meeting, past, onDetails, highlight = false }: { meeting: MeetingRow; past: boolean; onDetails: (m: MeetingRow) => void; highlight?: boolean }) {
   const p = meeting.project;
-  const title = p?.name || p?.clientName || 'Meeting';
-  const link = safeLink(meeting);
+  const title = p?.clientName || p?.name || 'Meeting';
+  const at = new Date(meeting.scheduledAt);
+  const today = !past && dayKey(at) === dayKey(new Date());
+  const joins = meeting.joins?.map((j) => j.fullName).join(', ');
   return (
-    <tr id={`row-${meeting.id}`} className={cn('border-b border-line last:border-b-0', highlight && 'ring-2 ring-inset ring-brand/40')}>
-      <td className={td}>
-        <div className="flex items-center gap-3">
-          <ZoomLogo />
-          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{title}</span>
-        </div>
-      </td>
-      <td className={cn(td, 'text-[13px] text-ink-2')}>{[p?.clientName, p?.profileName].filter(Boolean).join(' · ') || '-'}</td>
-      <td className={cn(td, 'whitespace-nowrap tabular-nums')}>
-        <time dateTime={meeting.scheduledAt}>{dateTime(meeting.scheduledAt)}</time>
-      </td>
-      <td className={td}>
-        <Chip tone={past ? 'neutral' : 'ack'}>{past ? 'Past' : 'Upcoming'}</Chip>
-      </td>
-      <td className={cn(td, 'whitespace-nowrap text-right')}>
-        <div className="flex items-center justify-end gap-2">
-          {link && (
-            <Button asChild size="sm">
-              <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`Join ${title}`}>
-                <Video aria-hidden className="h-3.5 w-3.5" />
-                Join
-              </a>
-            </Button>
-          )}
-          <Button variant="soft" size="sm" onClick={() => onDetails(meeting)} aria-label={`View details of ${title}`}>
-            <Eye aria-hidden className="h-3.5 w-3.5" />
-            View details
-          </Button>
-        </div>
-      </td>
-    </tr>
+    <li
+      id={`row-${meeting.id}`}
+      data-today={today || undefined}
+      className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-5 py-4', today ? 'bg-sun' : 'bg-paper shadow-card', highlight && 'ring-2 ring-inset ring-brand/40')}
+    >
+      <time dateTime={meeting.scheduledAt} title={dateTime(meeting.scheduledAt)} className="w-[112px] shrink-0">
+        <span className="block font-display text-xl leading-tight font-semibold whitespace-nowrap text-ink tabular-nums">{clock(meeting.scheduledAt)}</span>
+        <span className={cn('block text-sm', today ? 'font-semibold text-sun-ink' : 'text-ink-2')}>{today ? 'Today' : shortDay.format(at)}</span>
+      </time>
+      <div className="min-w-0 flex-1 basis-[220px]">
+        <p className="[overflow-wrap:anywhere] text-ink">
+          <span className="font-semibold">{title}</span>
+          {p?.clientName && p.profileName && <span className={today ? 'text-sun-ink' : 'text-ink-2'}> || {p.profileName}</span>}
+        </p>
+        {meeting.note && <p className="line-clamp-1 text-sm text-ink">{meeting.note}</p>}
+        <p className={cn('line-clamp-1 text-sm', today ? 'text-sun-ink' : 'text-ink-2')}>{joins ? `With ${joins}` : `Scheduled by ${meeting.scheduledBy.fullName}`}</p>
+      </div>
+      <Button variant="outline" size="sm" onClick={() => onDetails(meeting)} aria-label={`View details of ${title}`}>
+        View details
+      </Button>
+    </li>
   );
 }
 
@@ -89,7 +83,7 @@ function MeetingDetails({ meeting, past, onClose, onReschedule, onCancel }: { me
   const joins = meeting.joins?.map((j) => j.fullName).join(', ');
   const row = (label: string, value: React.ReactNode) => (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[12px] font-medium text-ink-2">{label}</dt>
+      <dt className="text-xs font-medium text-ink-2">{label}</dt>
       <dd className="text-sm text-ink [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
@@ -133,7 +127,7 @@ function MeetingDetails({ meeting, past, onClose, onReschedule, onCancel }: { me
   );
 }
 
-/** The Meetings page (ADR 0089): a table of Upcoming (soonest first) or Past meetings, 20 to a page, with Project and From / To filters. */
+/** The Meetings page (ADR 0089): a list of Upcoming (soonest first) or Past meetings, 20 to a page, with Project and From / To filters. */
 export function MeetingsView() {
   const qc = useQueryClient();
   const [when, setWhen] = useState<When>('upcoming');
@@ -199,7 +193,7 @@ export function MeetingsView() {
   return (
     <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <PageHeader title="Meetings" subtitle={sf.on ? 'Client calls on every project.' : 'Client calls on your projects.'} />
+        <PageHeader title="Meetings" subtitle={sf.on ? 'Reminders for client calls on every project. Times are Dhaka time.' : 'Reminders for client calls on your projects. Times are Dhaka time.'} />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <FilterPills
             label="Filter"
@@ -257,26 +251,11 @@ export function MeetingsView() {
             <EmptyState text={`No ${when} meetings.`} />
           </div>
         ) : (
-          <div aria-busy={q.isPlaceholderData} className={cn('relative overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
-            <table aria-label="Meetings" className="w-full min-w-[820px] border-collapse">
-              <thead>
-                <tr className="border-b border-line">
-                  <th scope="col" className={th}>Meeting</th>
-                  <th scope="col" className={th}>Project</th>
-                  <th scope="col" className={th}>Date and time</th>
-                  <th scope="col" className={th}>Status</th>
-                  <th scope="col" className={cn(th, 'text-right')}>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((m) => (
-                  <MeetingTableRow key={m.id} meeting={m} past={when === 'past'} onDetails={setDetails} highlight={lit === m.id} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul aria-label="Meetings" aria-busy={q.isPlaceholderData} className={cn('flex flex-col gap-3', q.isPlaceholderData && 'opacity-60')}>
+            {items.map((m) => (
+              <MeetingCard key={m.id} meeting={m} past={when === 'past'} onDetails={setDetails} highlight={lit === m.id} />
+            ))}
+          </ul>
         )}
         <Pager meta={q.data?.meta} onPage={goTo} />
         {/* The tasks list brings its own top margin; the column gap already spaces it. */}

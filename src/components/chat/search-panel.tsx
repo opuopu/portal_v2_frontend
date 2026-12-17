@@ -142,7 +142,7 @@ export function SearchPanel({ q, openId, onDone }: Props) {
           <div aria-live="polite">
             {data && data.groups.length > 0 && (
               <section aria-label="Groups">
-                <h2 className="px-4 pt-3 text-xs font-medium uppercase text-muted-foreground">Groups</h2>
+                <h2 className="px-4 pt-3 text-sm font-semibold text-ink">Groups</h2>
                 <ul>
                   {data.groups.map((g) => (
                     <li key={g.id}>
@@ -157,7 +157,7 @@ export function SearchPanel({ q, openId, onDone }: Props) {
             )}
             {data && data.messages.length > 0 && (
               <section aria-label="Messages">
-                <h2 className="px-4 pt-3 text-xs font-medium uppercase text-muted-foreground">Messages</h2>
+                <h2 className="px-4 pt-3 text-sm font-semibold text-ink">Messages</h2>
                 <ul>
                   {data.messages.map((m) => (
                     <li key={m.messageId} className="border-b border-line last:border-b-0">

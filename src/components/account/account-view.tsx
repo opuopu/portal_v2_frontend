@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
-import { PageHeader } from '@/components/ui/page';
+import { Switch } from '@/components/ui/controls';
+import { FilterPills, PageHeader } from '@/components/ui/page';
 import { ApiError, api as defaultApi, type ApiClient } from '@/lib/api';
 import { passwordProblem } from '@/lib/auth/password';
 import { useSession } from '@/lib/auth/session';
@@ -60,12 +61,12 @@ function ChangePassword({ client }: { client: ApiClient }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate aria-labelledby="pw-heading">
       <h2 id="pw-heading">Change password</h2>
-      <div className="space-y-4 rounded-xl bg-paper shadow-card p-4">
+      <div className="space-y-4 rounded-xl bg-paper shadow-card p-5">
       <Field id="current-password" label="Current password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
       <Field id="new-password" label="New password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
       <Field id="confirm-password" label="Type the new password again" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={result.error} />
-      {result.ok && <p role="status" className="text-[13px] text-ink-2">{result.ok}</p>}
-      <Button type="submit" variant="outline" disabled={busy}>
+      {result.ok && <p role="status" className="text-sm text-ink-2">{result.ok}</p>}
+      <Button type="submit" disabled={busy}>
         {busy ? 'Saving…' : 'Change password'}
       </Button>
       </div>
@@ -115,11 +116,11 @@ function ChangeEmail({ client }: { client: ApiClient }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate aria-labelledby="email-heading">
       <h2 id="email-heading">Change email</h2>
-      <div className="space-y-4 rounded-xl bg-paper shadow-card p-4">
+      <div className="space-y-4 rounded-xl bg-paper shadow-card p-5">
       <Field id="new-email" label="New email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <Field id="email-password" label="Current password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={result.error} />
-      {result.ok && <p role="status" className="text-[13px] text-ink-2">{result.ok}</p>}
-      <Button type="submit" variant="outline" disabled={busy}>
+      {result.ok && <p role="status" className="text-sm text-ink-2">{result.ok}</p>}
+      <Button type="submit" disabled={busy}>
         {busy ? 'Sending…' : 'Send confirmation link'}
       </Button>
       </div>
@@ -134,9 +135,9 @@ function ProfilePhoto({ name }: { name: string }) {
   return (
     <section className="space-y-3" aria-labelledby="photo-heading">
       <h2 id="photo-heading">Profile photo</h2>
-      <div className="flex items-center gap-5 rounded-xl bg-paper shadow-card p-4">
-        <PhotoEditor name={name || '?'} photoKey={photo.data} canEdit={!photo.isLoading} onSave={(key) => save.mutateAsync(key)} className="h-24 w-24 text-3xl" label="photo" />
-        <p className="text-[13px] text-ink-2">JPEG, PNG or WebP, up to 2 MB. It is cropped to a square.</p>
+      <div className="flex items-center gap-5 rounded-xl bg-paper shadow-card p-5">
+        <PhotoEditor name={name || '?'} photoKey={photo.data} canEdit={!photo.isLoading} onSave={(key) => save.mutateAsync(key)} className="h-20 w-20 text-2xl" label="photo" />
+        <p className="text-sm text-ink-2">JPEG, PNG or WebP, up to 2 MB. It is cropped to a square.</p>
       </div>
     </section>
   );
@@ -164,11 +165,11 @@ export function useMySettings(client: ApiClient) {
 export function SettingRow({ id, label, hint, checked, disabled, onChange }: { id: string; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-3">
-      <label htmlFor={id} className="min-w-0 text-sm text-ink">
+      <label htmlFor={id} className="min-w-0 text-sm font-medium text-ink">
         {label}
-        {hint && <span className="mt-0.5 block text-[13px] text-ink-2">{hint}</span>}
+        {hint && <span className="mt-0.5 block text-xs font-normal text-ink-2">{hint}</span>}
       </label>
-      <input id={id} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand disabled:opacity-60" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <Switch id={id} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     </div>
   );
 }
@@ -177,13 +178,13 @@ export function SettingRow({ id, label, hint, checked, disabled, onChange }: { i
 function SettingsCard({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      {title && <h3 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">{title}</h3>}
+      {title && <h3 className="px-1 font-display text-base font-semibold text-ink">{title}</h3>}
       <div className="divide-y divide-line rounded-xl bg-paper shadow-card">{children}</div>
     </div>
   );
 }
 
-const errorText = 'text-[13px] text-late-text';
+const errorText = 'text-sm text-late-text';
 
 /** "Show my last seen" (T-144). Hiding it also hides everyone else's from this person, as in WhatsApp. */
 function Privacy({ client }: { client: ApiClient }) {
@@ -251,13 +252,13 @@ function Devices({ client, push }: { client: ApiClient; push: PushApi }) {
   const rows = devices.data ?? [];
   return (
     <div className="space-y-1.5">
-      <h3 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">Devices receiving notifications</h3>
+      <h3 className="px-1 font-display text-base font-semibold text-ink">Devices receiving notifications</h3>
       {devices.isError ? (
         <p role="alert" className={errorText}>
           Could not load your devices.
         </p>
       ) : rows.length === 0 ? (
-        <p className="px-1 text-[13px] text-ink-2">{devices.isLoading ? 'Loading…' : 'No devices yet. Turn on notifications on a browser to add it here.'}</p>
+        <p className="px-1 text-sm text-ink-2">{devices.isLoading ? 'Loading…' : 'No devices yet. Turn on notifications on a browser to add it here.'}</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((d) => (
@@ -265,10 +266,10 @@ function Devices({ client, push }: { client: ApiClient; push: PushApi }) {
               <div className="min-w-0">
                 <p className="text-sm text-ink">
                   {d.browser}
-                  {here.data === d.key && <span className="text-ink-2"> · This browser</span>}
+                  {here.data === d.key && <span className="text-ink-2"> (this browser)</span>}
                 </p>
-                <p className="text-[13px] text-ink-2">
-                  Added {shortDate(d.createdAt)} · Last used {shortDate(d.lastUsedAt)}
+                <p className="text-xs text-ink-2">
+                  Added {shortDate(d.createdAt)}, last used {shortDate(d.lastUsedAt)}
                 </p>
               </div>
               <Button type="button" size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate(d)} aria-label={`Remove ${d.browser}`}>
@@ -325,7 +326,7 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
       <h2 id="notifications-heading">Notifications</h2>
       <div className="space-y-2 rounded-xl bg-paper shadow-card px-4 py-3">
         <h3 className="text-sm font-medium text-ink">This browser</h3>
-        <p role="status" className="text-[13px] text-ink-2">
+        <p role="status" className="text-sm text-ink-2">
           {s ? PUSH_TEXT[s] : state.isError ? 'Could not check notifications on this browser.' : 'Checking…'}
         </p>
         {canToggle && (
@@ -346,7 +347,7 @@ export function Notifications({ client, push = { state: pushState, enable: enabl
         {row('push-preview', 'pushShowPreview', 'Show message preview', 'Off: the notification says “New message” without the sender or the text.', true)}
       </SettingsCard>
       <Devices client={client} push={push} />
-      <p className="text-[13px] text-ink-2">
+      <p className="text-sm text-ink-2">
         On iPhone and iPad, notifications work only after you add the portal to the Home Screen (Share, then Add to Home Screen; iOS 16.4 or later) and turn them on from there.
       </p>
       {error && (
@@ -379,8 +380,8 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
   return (
     <section className="space-y-3" aria-labelledby="waiting-heading">
       <h2 id="waiting-heading">Waiting alert</h2>
-      <div className="space-y-3 rounded-xl bg-paper shadow-card p-4">
-      <p className="text-[13px] text-ink-2">When an update stays New this long, the receiving team&apos;s Lead and Manager get one alert.</p>
+      <div className="space-y-3 rounded-xl bg-paper shadow-card p-5">
+      <p className="text-sm text-ink-2">When an update stays New this long, the receiving team&apos;s Lead and Manager get one alert.</p>
       <form
         className="flex items-end gap-3"
         onSubmit={(e) => {
@@ -409,7 +410,7 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
         </Button>
       </form>
       {message && (
-        <p role={message.error ? 'alert' : 'status'} className={message.error ? errorText : 'text-[13px] text-ink-2'}>
+        <p role={message.error ? 'alert' : 'status'} className={message.error ? errorText : 'text-sm text-ink-2'}>
           {message.text}
         </p>
       )}
@@ -418,8 +419,11 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
   );
 }
 
+type AccountTab = 'profile' | 'password' | 'notifications';
+
 export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
   const { user } = useSession();
+  const [tab, setTab] = useState<AccountTab>('profile');
   const superAdmin = useAccess().data?.systemRole === 'SUPER_ADMIN';
   const rows: [string, string | null | undefined][] = [
     ['Employee ID', user?.employeeId],
@@ -429,22 +433,43 @@ export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
     ['Department', user?.departmentName],
   ];
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
+    <div className="flex w-full max-w-2xl flex-col gap-6">
       <PageHeader title="Account" subtitle="Your details, photo, privacy, notifications and sign-in." />
-      <dl className="divide-y divide-line rounded-xl bg-paper shadow-card text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-4 px-4 py-3">
-            <dt className="text-ink-2">{label}</dt>
-            <dd className="min-w-0 text-right break-words text-ink">{value || '—'}</dd>
-          </div>
-        ))}
-      </dl>
-      <ProfilePhoto name={user?.name ?? ''} />
-      <Privacy client={client} />
-      <Notifications client={client} />
-      {superAdmin && <WaitingThreshold client={client} />}
-      <ChangePassword client={client} />
-      <ChangeEmail client={client} />
+      <FilterPills<AccountTab>
+        label="Account sections"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'profile', label: 'Profile' },
+          { value: 'password', label: 'Password' },
+          { value: 'notifications', label: 'Notifications' },
+        ]}
+      />
+      {tab === 'profile' && (
+        <div className="flex flex-col gap-8">
+          <section className="space-y-3" aria-labelledby="details-heading">
+            <h2 id="details-heading">Your details</h2>
+            <dl className="space-y-3 rounded-xl bg-paper p-5 text-sm shadow-card">
+              {rows.map(([label, value]) => (
+                <div key={label} className="flex gap-4">
+                  <dt className="w-28 shrink-0 text-ink-2">{label}</dt>
+                  <dd className={value ? 'min-w-0 font-medium break-words text-ink' : 'min-w-0 text-ink-2'}>{value || 'Not set'}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <ProfilePhoto name={user?.name ?? ''} />
+          <Privacy client={client} />
+          <ChangeEmail client={client} />
+        </div>
+      )}
+      {tab === 'password' && <ChangePassword client={client} />}
+      {tab === 'notifications' && (
+        <div className="flex flex-col gap-8">
+          <Notifications client={client} />
+          {superAdmin && <WaitingThreshold client={client} />}
+        </div>
+      )}
     </div>
   );
 }

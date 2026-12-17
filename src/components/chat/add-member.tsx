@@ -21,7 +21,7 @@ function Row({ p, checked, disabled, already, onToggle }: { p: Pick<Person, 'ful
         <Avatar name={p.fullName} photoKey={p.avatarKey} className="h-[49px] w-[49px] bg-accent-soft text-base" />
         <span className={cn('min-w-0 flex-1', already && 'opacity-50')}>
           <span className="block truncate text-base">{p.fullName}</span>
-          <span className="block truncate text-[14px] text-muted-foreground">{already ? 'Already added' : (p.designation ?? p.employeeId)}</span>
+          <span className="block truncate text-sm text-muted-foreground">{already ? 'Already added' : (p.designation ?? p.employeeId)}</span>
         </span>
       </label>
     </li>
@@ -93,7 +93,7 @@ export function AddMemberPanel({ c, onClose, onAdded }: { c: Conversation; onClo
           {found.isLoading && <p className="px-6 py-4 text-sm text-muted-foreground">Loading…</p>}
           {team.length > 0 && (
             <section aria-label="Your team">
-              <h3 className="px-6 pt-4 pb-2 text-[14px] text-muted-foreground">Your team</h3>
+              <h3 className="px-6 pt-4 pb-2 text-sm text-muted-foreground">Your team</h3>
               <ul>
                 {team.map((p) => (
                   <Row key={p.id} p={p} checked={isPicked(p.id)} already={false} disabled={full && !isPicked(p.id)} onToggle={() => toggle(p)} />
@@ -102,7 +102,7 @@ export function AddMemberPanel({ c, onClose, onAdded }: { c: Conversation; onClo
             </section>
           )}
           <section aria-label="Everyone">
-            <h3 className="px-6 pt-4 pb-2 text-[14px] text-muted-foreground">Everyone</h3>
+            <h3 className="px-6 pt-4 pb-2 text-sm text-muted-foreground">Everyone</h3>
             <ul>
               {people.map((p) => (
                 <Row key={p.id} p={p} checked={isPicked(p.id)} already={false} disabled={full && !isPicked(p.id)} onToggle={() => toggle(p)} />

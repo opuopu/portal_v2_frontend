@@ -1,9 +1,9 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Check, CheckCheck, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
+import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
-import { Chip } from '@/components/ui/display';
+import { avatarTint, Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
 import { api } from '@/lib/api';
@@ -11,7 +11,7 @@ import { openAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
-import { isReplyEvent, isTicketEvent, replyOf, threadLine, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
+import { isTicketEvent, replyOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
 import {
   KIND_LABEL,
   SIDE_NAME,
@@ -24,7 +24,6 @@ import {
   firstName,
   fullLogText,
   initials,
-  isTicketNote,
   otherSide,
   quote,
   type Attachment as AttachmentT,
@@ -45,12 +44,12 @@ const ROW = 'flex max-w-[max(65%,260px)] gap-2';
 const TEXT = 'whitespace-pre-wrap text-sm leading-[1.45] text-chat-text';
 /** Room kept at the end of the last line for the copy icon and the time, which sit over it at the bottom right. */
 const META_ROOM = 78;
-const META = 'flex items-center gap-1.5 text-[11px] leading-none whitespace-nowrap text-bubble-meta';
+const META = 'flex items-center gap-1.5 text-xs leading-none whitespace-nowrap text-bubble-meta';
 
 /** The sender's first name in their side's colour, then the side in grey. */
 function SenderName({ item }: { item: Item }) {
   return (
-    <p className={cn('text-[12.5px] leading-[1.4] font-medium', NAME_INK[item.fromSide])}>
+    <p className={cn('text-xs leading-[1.4] font-medium', NAME_INK[item.fromSide])}>
       {firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {SIDE_NAME[item.fromSide]}</span>
     </p>
   );
@@ -73,7 +72,7 @@ function SystemLine({ icon, children }: { icon?: React.ReactNode; children: Reac
   return (
     <p
       data-system-line
-      className="mx-auto flex max-w-[85%] items-center justify-center gap-1.5 text-center text-[12px] leading-snug text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
+      className="mx-auto flex max-w-[85%] items-center justify-center gap-1.5 text-center text-xs leading-snug text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
     >
       {icon}
       <span>{children}</span>
@@ -115,7 +114,7 @@ export function ProgressBar({ value }: { value: number }) {
       <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-line">
         <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-[12px] font-medium whitespace-nowrap text-ink">{pct}%</span>
+      <span className="text-xs font-medium whitespace-nowrap text-ink">{pct}%</span>
     </div>
   );
 }
@@ -129,7 +128,7 @@ const safeLink = (url: string) => /^https?:\/\//i.test(url);
 export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']> }) {
   const joins = meeting.people?.length ? meeting.people.map((p) => p.fullName).join(', ') : (meeting.joins ?? '');
   return (
-    <dl data-meeting-card className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-paper shadow-card px-3 py-2 text-[13px]">
+    <dl data-meeting-card className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-paper shadow-card px-3 py-2 text-sm">
       {meeting.scheduledAt && (
         <>
           <dt className="text-ink-2">Time</dt>
@@ -169,22 +168,6 @@ const REPLY: Record<ReplyHow, { label: string; tone: string }> = {
   SENT_TO_CLIENT: { label: 'Sent to client', tone: 'bg-chip-done-bg text-chip-done-ink' },
 };
 
-/**
- * 2026-12-14: every Acknowledged, Done or Sent to client press stays as a small log line under the message, with an
- * icon in the answer's colour, for both sides. The ticket itself stays open until someone presses Close ticket.
- */
-function MarkLine({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
-  const Icon = how === 'ACKNOWLEDGED' ? Check : CheckCheck;
-  return (
-    <div data-mark={how} className="flex items-center gap-1 text-xs text-ink-2">
-      <Icon aria-hidden className={cn('h-3.5 w-3.5 shrink-0', how === 'ACKNOWLEDGED' ? 'text-chip-ack-ink' : 'text-chip-done-ink')} />
-      <span>
-        <span className="font-medium text-ink">{REPLY[how].label}</span> by {by} · {clock(at)}
-      </span>
-    </div>
-  );
-}
-
 /** The other side's answer on a message, in colour, so both sides see at a glance that it was handled. */
 function ReplyChip({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
   const r = REPLY[how];
@@ -192,7 +175,7 @@ function ReplyChip({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
     <span
       data-reply={how}
       title={`${r.label} by ${by} · ${clock(at)}`}
-      className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium whitespace-nowrap', r.tone)}
+      className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap', r.tone)}
     >
       {how === 'ACKNOWLEDGED' ? <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" /> : <Check aria-hidden className="h-3 w-3" />}
       {r.label} · {by.split(' ')[0]}
@@ -245,7 +228,7 @@ export function StatusControl({ status, canSet, hint, onSet }: { status: ItemSta
       {STATUS_LABEL[status]}
     </>
   );
-  const chip = cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium whitespace-nowrap', CHIP_TONE[status]);
+  const chip = cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap', CHIP_TONE[status]);
   if (!canSet)
     return (
       <span className={chip} title={hint}>
@@ -322,13 +305,15 @@ const copyText = (text: string) => {
   void navigator.clipboard?.writeText(text).catch(() => undefined);
 };
 
-/** Initials (or one letter) on a soft neutral tint. */
+/** Initials (or one letter) on a soft tint picked from the name. `square`: a client; round: a person. */
 export function Avatar({
   name,
   className,
   size = 30,
   letter,
+  square = false,
 }: {
+  square?: boolean;
   name: string;
   className?: string;
   size?: number;
@@ -338,7 +323,7 @@ export function Avatar({
     <span
       aria-hidden
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-subtle font-medium text-ink-2', className)}
+      className={cn('inline-flex shrink-0 items-center justify-center font-display font-semibold', square ? 'rounded-[14px]' : 'rounded-full', avatarTint(name), className)}
     >
       {letter ?? initials(name)}
     </span>
@@ -370,8 +355,8 @@ function Attachment({ a }: { a: AttachmentT }) {
       >
         <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
         <span className="min-w-0">
-          <span className="block truncate text-[13px] text-ink">{a.name}</span>
-          <span className="block text-[11px] text-ink-3">{formatSize(a.size)}</span>
+          <span className="block truncate text-sm text-ink">{a.name}</span>
+          <span className="block text-xs text-ink-3">{formatSize(a.size)}</span>
         </span>
       </button>
     );
@@ -390,7 +375,7 @@ function Attachment({ a }: { a: AttachmentT }) {
           <ImageIcon aria-hidden className="h-7 w-7" />
         )}
       </span>
-      <span className="block truncate px-2 py-1 text-[13px] text-ink">{a.name}</span>
+      <span className="block truncate px-2 py-1 text-sm text-ink">{a.name}</span>
     </button>
   );
 }
@@ -453,7 +438,7 @@ export const seenLineIds = (items: Item[]): Set<string> => {
  */
 export const TurnSlot = createContext<{ itemId: string; node: ReactNode } | null>(null);
 
-/** One item of the history: the bubble (copy icon, time), and under it the grey lines and the turn buttons. */
+/** One item of the history: the bubble (copy icon, time), and under it whether it was seen and the turn buttons. */
 export function ItemBubble({
   item,
   events,
@@ -472,7 +457,6 @@ export function ItemBubble({
   /** T-326: false hides the seen line; only the latest message of a ticket carries it. */
   showSeen?: boolean;
 }) {
-  const [showAll, setShowAll] = useState(false);
   // Soft brand ring for 3 seconds when the item was linked from the queue or a notification.
   const [faded, setFaded] = useState(false);
   useEffect(() => {
@@ -483,19 +467,8 @@ export function ItemBubble({
   const mine = item.mine;
   const slot = useContext(TurnSlot);
   const turnHere = slot && slot.itemId === item.id ? slot.node : null;
-  // T-333 / ADR 0070 §9: the only grey lines are "✓ Acknowledged / Done / Cleared by X" (T-339), "Sent to client by X" and a Client issue's "Resolved
-  // by X". Other ticket lines, status moves and take-overs stay in the Full log.
-  // The other side's answer (Acknowledged, Done, Sent to client) is a coloured chip in the header; its grey line goes.
+  // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
-  const marks = events
-    .filter(isReplyEvent)
-    .map((e) => ({ id: e.id, how: String(e.meta?.how) as ReplyHow, by: String(e.meta?.by || e.actor?.fullName || 'Someone'), at: e.at }));
-  // The ticket's open and close are centred notes in the thread (isTicketNote), not lines under the message.
-  const lines = events
-    .filter((e) => !isReplyEvent(e) && !isTicketNote(e))
-    .map(threadLine)
-    .filter((l): l is string => l !== null);
-  const visible = lines.length > 3 && !showAll ? lines.slice(-2) : lines;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
@@ -509,7 +482,7 @@ export function ItemBubble({
   // The connector line shows only when something sits under the bubble.
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
-  const hasBelow = marks.length > 0 || visible.length > 0 || notOpened || seen || item.canTakeOver || !!turnHere;
+  const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -526,11 +499,11 @@ export function ItemBubble({
           {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || reply) && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
-                <span className={cn('text-[12px] font-semibold', title.ink)}>{title.title}</span>
+                <span className={cn('text-xs font-semibold', title.ink)}>{title.title}</span>
               ) : item.kind === 'WORK_UPDATE' ? (
                 <span />
               ) : (
-                <span className="text-[11px] text-bubble-meta">{KIND_LABEL[item.kind]}</span>
+                <span className="text-xs text-bubble-meta">{KIND_LABEL[item.kind]}</span>
               )}
               <span className="flex shrink-0 items-center gap-1.5">
                 {reply && <ReplyChip {...reply} />}
@@ -544,11 +517,11 @@ export function ItemBubble({
               </span>
             </div>
           )}
-          {item.readyToShare && <p className="text-[11px] font-medium text-chip-done-ink">Ready to share with client as-is</p>}
+          {item.readyToShare && <p className="text-xs font-medium text-chip-done-ink">Ready to share with client as-is</p>}
           {/* T-338 / ADR 0072: a Draft or Delivery held for QC; Sales never gets these items. */}
-          {item.qcState === 'PENDING' && <p className="text-[11px] font-medium text-ink-2">Waiting for QC · Sales sees it after QC pass</p>}
+          {item.qcState === 'PENDING' && <p className="text-xs font-medium text-ink-2">Waiting for QC · Sales sees it after QC pass</p>}
           {item.qcState === 'FAILED' && (
-            <p className="text-[11px] font-medium text-chip-danger-ink">
+            <p className="text-xs font-medium text-chip-danger-ink">
               QC failed{item.qcBy ? ` by ${item.qcBy.fullName}` : ''}
               {item.qcNote ? `: ${item.qcNote}` : ''}
             </p>
@@ -595,19 +568,8 @@ export function ItemBubble({
           />
           {turnHere}
           {item.canTakeOver && (
-            <button type="button" onClick={() => actions.onTakeOver(item)} className="text-[12px] text-brand underline">
+            <button type="button" onClick={() => actions.onTakeOver(item)} className="text-xs text-brand underline">
               Take over
-            </button>
-          )}
-          {marks.map((m) => (
-            <MarkLine key={m.id} how={m.how} by={m.by} at={m.at} />
-          ))}
-          {visible.map((l, i) => (
-            <LogLine key={i}>{l}</LogLine>
-          ))}
-          {lines.length > 3 && !showAll && (
-            <button type="button" onClick={() => setShowAll(true)} className="text-xs text-ink-2 underline">
-              Show all {lines.length}
             </button>
           )}
           {notOpened && <LogLine>Not opened by {SIDE_NAME[otherSide(item.fromSide)]} yet</LogLine>}
@@ -786,31 +748,31 @@ export function FullLog({ projectId, lastEventId }: { projectId: string; lastEve
     if (last && last.key === k) last.rows.push(e);
     else days.push({ key: k, label: dayLabel(e.at), rows: [e] });
   }
-  if (q.isLoading) return <p className="py-6 text-center text-[14px] text-ink-2">Loading…</p>;
+  if (q.isLoading) return <p className="py-6 text-center text-sm text-ink-2">Loading…</p>;
   if (q.isError && pages.length === 0)
     return (
-      <p role="alert" className="py-6 text-center text-[14px] text-ink-2">
+      <p role="alert" className="py-6 text-center text-sm text-ink-2">
         The log could not be loaded.{' '}
         <button type="button" onClick={() => void q.refetch()} className="underline">
           Retry
         </button>
       </p>
     );
-  if (days.length === 0) return <p className="py-6 text-center text-[14px] text-ink-2">Nothing has happened on this project yet.</p>;
+  if (days.length === 0) return <p className="py-6 text-center text-sm text-ink-2">Nothing has happened on this project yet.</p>;
   return (
     <div className="mx-auto max-w-[820px] py-2">
       {days.map((d) => (
         <section key={d.key} className="mb-4">
-          <h3 className="mb-1 text-[12px] font-semibold text-ink-2">{d.label}</h3>
+          <h3 className="mb-1 text-xs font-semibold text-ink-2">{d.label}</h3>
           <ul className="overflow-hidden rounded-xl bg-paper shadow-card">
             {d.rows.map((e) => {
               const it = e.itemId ? items.get(e.itemId) : undefined;
               const qt = quote(it);
               return (
-                <li key={e.id} className="flex gap-3 border-b border-line px-3 py-2 text-[13px] last:border-b-0">
+                <li key={e.id} className="flex gap-3 border-b border-line px-3 py-2 text-sm last:border-b-0">
                   <span className="w-[64px] shrink-0 text-ink-3">{clock(e.at)}</span>
                   <span className="min-w-0 flex-1 text-ink">
-                    {isTicketEvent(e) ? ticketLogLine(e) : fullLogText(e, it)}
+                    {(isTicketEvent(e) ? ticketLogLine(e) : null) ?? fullLogText(e, it)}
                     {qt && <span className="text-ink-3"> · “{qt}”</span>}
                   </span>
                 </li>

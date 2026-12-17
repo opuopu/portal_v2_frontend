@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/display';
+import { BackLink, PageHeader } from '@/components/ui/page';
 import { EntryActions, can } from './entry-actions';
 import { SafeHtml } from './safe-html';
 import { TextAreaField } from './text-area';
@@ -20,7 +22,7 @@ export function ActivityLog({ items }: { items: Activity[] }) {
     <ol className="space-y-3">
       {items.map((a) => (
         <li key={a.id} className="border-l-2 border-line pl-4">
-          <p className="text-[13px] text-ink-2">
+          <p className="text-sm text-ink-2">
             <span className="font-medium text-foreground">{a.actor?.fullName ?? 'Someone'}</span> {ACTIVITY_LABEL[a.type] ?? a.type.toLowerCase()}
             {a.meta?.reference ? ` (${a.meta.reference})` : ''} ·{' '}
             <time className="tabular-nums text-xs text-muted-foreground" dateTime={a.createdAt}>
@@ -55,7 +57,7 @@ export function EntryDetail({ id }: { id: string }) {
     return (
       <div className="space-y-3">
         <p role="alert" className="text-late-text">{entry.error?.message ?? 'Could not load this entry.'}</p>
-        <Link href="/more/update-sheet" className="underline">Back to the Update Sheet</Link>
+        <BackLink href="/more/update-sheet" label="Back to Update Sheet" />
       </div>
     );
   }
@@ -63,23 +65,22 @@ export function EntryDetail({ id }: { id: string }) {
   const allowed = can(access.data);
 
   return (
-    <section className="max-w-3xl space-y-8">
-      <div className="space-y-2">
-        <Link href="/more/update-sheet" className="text-[13px] text-ink-2 underline">Update Sheet</Link>
-        <h1>
-          {e.clientName} <span className="tabular-nums text-[18px] text-muted-foreground">#{e.orderNumber}</span>
-        </h1>
-        <p className="text-[13px] text-ink-2">
-          {e.profile.name} · {updateToLabel(e.updateTo)} · {entryStatus(e)}
-          {e.tlCheckedAt ? ` · TL checked by ${e.tlCheckedBy?.fullName ?? 'a team lead'}` : ''}
-        </p>
-        <p className="text-[13px] text-muted-foreground">
+    <section className="max-w-3xl space-y-6">
+      <div className="space-y-3">
+        <PageHeader back={{ href: '/more/update-sheet', label: 'Back to Update Sheet' }} title={e.clientName} subtitle={`Order #${e.orderNumber} on ${e.profile.name}`} />
+        <div className="flex flex-wrap gap-2">
+          <Chip tone={e.sentAt ? 'done' : e.salesComment ? 'warn' : 'neutral'}>{entryStatus(e)}</Chip>
+          <Chip>{updateToLabel(e.updateTo)}</Chip>
+          {e.tlCheckedAt && <Chip tone="done">{`TL checked by ${e.tlCheckedBy?.fullName ?? 'a team lead'}`}</Chip>}
+        </div>
+        <p className="text-sm text-ink-2">
           By {e.createdBy?.fullName ?? 'Unknown'} on {formatDateTime(e.createdAt)}
           {e.editedAt ? `, edited ${formatDateTime(e.editedAt)}` : ''}
           {e.sentAt ? `. Sent ${formatDateTime(e.sentAt)}${e.reference ? ` (${e.reference})` : ''}` : ''}
         </p>
       </div>
 
+      <div className="space-y-4 rounded-xl bg-paper p-5 shadow-card">
       <SafeHtml html={e.message} />
 
       {e.attachments && (
@@ -92,27 +93,28 @@ export function EntryDetail({ id }: { id: string }) {
           >
             Open {attachmentName(e.attachments)}
           </Button>
-          {fileError && <p role="alert" className="mt-2 text-[13px] text-late-text">{fileError}</p>}
+          {fileError && <p role="alert" className="mt-2 text-sm text-late-text">{fileError}</p>}
         </div>
       )}
       {(e.opsComment || e.salesComment) && (
         <dl className="space-y-3 text-sm">
           {e.opsComment && (
             <div>
-              <dt className="text-[13px] font-medium">Ops comment</dt>
+              <dt className="text-sm font-medium">Ops comment</dt>
               <dd className="whitespace-pre-wrap">{e.opsComment}</dd>
             </div>
           )}
           {e.salesComment && (
             <div>
-              <dt className="text-[13px] font-medium">Sales comment</dt>
+              <dt className="text-sm font-medium">Sales comment</dt>
               <dd className="whitespace-pre-wrap">{e.salesComment}</dd>
             </div>
           )}
         </dl>
       )}
+      </div>
 
-      <div className="flex flex-wrap items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2 empty:hidden">
         <EntryActions entry={e} access={access.data} />
         {allowed.create && (
           <Button asChild variant="ghost">
@@ -121,7 +123,7 @@ export function EntryDetail({ id }: { id: string }) {
         )}
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 rounded-xl bg-paper p-5 shadow-card">
         <h2>Activity</h2>
         <form
           className="space-y-3"

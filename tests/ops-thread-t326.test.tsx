@@ -388,26 +388,26 @@ describe('My tickets list (T-333: one list of threads)', () => {
     expect(urls()[0]).toBe('/work/my-tickets?filter=PROJECTS');
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Projects 5', 'Waiting on me 3', 'Waiting on Sales 0']);
     expect(screen.getByRole('radio', { name: /^Projects/ }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['PROJECTS · 3']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Projects · 3']);
     // Projects rows carry the Archive button, outside the row button.
     expect(container.querySelectorAll('[data-ticket-row] [data-archive]')).toHaveLength(3);
     expect(container.querySelector('[data-ticket-row="p1"] button [data-archive]')).toBeNull();
     request.mockResolvedValue(waiting);
     fireEvent.click(screen.getByRole('radio', { name: /^Waiting on me/ }));
     await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=WAITING_ON_ME'));
-    await screen.findByRole('heading', { level: 3, name: 'WAITING ON ME · 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Waiting on me · 3' });
     expect(container.querySelector('[data-archive]')).toBeNull();
     const first = container.querySelector('[data-ticket-row="p1"]') as HTMLElement;
     expect(first.querySelector('[data-preview]')?.textContent).toBe('Any update for the client?');
     expect(first.querySelector('[data-age]')?.textContent).toBe('2h');
     expect(first.querySelector('[data-age]')?.className).toContain('text-chip-danger-ink');
-    expect(first.querySelector('[data-late]')?.textContent).toBe('LATE');
+    expect(first.querySelector('[data-late]')?.textContent).toBe('Late');
     expect(container.querySelector('[data-ticket-row="p2"] [data-preview]')?.textContent).toBe('Client issue · Wants a darker header');
     const theirs = container.querySelector('[data-ticket-row="p3"]') as HTMLElement;
     expect(theirs.querySelector('[data-preview]')?.textContent).toBe('You: Need client logo files');
     // A Member's rows name no assignee and no team.
     expect(first.querySelector('[data-assignee]')).toBeNull();
-    expect(container.querySelector('[data-reminders]')?.textContent).toBe('REMINDERS — NOT TICKETS2 reminders due today. They show on the order cards in My dashboard, not here.');
+    expect(container.querySelector('[data-reminders]')?.textContent).toBe('2 reminders due today.');
     fireEvent.click(within(first).getByRole('button'));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', itemId: 'i7' }));
   });
@@ -430,7 +430,7 @@ describe('My tickets list (T-333: one list of threads)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Archived/ }));
     await waitFor(() => expect(urls()).toContain('/work/my-tickets?filter=ARCHIVED&q=maria'));
     await screen.findByText('hidden-client');
-    expect(screen.getByRole('heading', { level: 3, name: 'ARCHIVED · 1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Archived · 1' })).toBeTruthy();
     expect(container.querySelector('[data-ticket-row="a1"] [data-age]')?.textContent).toBe('3h');
     expect(container.querySelector('[data-cleared]')).toBeNull();
     const asks = urls().filter((u) => u.includes('filter=ARCHIVED')).length;
@@ -477,8 +477,8 @@ describe('My tickets list (T-333: one list of threads)', () => {
     // The full words show only from 340px of row width; below that the short ones do.
     expect(rowEl.querySelector('[data-short]')?.className).toContain('@min-[400px]:hidden');
     expect(rowEl.querySelector('[data-full]')?.className).toContain('hidden');
-    expect(rowEl.querySelectorAll('[data-count]')[1]?.className).toContain('bg-chip-danger-ink');
-    expect(rowEl.querySelectorAll('[data-count]')[0]?.className).not.toContain('bg-chip-danger-ink');
+    expect(rowEl.querySelectorAll('[data-count]')[1]?.className).toContain('bg-sun');
+    expect(rowEl.querySelectorAll('[data-count]')[0]?.className).not.toContain('bg-sun');
     expect(filterShortLabel('ARCHIVED')).toBe('Archived');
   });
 
@@ -677,13 +677,14 @@ describe('whose turn (T-333)', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /Change status/ })).toBeNull();
-    expect(screen.getByText('Noted by Rafi')).toBeTruthy();
-    // The other side's answer is a coloured chip in the header, and (2026-12-14) a log line with an icon under the message.
-    expect(document.querySelector('[data-mark="SENT_TO_CLIENT"]')?.textContent).toMatch(/^Sent to client by Rina · /);
+    // T-380: Noted, Resolved and Sent to client leave no grey line under the bubble; they are in the Full log.
+    expect(screen.queryByText('Noted by Rafi')).toBeNull();
+    expect(document.querySelector('[data-mark]')).toBeNull();
+    // The other side's answer is a coloured chip in the header.
     const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
     expect(chip?.textContent).toBe('Sent to client · Rina');
     expect(chip?.getAttribute('title')).toMatch(/^Sent to client by Rina · /);
-    expect(screen.getByText('Resolved by Rafi')).toBeTruthy();
+    expect(screen.queryByText('Resolved by Rafi')).toBeNull();
     expect(screen.queryByText(/marked it|took over|ticket opened|Ticket closed/)).toBeNull();
     expect(threadLine({ type: 'TICKET_CLOSED', meta: { how: 'REPLY' }, actor: null } as never)).toBeNull();
     // T-339 / ADR 0073: the new marks, from the server's line or from how.
@@ -703,9 +704,8 @@ describe('whose turn (T-333)', () => {
     expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
     expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
     // 2026-12-14: every press also stays as a log line under the message, with an icon, in order.
-    expect([...document.querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['ACKNOWLEDGED', 'DONE']);
-    expect(document.querySelector('[data-mark="DONE"]')?.textContent).toMatch(/^Done by Sabbir Khan · /);
-    expect(document.querySelector('[data-mark="DONE"] svg')).toBeTruthy();
+    // T-380: no grey lines under the bubble for an answer; the chip shows the furthest one.
+    expect(document.querySelectorAll('[data-mark]')).toHaveLength(0);
     // 2026-12-14: Close is a centred note in the thread now, not a line under the message.
     expect(screen.queryByText(/Ticket closed by/)).toBeNull();
   });
@@ -719,9 +719,9 @@ describe('whose turn (T-333)', () => {
       { id: 'd1', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Sabbir Khan' }, at, actor: null },
     ];
     const notes = buildTimeline({ items: [msg], events } as never).filter((t) => t.kind === 'note').map((t) => (t as { text: string }).text);
-    expect(notes).toHaveLength(2);
-    expect(notes[0]).toMatch(/^Ticket opened · waiting on Operation · /);
-    expect(notes[1]).toMatch(/^Sabbir \(Operation\) closed the ticket · /);
+    // T-380: only "closed the ticket" stays between the messages; the opening is in the Full log.
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/^Sabbir \(Operation\) closed the ticket · /);
   });
 
   it('2026-12-14: hides an answer already pressed on the latest message; the others stay', () => {

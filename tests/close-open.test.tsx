@@ -15,7 +15,7 @@ vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(), ope
 
 import { OpenProjectList } from '../src/components/work/work-list';
 import { NotificationsProvider, type RealtimeClient } from '../src/components/notifications/notifications-provider';
-import { buildTimeline, noteFor, type OpenProjectRow, type ProjectView, type WorkEvent } from '../src/lib/work/v2';
+import { buildTimeline, fullLogText, noteFor, type OpenProjectRow, type ProjectView, type WorkEvent } from '../src/lib/work/v2';
 import { onWorkNotice } from '../src/lib/realtime/work-notice';
 
 afterEach(cleanup);
@@ -35,14 +35,15 @@ describe('history lines', () => {
     expect(noteFor(ev({ type: 'PROJECT_CREATED', meta: { side: 'SALES' } }))?.text).toMatch(/^Nadia \(Sales\) created this maintenance project · /);
   });
 
-  it('puts the reopen note before the message that reopened it', () => {
+  it('T-380: the reopen note is not between the messages; it is in the Full log', () => {
     const at = '2026-11-30T10:00:00.000Z';
     const view = {
       items: [{ id: 'i1', kind: 'QUICK_UPDATE', createdAt: at, createdBy: { id: 'u2', fullName: 'Rakib' }, body: 'Working on it', attachments: [] }],
       events: [ev({ id: '9', type: 'REOPENED', at, meta: { byName: 'Rakib' } })],
     } as unknown as ProjectView;
     const kinds = buildTimeline(view, Date.parse(at)).filter((e) => e.kind !== 'date').map((e) => e.kind);
-    expect(kinds).toEqual(['note', 'item']);
+    expect(kinds).toEqual(['item']);
+    expect(fullLogText(view.events[0], undefined)).toBe("Reopened by Rakib's message");
   });
 });
 
@@ -126,7 +127,7 @@ describe('project header', () => {
         <ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />
       </RQ.QueryClientProvider>,
     );
-    expect(await screen.findByText('Code Crafters')).toBeTruthy();
+    expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Harbor || wx_a');
     const more = screen.queryByRole('button', { name: 'More actions' });
     if (more) fireEvent.click(more);
     expect(screen.queryByRole('menuitem', { name: 'Close' })).toBeNull();

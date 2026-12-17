@@ -113,7 +113,7 @@ export function InviteForm({ units }: { units: OrgUnitNode[] }) {
         options={fitting.map((d) => ({ value: d.id, label: d.name }))}
       />
       {serverError && !conflict && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {serverError}
         </p>
       )}

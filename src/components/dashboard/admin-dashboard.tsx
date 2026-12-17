@@ -15,6 +15,7 @@ import type { PageMeta, SyncIssue } from '@/lib/sync/types';
 import { cn } from '@/lib/utils';
 import { adminHref, useAdminDashboard, worstFirst, type AdminCounts, type AdminRow } from '@/lib/work/admin-dashboard';
 import { useSideFilters } from '@/lib/work/side-filters';
+import { count, NeedsNow, type Need } from './needs-now';
 import { STAT_TINT, StatBoxes, TeamSummarySkeleton, type StatBox } from './team-summary';
 
 type Key = keyof AdminCounts;
@@ -46,8 +47,8 @@ const monthName = (day: string) => new Intl.DateTimeFormat('en-GB', { month: 'lo
 function TeamTable({ title, rows, cols, href, dim }: { title: string; rows: AdminRow[]; cols: Col[]; href: (r: AdminRow, k: Key) => string; dim: boolean }) {
   return (
     <section aria-label={title} className={cn('rounded-2xl bg-paper shadow-card', dim && 'opacity-60')}>
-      <h2 className="px-5 pt-4 pb-2 text-[15px] font-semibold text-ink">
-        {title} <span className="text-[13px] font-normal text-ink-3">{rows.length}</span>
+      <h2 className="px-5 pt-4 pb-2 text-base font-semibold text-ink">
+        {title} <span className="text-sm font-normal text-ink-3">{rows.length}</span>
       </h2>
       {rows.length === 0 ? (
         <p className="px-5 pb-5 text-sm text-ink-2">No team matches the filters.</p>
@@ -69,7 +70,7 @@ function TeamTable({ title, rows, cols, href, dim }: { title: string; rows: Admi
                 <Tr key={r.teamId}>
                   <Td className="py-2">
                     <span className="block font-medium text-ink">{r.teamName}</span>
-                    {r.parentName && <span className="block text-[12px] text-ink-3">{r.parentName}</span>}
+                    {r.parentName && <span className="block text-xs text-ink-3">{r.parentName}</span>}
                   </Td>
                   {cols.map((c) => {
                     const n = r[c.key];
@@ -137,8 +138,20 @@ export function AdminDashboardScreen() {
   const noOps = d && ops.length === 0 ? d.noOperationTeam : 0;
   const noSales = d && sales.length === 0 ? d.noSalesTeam : 0;
 
+  const sheetRows = problems.data?.meta?.total ?? 0;
+  // ADR 0100: only what the Super Admin alone can settle comes first; late work is last because the teams handle it.
+  const needs: Need[] = t
+    ? [
+        { key: 'needsSomeone', icon: UserX, count: t.needsSomeone, text: count(t.needsSomeone, 'profile has a client waiting and nobody on it', 'profiles have a client waiting and nobody on them'), detail: 'Give each one to a Sales person.', href: to('needsSomeone') },
+        { key: 'noOps', icon: FolderKanban, count: noOps, text: count(noOps, 'project has no Operation team', 'projects have no Operation team'), detail: 'Set Delivered By in the KAM sheet, then sync.', href: adminHref('running', { sales }, { scope: 'noteam' }) },
+        { key: 'problems', icon: FileWarning, count: sheetRows, text: count(sheetRows, 'sheet row was not imported', 'sheet rows were not imported'), detail: 'Fix them so no order is missed.', href: '/more/sheet-problems' },
+        { key: 'openIssues', icon: Flag, count: t.openIssues, text: count(t.openIssues, 'issue is open', 'issues are open'), detail: 'Not resolved yet.', href: to('openIssues') },
+        { key: 'late', icon: Clock, count: t.late, text: count(t.late, 'project is late', 'projects are late'), detail: `${t.atRisk} more due in 2 days.`, href: to('late') },
+      ]
+    : [];
+
   return (
-    <section className="w-full space-y-5">
+    <section className="w-full space-y-6">
       <PageHeader title="Dashboard" subtitle={subtitle} />
       <SideFilters state={f} />
       {board.isError && !d ? (
@@ -147,9 +160,10 @@ export function AdminDashboardScreen() {
         <TeamSummarySkeleton />
       ) : (
         <>
+          <NeedsNow needs={needs} />
           <StatBoxes boxes={boxes} className="xl:grid-cols-4" />
           {(noOps > 0 || noSales > 0) && (
-            <p className="text-[13px] text-ink-2">
+            <p className="text-sm text-ink-2">
               Running projects in no table row:{' '}
               {noOps > 0 && (
                 <Link href={adminHref('running', { sales }, { scope: 'noteam' })} className="font-medium text-ink underline underline-offset-2">

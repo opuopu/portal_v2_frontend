@@ -63,7 +63,7 @@ export function SendAsUpdateDialog({ projectId, text, onClose }: { projectId: st
             send.mutate();
           }}
         >
-          <label htmlFor="send-as-update-text" className="text-[13px] font-medium">
+          <label htmlFor="send-as-update-text" className="text-sm font-medium">
             {side === 'SALES' ? 'Message for Operation' : 'Update for Sales'}
           </label>
           <textarea placeholder="Add a note (optional)"

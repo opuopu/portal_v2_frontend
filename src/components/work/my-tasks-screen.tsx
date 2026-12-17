@@ -58,7 +58,7 @@ function Progress({ value, text }: { value: number; text: string | null }) {
       <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle">
         <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-10 shrink-0 text-right text-[12px] font-medium text-ink-2">{text ?? `${pct}%`}</span>
+      <span className="w-10 shrink-0 text-right text-xs font-medium text-ink-2">{text ?? `${pct}%`}</span>
     </div>
   );
 }
@@ -137,7 +137,7 @@ export function SubmitDialog({ task, onClose, onDone }: { task: DialogTask; onCl
         ) : (
           <>
             <p className="text-sm text-ink">{TASKS_TEXT.submitAsk}</p>
-            <label className="mt-4 block text-[13px] font-medium text-ink-2">
+            <label className="mt-4 block text-sm font-medium text-ink-2">
               {TASKS_TEXT.submitNote}
               <textarea
                 autoFocus
@@ -154,7 +154,7 @@ export function SubmitDialog({ task, onClose, onDone }: { task: DialogTask; onCl
                 className={cn('mt-1 block w-full resize-none rounded-lg border border-line bg-paper p-3 text-sm font-normal text-ink placeholder:text-ink-3', FOCUS)}
               />
             </label>
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-ink-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm text-ink-2">
               <button type="button" disabled={busy} className={cn('rounded font-medium text-ink underline', FOCUS)} onClick={() => pick.current?.click()}>
                 Choose files
               </button>
@@ -172,7 +172,7 @@ export function SubmitDialog({ task, onClose, onDone }: { task: DialogTask; onCl
                 }}
               />
               {files.map((f, i) => (
-                <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-[12px] text-ink">
+                <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-1 text-xs text-ink">
                   <FileText aria-hidden className="h-3 w-3" />
                   {f.name}
                   <button type="button" disabled={busy} aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((_, j) => j !== i))}>
@@ -239,7 +239,7 @@ export function DailyLogDialog({
           send();
         }}
       >
-        <label className="block text-[13px] font-medium text-ink-2">
+        <label className="block text-sm font-medium text-ink-2">
           Today
           <input
             type="text"
@@ -255,7 +255,7 @@ export function DailyLogDialog({
           />
         </label>
         {!hideProgress && (
-          <label className="mt-4 block text-[13px] font-medium text-ink-2">
+          <label className="mt-4 block text-sm font-medium text-ink-2">
             Progress {progress}%
             <input type="range" min={0} max={100} step={10} value={progress} onChange={(e) => setProgress(Number(e.target.value))} className="mt-1 block w-full accent-brand" />
           </label>
@@ -316,10 +316,10 @@ function TaskRow({ task, onSubmit, onLog }: { task: MyTask; onSubmit: (t: MyTask
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span className="min-w-0 break-words text-sm font-semibold text-ink">{title}</span>
-            {task.orderNumber && <span className="text-[13px] text-ink-2">#{task.orderNumber}</span>}
+            {task.orderNumber && <span className="text-sm text-ink-2">#{task.orderNumber}</span>}
           </div>
           {task.deadlineText && (
-            <span className="flex shrink-0 items-baseline gap-x-1.5 text-[13px]">
+            <span className="flex shrink-0 items-baseline gap-x-1.5 text-sm">
               <span data-deadline={late ? 'late' : 'due'} className={cn('font-medium', late ? 'text-chip-danger-ink' : 'text-ink-2')}>
                 {task.deadlineText}
               </span>
@@ -347,18 +347,18 @@ function TaskRow({ task, onSubmit, onLog }: { task: MyTask; onSubmit: (t: MyTask
       </Link>
       <div data-task-panel className="flex flex-col gap-3 border-t border-line px-4 py-3">
         {guide && (
-          <p data-task-guide className="text-[13px] font-medium text-ink">
+          <p data-task-guide className="text-sm font-medium text-ink">
             {guide.text}
           </p>
         )}
         {task.reminders.length > 0 && (
           <div>
-            <h3 className="text-[13px] font-semibold text-ink">
+            <h3 className="text-sm font-semibold text-ink">
               {TASKS_TEXT.reminders} <span className="font-sans font-medium text-ink-2">{task.reminders.length}</span>
             </h3>
             <ul className="mt-1 flex flex-col gap-1">
               {task.reminders.map((r, i) => (
-                <li key={r.id} data-reminder={r.id} className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink">
+                <li key={r.id} data-reminder={r.id} className="flex flex-wrap items-baseline gap-x-2 text-sm text-ink">
                   <span className="font-medium">{r.name}</span>
                   {/* One timer per order: the line above carries it when it can; otherwise the first reminder does. */}
                   {!guide?.timed && i === 0 && <TicketStateLine timing={{ openedAt: r.openedAt, dueAt: r.dueAt }} />}
@@ -369,7 +369,7 @@ function TaskRow({ task, onSubmit, onLog }: { task: MyTask; onSubmit: (t: MyTask
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {hasFacts ? (
-            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
               {priority && (
                 <div className="flex gap-1.5">
                   <dt className="text-ink-2">{TASKS_TEXT.priority}</dt>
@@ -407,7 +407,7 @@ function TaskRow({ task, onSubmit, onLog }: { task: MyTask; onSubmit: (t: MyTask
                 {TASKS_TEXT.startWork}
               </Button>
             )}
-            {startError && <span className="text-[13px] text-chip-danger-ink">{startError}</span>}
+            {startError && <span className="text-sm text-chip-danger-ink">{startError}</span>}
             {qcFailed && (
               <Button asChild size="sm" className="order-last">
                 <Link href={href} aria-label={`${TASKS_TEXT.qcNotes}: ${title}`}>

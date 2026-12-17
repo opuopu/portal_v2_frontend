@@ -3,16 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { FolderX, MessagesSquare } from 'lucide-react';
+import { FolderX, MessagesSquare, AlarmClock, Inbox, Siren } from 'lucide-react';
+import { useGreeting } from '@/components/dashboard/greeting';
+import { count, NeedsNow, type Need } from '@/components/dashboard/needs-now';
 import { STAT_TINT, StatBoxes, type StatBox } from '@/components/dashboard/team-summary';
 import { Chip } from '@/components/ui/display';
 import { RowMenu } from '@/components/ui/menu';
 import { PageHeader } from '@/components/ui/page';
-import { MyProjects } from './my-projects';
-import { EscalationsSection, Num, heading, opsCards, plural, ring, th } from './ops-dashboard';
+import { QuickLinks } from '@/components/dashboard/quick-links';
+import { BACK_TO_DASHBOARD, deskHref, type DeskList } from '@/lib/work/dashboard-links';
+import { Num, heading, opsCards, plural, ring, th } from './ops-dashboard';
 import { api } from '@/lib/api';
 import type { StatusCounts } from '@/lib/projects/types';
-import { DESK_TEXT } from '@/lib/ops/desk';
 import { cn } from '@/lib/utils';
 import { delayText, onTimeText, worstFirst, type Oversight, type OversightTeam, type TeamDashboard } from '@/lib/work/dashboard';
 
@@ -25,23 +27,33 @@ import { delayText, onTimeText, worstFirst, type Oversight, type OversightTeam, 
 // week by team. ADR 0091: no Open tickets card, column or tickets block; the project thread is the ticket.
 // ADR 0094: the Manager gets Open tickets back, counted from the threads: waiting on Operation, and waiting on Sales.
 
-const teamHref = (teamId: string, tab?: string) => `/ops-desk?team=${encodeURIComponent(teamId)}${tab ? `&tab=${tab}` : ''}`;
+// T-380: the summary only. Escalations, the projects of every team and This week by team are their own pages, and a
+// figure opens its list already filtered.
+const teamHref = (teamId: string, list: DeskList = {}) => deskHref({ team: teamId, ...list });
+/** The list behind each figure. */
+const LIST = {
+  late: { tab: 'attention', only: 'late' },
+  atRisk: { tab: 'mine', only: 'atRisk' },
+  unassignedOver3h: { tab: 'attention', only: 'unassigned' },
+  qcWaiting: { tab: 'qc' },
+  waitingOnOps: { tab: 'mine', only: 'ticket' },
+} satisfies Record<string, DeskList>;
 
 /** The shared cards (ADR 0086, 0091), in the one order, across every team under the Manager. */
 export const managerBoxes = (o: Oversight): StatBox[] => {
   const t = o.totals;
   const across = `Across ${plural(o.teams.length, 'team')}`;
-  // A card whose orders all sit in one team opens that team's list; otherwise the table, where each team's number does.
-  const to = (k: 'late' | 'atRisk' | 'unassignedOver3h' | 'qcWaiting', tab: string) => {
+  // A card whose orders all sit in one team opens that team's list; otherwise the list of every team.
+  const to = (k: 'late' | 'atRisk' | 'unassignedOver3h' | 'qcWaiting') => {
     const hit = o.teams.filter((x) => x[k] > 0);
-    return hit.length === 1 ? teamHref(hit[0].teamId, tab) : '#teams';
+    return hit.length === 1 ? teamHref(hit[0].teamId, LIST[k]) : deskHref(LIST[k]);
   };
   return opsCards({
-    late: { value: t.late, hint: across, href: to('late', 'attention') },
-    atRisk: { value: t.atRisk, hint: 'Due in 2 days', href: to('atRisk', 'board') },
-    unassigned: { value: t.unassignedOver3h, label: 'Unassigned > 3 h', hint: 'Nobody took them', href: to('unassignedOver3h', 'attention') },
-    qc: { value: t.qcWaiting, hint: t.qcOver8h > 0 ? `${t.qcOver8h} over 8 h` : 'None over 8 h', href: to('qcWaiting', 'qc') },
-    escalations: { value: t.escalations, hint: 'Waiting on you', href: '#escalations' },
+    late: { value: t.late, hint: across, href: to('late') },
+    atRisk: { value: t.atRisk, hint: 'Due in 2 days', href: to('atRisk') },
+    unassigned: { value: t.unassignedOver3h, label: 'Unassigned > 3 h', hint: 'Nobody took them', href: to('unassignedOver3h') },
+    qc: { value: t.qcWaiting, hint: t.qcOver8h > 0 ? `${t.qcOver8h} over 8 h` : 'None over 8 h', href: to('qcWaiting') },
+    escalations: { value: t.escalations, hint: 'Waiting on you', href: deskHref({ tab: 'escalations' }) },
   });
 };
 
@@ -54,7 +66,7 @@ export const openTicketsBox = (o: Oversight): StatBox => ({
   tint: STAT_TINT.warn,
   tone: 'warn',
   hint: `Waiting on Ops · ${o.totals.waitingOnSales ?? 0} on Sales`,
-  href: '#teams',
+  href: deskHref(LIST.waitingOnOps),
 });
 
 /**
@@ -71,7 +83,7 @@ export const noTeamBox = (counts: StatusCounts | undefined): StatBox | null => {
 function TeamTable({ teams }: { teams: OversightTeam[] }) {
   const router = useRouter();
   return (
-    <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
+    <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <table aria-label="Teams" className="w-full min-w-[880px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-line">
@@ -100,7 +112,7 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
                   <Link href={open} onClick={(e) => e.stopPropagation()} className={cn('block truncate rounded font-semibold text-ink underline-offset-4 hover:underline', ring)}>
                     {t.teamName}
                   </Link>
-                  {t.escalations > 0 && <span className="text-[12px] font-medium text-chip-danger-ink">{plural(t.escalations, 'escalation')}</span>}
+                  {t.escalations > 0 && <span className="text-xs font-medium text-chip-danger-ink">{plural(t.escalations, 'escalation')}</span>}
                 </th>
                 <td className="max-w-[260px] px-3 py-2.5 text-left">
                   <span className="block truncate text-ink">
@@ -115,25 +127,25 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
                   )}
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.activeOrders} href={teamHref(t.teamId, 'board')} label={`Active orders: ${t.activeOrders}, ${t.teamName}`} />
+                  <Num n={t.activeOrders} href={teamHref(t.teamId, { tab: 'board' })} label={`Active orders: ${t.activeOrders}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.late} tone="danger" href={teamHref(t.teamId, 'attention')} label={`Late: ${t.late}, ${t.teamName}`} />
+                  <Num n={t.late} tone="danger" href={teamHref(t.teamId, LIST.late)} label={`Late: ${t.late}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.unassignedOver3h} tone="warn" href={teamHref(t.teamId, 'attention')} label={`Unassigned over 3 hours: ${t.unassignedOver3h}, ${t.teamName}`} />
+                  <Num n={t.unassignedOver3h} tone="warn" href={teamHref(t.teamId, LIST.unassignedOver3h)} label={`Unassigned over 3 hours: ${t.unassignedOver3h}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.atRisk} tone="warn" href={teamHref(t.teamId, 'board')} label={`At risk: ${t.atRisk}, ${t.teamName}`} />
+                  <Num n={t.atRisk} tone="warn" href={teamHref(t.teamId, LIST.atRisk)} label={`At risk: ${t.atRisk}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.qcWaiting} tone={t.qcOver8h > 0 ? 'warn' : undefined} href={teamHref(t.teamId, 'qc')} label={`QC waiting: ${t.qcWaiting}, ${t.teamName}`} />
+                  <Num n={t.qcWaiting} tone={t.qcOver8h > 0 ? 'warn' : undefined} href={teamHref(t.teamId, LIST.qcWaiting)} label={`QC waiting: ${t.qcWaiting}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.waitingOnOps ?? 0} tone="warn" href={teamHref(t.teamId)} label={`Waiting on Ops: ${t.waitingOnOps ?? 0}, ${t.teamName}`} />
+                  <Num n={t.waitingOnOps ?? 0} tone="warn" href={teamHref(t.teamId, LIST.waitingOnOps)} label={`Waiting on Ops: ${t.waitingOnOps ?? 0}, ${t.teamName}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={t.waitingOnSales ?? 0} href={teamHref(t.teamId)} label={`Waiting on Sales: ${t.waitingOnSales ?? 0}, ${t.teamName}`} />
+                  <Num n={t.waitingOnSales ?? 0} href={`/projects?team=${encodeURIComponent(t.teamId)}&status=open&waiting=sales`} label={`Waiting on Sales: ${t.waitingOnSales ?? 0}, ${t.teamName}`} />
                 </td>
                 <td className={cn('px-3 py-2.5 text-right whitespace-nowrap tabular-nums', t.peopleIn === 0 && t.people > 0 ? 'font-semibold text-chip-warn-ink' : 'text-ink')}>
                   {t.peopleIn} / {t.people}
@@ -162,7 +174,7 @@ function TeamTable({ teams }: { teams: OversightTeam[] }) {
 /** The weekly comparison: deliveries of the last 7 days per team, with last week's on-time figure beside it. */
 function WeekTable({ teams }: { teams: OversightTeam[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
+    <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <table aria-label="This week by team" className="w-full min-w-[560px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-line">
@@ -198,57 +210,71 @@ function WeekTable({ teams }: { teams: OversightTeam[] }) {
   );
 }
 
+/** ADR 0100: where the Manager must step in, from the same totals as the cards. */
+export const managerNeeds = (o: Oversight, noTeam: StatBox | null): Need[] => {
+  const t = o.totals;
+  const tickets = t.waitingOnOps ?? 0;
+  const most = (k: 'unassignedOver3h' | 'late') =>
+    [...o.teams]
+      .filter((x) => x[k] > 0)
+      .sort((a, b) => b[k] - a[k])
+      .slice(0, 2)
+      .map((x) => `${x.teamName} has ${x[k]}`)
+      .join(', ');
+  const box = (key: string) => managerBoxes(o).find((b) => b.key === key)?.href;
+  const first = o.escalations[0];
+  return [
+    { key: 'escalations', icon: Siren, count: t.escalations, text: count(t.escalations, 'Lead asked for your help', 'projects need your help'), detail: first ? [first.openedBy, first.teamName].filter(Boolean).join(', ') : null, href: deskHref({ tab: 'escalations' }) },
+    { key: 'unassigned', icon: Inbox, count: t.unassignedOver3h, text: count(t.unassignedOver3h, 'project is unassigned for over 3 hours', 'projects are unassigned for over 3 hours'), detail: most('unassignedOver3h'), href: box('unassigned') },
+    { key: 'noTeam', icon: FolderX, count: noTeam?.value ?? 0, text: count(noTeam?.value ?? 0, 'project has no Operation team yet', 'projects have no Operation team yet'), detail: noTeam?.hint, href: noTeam?.href },
+    { key: 'openTickets', icon: MessagesSquare, count: tickets, text: count(tickets, 'ticket waits on Operation', 'tickets wait on Operation'), detail: 'Sales is waiting for an answer.', href: deskHref(LIST.waitingOnOps) },
+    { key: 'late', icon: AlarmClock, count: t.late, text: count(t.late, 'project is late', 'projects are late'), detail: most('late'), href: box('late') },
+  ];
+};
+
 export function ManagerDashboard({ data }: { data: TeamDashboard & { oversight: Oversight } }) {
+  const greeting = useGreeting();
   const o = data.oversight;
   const teams = worstFirst(o.teams);
   const parents = [...new Set(o.teams.map((t) => t.parentName).filter((p): p is string => !!p))];
   const where = parents.length > 0 && parents.length <= 2 ? `${plural(o.teams.length, 'team')} under ${parents.join(' and ')}` : plural(o.teams.length, 'team');
-  const delivered = o.teams.some((t) => t.week.delivered > 0 || t.week.revisions > 0 || t.lastWeek.delivered > 0);
-  const urgent = o.totals.late + o.totals.atRisk;
   const noTeam = noTeamBox(useQuery({ queryKey: ['projects', 'counts', 'no-ops-team'], queryFn: () => api.request<StatusCounts>('/projects/counts?operationTeam=none') }).data);
   return (
     <div className="flex w-full flex-col gap-6">
-      <PageHeader title={DESK_TEXT.title} subtitle={`${where} · Watch the teams and step in on escalations. Leads assign and pass QC.`} />
+      <PageHeader title={greeting} subtitle={where} />
+      <NeedsNow needs={managerNeeds(o, noTeam)} />
       <StatBoxes boxes={[...managerBoxes(o), openTicketsBox(o), ...(noTeam ? [noTeam] : [])]} />
       <section id="teams" aria-labelledby="teams-heading" className="scroll-mt-6 space-y-3">
         <h2 id="teams-heading" className={heading}>
-          Teams <span className="font-sans text-[13px] font-medium text-ink-2">worst first · open a row for the team&apos;s Lead view</span>
+          Teams <span className="font-sans text-sm font-medium text-ink-2">worst first</span>
         </h2>
         <TeamTable teams={teams} />
       </section>
-      <EscalationsSection
-        escalations={o.escalations}
-        empty={
-          <>
-            No escalations
-            {urgent > 0 && (
-              <>
-                {' · '}
-                <a href="#teams" className={cn('rounded font-medium text-brand underline-offset-4 hover:underline', ring)}>
-                  {plural(urgent, 'order')} late or at risk → view
-                </a>
-              </>
-            )}
-          </>
-        }
+      <QuickLinks
+        links={[
+          { label: 'All projects', href: deskHref({ tab: 'mine' }) },
+          { label: 'Board', href: deskHref({ tab: 'board' }) },
+          { label: 'This week by team', href: deskHref({ tab: 'week' }) },
+        ]}
       />
-      {/* T-335: the same three tabs as a Lead, grouped by team. */}
-      <MyProjects />
-      <section aria-labelledby="week-heading" className="space-y-3">
-        <h2 id="week-heading" className={heading}>
-          This week by team <span className="font-sans text-[13px] font-medium text-ink-2">last 7 days</span>
-        </h2>
-        {delivered ? (
-          <WeekTable teams={teams} />
-        ) : (
-          <p data-empty-line className="rounded-xl bg-paper shadow-card px-4 py-2.5 text-sm text-ink-2">
-            Nothing delivered in the last 14 days ·{' '}
-            <a href="#teams" className={cn('rounded font-medium text-brand underline-offset-4 hover:underline', ring)}>
-              {plural(o.totals.activeOrders, 'active order')} → view
-            </a>
-          </p>
-        )}
-      </section>
+    </div>
+  );
+}
+
+/** T-380: the weekly comparison on its own page. */
+export function ManagerWeek({ data }: { data: TeamDashboard & { oversight: Oversight } }) {
+  const o = data.oversight;
+  const delivered = o.teams.some((t) => t.week.delivered > 0 || t.week.revisions > 0 || t.lastWeek.delivered > 0);
+  return (
+    <div className="flex w-full flex-col gap-5">
+      <PageHeader back={{ href: deskHref(), label: BACK_TO_DASHBOARD }} title="This week by team" subtitle="Last 7 days" />
+      {delivered ? (
+        <WeekTable teams={worstFirst(o.teams)} />
+      ) : (
+        <p data-empty-line className="rounded-xl bg-paper px-4 py-2.5 text-sm text-ink-2 shadow-card">
+          Nothing delivered in the last 14 days.
+        </p>
+      )}
     </div>
   );
 }

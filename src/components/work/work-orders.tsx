@@ -36,7 +36,7 @@ const LINK = cn('font-medium text-brand underline underline-offset-2', FOCUS);
 /** "All" and one chip per order; `value` null is All. Scrolls sideways on a phone. */
 export function OrderChips({ orders, value, onChange, className }: { orders: OrderRow[]; value: string | null; onChange: (orderId: string | null) => void; className?: string }) {
   const chip = (on: boolean) =>
-    cn('h-7 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium', on ? 'border-accent-bar bg-chip-done-bg text-chip-done-ink' : 'border-line bg-paper text-ink-2 hover:bg-surface', FOCUS);
+    cn('h-9 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold', on ? 'border-brand bg-brand-soft text-brand-pressed' : 'border-line bg-paper text-ink-2 hover:bg-surface', FOCUS);
   return (
     <div role="group" aria-label={ORDER_TEXT.heading} className={cn('mt-2 flex gap-1.5 overflow-x-auto pb-0.5', className)}>
       <button type="button" aria-pressed={value === null} onClick={() => onChange(null)} className={chip(value === null)}>
@@ -140,11 +140,11 @@ export function OrderThread({ projectId, order, view, focusId, actions }: { proj
 
   if (!page)
     return q.isError ? (
-      <p role="alert" className="py-10 text-center text-[14px] text-ink-2">
+      <p role="alert" className="py-10 text-center text-sm text-ink-2">
         {ORDER_TEXT.loadError}
       </p>
     ) : (
-      <p className="py-10 text-center text-[14px] text-ink-2">Loading…</p>
+      <p className="py-10 text-center text-sm text-ink-2">Loading…</p>
     );
   return (
     <>
@@ -163,10 +163,10 @@ export function OrdersSection({ data }: { data: OrdersView }) {
   if (data.orders.length === 0) return null;
   return (
     <details className="mt-2 rounded-lg bg-paper shadow-card">
-      <summary className={cn('cursor-pointer px-3 py-2 font-serif text-[15px] font-semibold text-ink', FOCUS)}>{ORDER_TEXT.heading}</summary>
+      <summary className={cn('cursor-pointer px-3 py-2 font-serif text-base font-semibold text-ink', FOCUS)}>{ORDER_TEXT.heading}</summary>
       <ul className="divide-y divide-line border-t border-line">
         {data.orders.map((o) => (
-          <li key={o.id} className="px-3 py-2 text-[13px] text-ink">
+          <li key={o.id} className="px-3 py-2 text-sm text-ink">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{panelLine1(o)}</span>
               {o.isCurrent && <Chip tone="done">{ORDER_TEXT.currentMark}</Chip>}
@@ -185,7 +185,7 @@ export function OrdersSection({ data }: { data: OrdersView }) {
           </li>
         ))}
       </ul>
-      {data.totalValueCents !== null && <p className="border-t border-line px-3 py-2 text-[13px] font-medium text-ink">{totalText(data.totalValueCents)}</p>}
+      {data.totalValueCents !== null && <p className="border-t border-line px-3 py-2 text-sm font-medium text-ink">{totalText(data.totalValueCents)}</p>}
     </details>
   );
 }

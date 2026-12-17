@@ -420,21 +420,76 @@ export const noteFor = (e: WorkEvent): { text: string; tone: NoteTone } | null =
 export const isTicketNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
   (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED') || (e.type === 'TICKET_OPENED' && e.meta?.type === 'THREAD');
 
+/**
+ * T-380: the few centred lines that stay between the messages: the ticket was closed, an issue was raised, a new
+ * order came in. Every other line (status, meetings, QC, opened, left, reopened) is in the Full log only.
+ */
+export const isChatNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
+  e.type === 'ISSUE_RAISED' || e.type === 'ORDER_ADDED' || (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED');
+
 /** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
 export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
+
+/** "IN_PROGRESS" as "In progress", for a value the log has no own words for. */
+const plainWords = (v: string): string => (v ? v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') : '');
+const withoutClock = (s: string): string => s.replace(/ · \d{1,2}:\d{2} [AP]M$/, '');
+
+const HOLD_END: Record<string, (name: string) => string> = {
+  TAKEN_OVER: (n) => `${n} took the profile over`,
+  END_SHIFT: (n) => `${n} ended the shift, so the profile is free`,
+  AUTO_SHIFT_END: () => 'The shift ended by itself, so the profile is free',
+};
+
+/** T-380: the Full log is the one place that keeps every event, so each one has words here, never an empty row. */
+const otherLogText = (e: WorkEvent): string => {
+  const line = withoutClock(metaStr(e, 'line'));
+  if (line) return line;
+  const name = e.actor ? firstName(e.actor) : 'Someone';
+  switch (e.type as string) {
+    case 'HOLD_STARTED':
+      return `${name} took the profile`;
+    case 'HOLD_ENDED':
+      return HOLD_END[metaStr(e, 'reason')]?.(name) ?? (e.actor ? `${name} released the profile` : 'The profile was released');
+    case 'TEAM_ASSIGNED':
+      return metaStr(e, 'teamName') ? `Team set to ${metaStr(e, 'teamName')}` : 'The Operation team was set';
+    case 'TEAM_CHANGED':
+      return 'The Operation team was changed';
+    case 'ASSIGNED':
+      return e.actor ? `${name} assigned the order` : 'The order was assigned';
+    case 'HELPER_ADDED':
+      return e.actor ? `${name} added a helper` : 'A helper was added';
+    case 'HELPER_REMOVED':
+      return e.actor ? `${name} removed a helper` : 'A helper was removed';
+    case 'AMOUNT_ADDED':
+      return `${name} added an amount`;
+    case 'ORDER_DATE_CHANGED':
+      return 'An order date was changed';
+    case 'STAGE_CHANGED': {
+      const to = plainWords(metaStr(e, 'to'));
+      return e.actor ? `${name} moved the order to ${to}` : `The order moved to ${to}`;
+    }
+    case 'QC_SENT_BACK':
+      return `${name} sent it back from QC${metaStr(e, 'notes') ? `: ${metaStr(e, 'notes')}` : ''}`;
+    case 'CLIENT_UPDATED':
+      return `${name} updated the client`;
+    default:
+      return plainWords(e.type as string);
+  }
+};
 
 const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
 /** One Full log row: what the person did, in plain words. */
 export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
   if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'));
   const note = noteFor(e);
-  if (note) return note.text;
+  if (note) return withoutClock(note.text);
   const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
   // T-326: a Daily log edited by its author inside the 15 minute window.
   if (e.type === 'POSTED' && e.meta?.edited === true) return `${who(e)} edited a ${kind}`;
   if (e.type === 'POSTED') return `${who(e)} ${FULL_LOG_WHAT.POSTED} a ${kind}`;
   if (e.type === 'CANCELLED') return `${who(e)} ${FULL_LOG_WHAT.CANCELLED} a ${kind}`;
-  return (logLine(e) ?? '').replace(/ · \d{1,2}:\d{2} [AP]M$/, '');
+  const own = logLine(e);
+  return own ? withoutClock(own) : otherLogText(e);
 };
 
 export const quote = (item: Item | undefined): string => {
@@ -464,7 +519,7 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
       if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });
       continue;
     }
-    const n = noteFor(e);
+    const n = isChatNote(e) ? noteFor(e) : null;
     if (n) rows.push({ at: e.at, note: { key: `e${e.id}`, text: n.text, tone: n.tone } });
   }
   // Same moment: the note first, so "Reopened by …" comes before the message that reopened it.

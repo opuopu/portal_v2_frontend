@@ -22,7 +22,7 @@ function LeadPicker({ id, picked, onPick, teamId, label = 'Team Lead (name or em
     return (
       <p className="text-sm">
         {picked.fullName} <span className="tabular-nums text-xs text-muted-foreground">{picked.employeeId}</span>{' '}
-        <button type="button" className="text-[13px] underline" onClick={() => onPick(null)}>
+        <button type="button" className="text-sm underline" onClick={() => onPick(null)}>
           Change
         </button>
       </p>
@@ -30,18 +30,18 @@ function LeadPicker({ id, picked, onPick, teamId, label = 'Team Lead (name or em
   }
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-[13px] font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
       <Input placeholder="Search by name or ID" id={id} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-      {search.length > 0 && search.length < 2 && <p className="text-[12px] text-ink-3">Type at least 2 characters.</p>}
-      {search.length >= 2 && candidates.isFetching && !candidates.data && <p className="text-[12px] text-ink-3">Searching…</p>}
+      {search.length > 0 && search.length < 2 && <p className="text-xs text-ink-3">Type at least 2 characters.</p>}
+      {search.length >= 2 && candidates.isFetching && !candidates.data && <p className="text-xs text-ink-3">Searching…</p>}
       {candidates.isError && (
-        <p role="alert" className="text-[12px] text-late-text">
+        <p role="alert" className="text-xs text-late-text">
           {errorText(candidates.error)}
         </p>
       )}
-      {search.length >= 2 && candidates.data?.length === 0 && <p className="text-[12px] text-ink-3">No one found. A person in another team must leave it first.</p>}
+      {search.length >= 2 && candidates.data?.length === 0 && <p className="text-xs text-ink-3">No one found. A person in another team must leave it first.</p>}
       <ul>
         {(candidates.data ?? []).map((c) => (
           <li key={c.id}>
@@ -93,16 +93,16 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptio
         if (name.trim() && (lead || leadOptional)) create.mutate();
       }}
     >
-      <p className="text-[13px] font-medium">Create team in {parentName}</p>
+      <p className="text-sm font-medium">Create team in {parentName}</p>
       <div className="space-y-1.5">
-        <label htmlFor={`team-name-${parentId}`} className="text-[13px] font-medium">
+        <label htmlFor={`team-name-${parentId}`} className="text-sm font-medium">
           Team name
         </label>
         <Input placeholder="Enter a name" id={`team-name-${parentId}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" />
       </div>
       <LeadPicker id={`team-lead-${parentId}`} picked={lead} onPick={setLead} label={leadOptional ? 'Leader (optional, name or employee ID)' : undefined} />
       {create.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(create.error)}
         </p>
       )}
@@ -150,10 +150,10 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
         if (lead) change.mutate();
       }}
     >
-      <p className="text-[13px] font-medium">{several ? `Add a leader to ${teamName}. The other leaders stay.` : hasLead ? `New Lead for ${teamName}` : `Add a Lead to ${teamName}`}</p>
+      <p className="text-sm font-medium">{several ? `Add a leader to ${teamName}. The other leaders stay.` : hasLead ? `New Lead for ${teamName}` : `Add a Lead to ${teamName}`}</p>
       <LeadPicker id={`lead-${teamId}`} picked={lead} onPick={setLead} teamId={teamId} />
       {change.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(change.error)}
         </p>
       )}
