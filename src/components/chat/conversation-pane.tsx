@@ -236,7 +236,7 @@ function HeaderMenu({ c, onInfo, onShared }: { c: Conversation; onInfo: () => vo
 
 /** Line two of the header: members, team, who is online. */
 function HeaderLine({ children }: { children: React.ReactNode }) {
-  return <p className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">{children}</p>;
+  return <p className="flex items-center gap-1.5 text-sm leading-5 text-muted-foreground">{children}</p>;
 }
 
 /**
@@ -248,7 +248,7 @@ function TypingLine({ c, myId }: { c: Conversation; myId: string }) {
   const text = typingText(typing);
   return (
     <div role="status" aria-live="polite" className="pointer-events-none absolute bottom-full left-0 right-0 flex px-4 pb-1">
-      {text && <span className="truncate rounded-full bg-surface px-3 py-0.5 text-[13px] text-accent-bar">{text}</span>}
+      {text && <span className="truncate rounded-full bg-surface px-3 py-0.5 text-sm text-accent-bar">{text}</span>}
     </div>
   );
 }

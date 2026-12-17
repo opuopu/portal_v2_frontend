@@ -253,7 +253,7 @@ function InfoDialog({ m, onClose }: { m: Message; onClose: () => void }) {
 
 function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" role="menuitem" className="block w-full px-6 py-2.5 text-left text-[14.5px] leading-5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring" onClick={onClick}>
+    <button type="button" role="menuitem" className="block w-full px-6 py-2.5 text-left text-sm leading-5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring" onClick={onClick}>
       {children}
     </button>
   );
@@ -355,7 +355,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
       <div className={cn('flex w-full items-start gap-2', mine && 'justify-end')}>
         {selecting && <input type="checkbox" aria-label="Select message" checked={picked} onChange={() => ctx.toggleSelect(m.id)} onClick={(e) => e.stopPropagation()} className="mt-2 h-[18px] w-[18px] shrink-0 accent-brand" />}
       {!mine && (
-        <span aria-hidden className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper text-[11px] font-medium text-ink-2', !showSender && 'invisible')}>
+        <span aria-hidden className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper text-xs font-medium text-ink-2', !showSender && 'invisible')}>
           {initialsOf(m.sender.fullName)}
         </span>
       )}
@@ -381,7 +381,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
           onTouchEnd={stopPress}
           onTouchMove={stopPress}
           className={cn('bubble-shadow relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 text-sm leading-[1.45] text-chat-text [overflow-wrap:anywhere]', mine ? 'bg-bubble-out' : 'bg-paper', startsRun && (mine ? 'rounded-tr-none' : 'rounded-tl-none'), !mine && m.mentionIds.includes(ctx.myId) && 'outline outline-1 outline-brand', m.pinned && 'border-l-4 border-l-accent-bar')}>
-          {showSender && !mine && <span className="block pr-6 text-[12.5px] leading-[1.4] font-medium" style={{ color: nameColour(m.sender.id) }}>{m.sender.fullName}</span>}
+          {showSender && !mine && <span className="block pr-6 text-xs leading-[1.4] font-medium" style={{ color: nameColour(m.sender.id) }}>{m.sender.fullName}</span>}
           {m.forwarded && !m.deleted && <span className="mb-0.5 block text-xs italic text-bubble-meta">Forwarded</span>}
           {m.replyTo && !m.deleted && (
             <button
@@ -391,7 +391,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
               style={{ borderLeftColor: nameColour(m.replyTo.sender.id) }}
               onClick={() => ctx.jumpTo(m.replyTo!.id)}
             >
-              <span className="block text-[13px] font-medium" style={{ color: nameColour(m.replyTo.sender.id) }}>{m.replyTo.sender.id === ctx.myId ? 'You' : m.replyTo.sender.fullName}</span>
+              <span className="block text-sm font-medium" style={{ color: nameColour(m.replyTo.sender.id) }}>{m.replyTo.sender.id === ctx.myId ? 'You' : m.replyTo.sender.fullName}</span>
               <span className="block truncate">{m.replyTo.deleted ? 'This message was deleted' : m.replyTo.body}</span>
             </button>
           )}
@@ -412,7 +412,7 @@ export function MessageItem({ message: m, mine, showSender, startsRun = showSend
             </>
           )}
           {!editing && (
-            <p className={cn('flex items-center justify-end gap-1.5 text-[11px] text-bubble-meta', inlineMeta ? 'absolute right-[9px] bottom-1' : '-mb-0.5 mt-0.5')}>
+            <p className={cn('flex items-center justify-end gap-1.5 text-xs text-bubble-meta', inlineMeta ? 'absolute right-[9px] bottom-1' : '-mb-0.5 mt-0.5')}>
               {ctx.starred.has(m.id) && !m.deleted && <Star aria-label="Starred" role="img" className="h-3 w-3 fill-current" />}
               {m.pinned && <span>pinned</span>}
               {m.editedAt && !m.deleted && (
@@ -481,7 +481,7 @@ export function PendingItem({ pending, startsRun = false, onRetry, onDiscard }: 
             <Linkified text={pending.body} />
           </p>
         )}
-        <p className="mt-1 flex items-center justify-end gap-2 text-[11px]">
+        <p className="mt-1 flex items-center justify-end gap-2 text-xs">
           {failed ? (
             <>
               <span role="alert" className="text-late-text">

@@ -3,7 +3,10 @@
 import { AiSettings } from '@/components/ai/ai-settings';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/display';
+import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 import { Field } from '@/components/auth/field';
 import { ApiError, api as defaultApi, type ApiClient } from '@/lib/api';
 import { useAccess, type Access } from '@/lib/auth/access';
@@ -72,9 +75,9 @@ function ShiftForm({ idPrefix, initial, busy, error, onSave, onCancel }: { idPre
         <Field id={`${idPrefix}-start`} label="Start" type="time" value={draft.startTime} onChange={set('startTime')} />
         <Field id={`${idPrefix}-end`} label="End" type="time" value={draft.endTime} onChange={set('endTime')} />
       </div>
-      {endsNextDay(draft) && <p className="text-[13px] text-ink-2">This shift ends the next day.</p>}
+      {endsNextDay(draft) && <p className="text-sm text-ink-2">This shift ends the next day.</p>}
       {shown && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {shown}
         </p>
       )}
@@ -131,15 +134,18 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
 
   return (
     <section className="space-y-3" aria-labelledby="shift-times-heading">
-      <h2 id="shift-times-heading">Shift times</h2>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 id="shift-times-heading">Shift times</h2>
+        <p className="text-sm text-ink-2">When each shift starts and ends</p>
+      </div>
       {list.isError ? (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {TEXT.loadFailed}
         </p>
       ) : list.isLoading ? (
-        <p className="text-[13px] text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="text-[13px] text-ink-2">No shifts yet.</p>
+        <p className="text-sm text-ink-2">No shifts yet.</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((s) =>
@@ -163,15 +169,15 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
                 />
               </li>
             ) : (
-              <li key={s.id} className="flex items-center justify-between gap-4 px-4 py-3">
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm text-ink">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-ink">
                     {s.name}
-                    {!s.isActive && <span className="text-ink-2"> · Off</span>}
+                    {!s.isActive && <Chip>Off</Chip>}
                   </p>
-                  <p className="text-[13px] text-ink-2">
+                  <p className="text-xs text-ink-2">
                     {shiftHint(s)}
-                    {endsNextDay(s) && ' · ends the next day'}
+                    {endsNextDay(s) && ', ends the next day'}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -188,12 +194,12 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
         </ul>
       )}
       {rowError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {rowError}
         </p>
       )}
       {saved && (
-        <p role="status" className="text-[13px] text-ink-2">
+        <p role="status" className="text-sm text-ink-2">
           Saved.
         </p>
       )}
@@ -203,6 +209,7 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
         </div>
       ) : (
         <Button type="button" variant="outline" disabled={busy || !list.isSuccess} onClick={() => start('new')}>
+          <Plus aria-hidden className="h-4 w-4" />
           Add shift
         </Button>
       )}
@@ -216,14 +223,23 @@ export function SettingsPage({ client = defaultApi }: { client?: ApiClient }) {
   const hours = useTicketHours(client, !access.isLoading);
   if (access.isLoading) return null;
   const shifts = mayEditShifts(access.data);
+  // T-337: no AI settings while FEATURE_AI is off (the /ai routes answer 403).
+  const ai = access.data?.systemRole === 'SUPER_ADMIN' && featuresOf(access.data).ai;
   const noHours = hours.isError && isForbidden(hours.error);
   return (
-    <div className="max-w-md space-y-10">
-      <h1>Settings</h1>
-      {shifts && <ShiftTimes client={client} />}
-      {/* T-337: no AI settings while FEATURE_AI is off (the /ai routes answer 403). */}
-      {access.data?.systemRole === 'SUPER_ADMIN' && featuresOf(access.data).ai && <AiSettings />}
-      <TicketHours client={client} canEdit={mayEditTicketHours(access.data)} />
+    <div className="space-y-6">
+      <PageHeader back={BACK_TO_MORE} title="Settings" subtitle={shifts ? 'Shift times and ticket hours.' : 'The hours your Super Admin set for tickets.'} />
+      <div className={shifts || ai ? 'grid items-start gap-8 lg:grid-cols-2' : 'max-w-2xl'}>
+        {(shifts || ai) && (
+          <div className="min-w-0 space-y-8">
+            {shifts && <ShiftTimes client={client} />}
+            {ai && <AiSettings />}
+          </div>
+        )}
+        <div className="min-w-0">
+          <TicketHours client={client} canEdit={mayEditTicketHours(access.data)} />
+        </div>
+      </div>
       {!shifts && noHours && <p className="text-sm text-ink-2">{TEXT.notAllowed}</p>}
     </div>
   );

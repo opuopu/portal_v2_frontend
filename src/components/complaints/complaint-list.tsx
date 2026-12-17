@@ -6,6 +6,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { useSession } from '@/lib/auth/session';
+import { MessageSquareWarning, Plus } from 'lucide-react';
+import { Dialog } from '@/components/ui/dialog';
+import { Chip, type ChipTone } from '@/components/ui/display';
+import { EmptyCard } from '@/components/ui/feedback';
+import { BACK_TO_MORE, FilterPills, PageHeader } from '@/components/ui/page';
+import { FilterPick } from '@/components/ui/pick-pill';
 import { Button } from '@/components/ui/button';
 import { Pager } from '@/components/pager';
 import { SelectField } from '@/components/update-sheet/text-area';
@@ -14,6 +20,8 @@ import { attachmentName, openAttachment } from '@/lib/update-sheet/files';
 import { STATUSES, formatDateTime, priorityLabel, statusLabel, type Complaint, type PageMeta } from '@/lib/ops/types';
 
 const LIMIT = 20;
+const STATUS_TONE: Record<string, ChipTone> = { OPEN: 'warn', IN_PROGRESS: 'ack', RESOLVED: 'done', REJECTED: 'neutral' };
+const PRIORITY_TONE: Record<string, ChipTone> = { HIGH: 'danger', MEDIUM: 'warn', LOW: 'neutral' };
 
 function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: boolean }) {
   const { user } = useSession();
@@ -37,24 +45,24 @@ function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: b
   const error = change.error ?? remove.error ?? download.error;
 
   return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="block w-full space-y-1 px-4 py-3 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <span className="text-sm font-medium">{complaint.subject}</span>
-          <span className="tabular-nums text-xs text-muted-foreground">{complaint.uniqueId}</span>
-        </span>
-        <span className="block text-[13px] text-ink-2">
-          {statusLabel(complaint.status)} · {priorityLabel(complaint.priority)} priority
-          {manager ? ` · from ${complaint.creator?.fullName ?? 'Unknown'}` : ''} · {formatDateTime(complaint.createdAt)}
-        </span>
-      </button>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="text-sm font-semibold [overflow-wrap:anywhere] text-ink">{complaint.subject}</p>
+        <p className="mt-0.5 text-xs text-ink-2">
+          {complaint.uniqueId}
+          {manager ? `, from ${complaint.creator?.fullName ?? 'Unknown'}` : ''}, {formatDateTime(complaint.createdAt)}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <Chip tone={PRIORITY_TONE[complaint.priority]}>{`${priorityLabel(complaint.priority)} priority`}</Chip>
+        <Chip tone={STATUS_TONE[complaint.status]}>{statusLabel(complaint.status)}</Chip>
+      </div>
+      <Button type="button" size="sm" variant="outline" aria-label={`View details of ${complaint.subject}`} onClick={() => setOpen(true)}>
+        View details
+      </Button>
       {open && (
-        <div className="space-y-4 border-t border-line px-4 py-4">
+        <Dialog wide title={complaint.subject} subtitle={`${complaint.uniqueId}, ${priorityLabel(complaint.priority)} priority, ${statusLabel(complaint.status)}`} onClose={() => setOpen(false)}>
+        <div className="space-y-4">
           <SafeHtml html={complaint.message} />
           {complaint.supportingDocs.length > 0 && (
             <ul className="space-y-1">
@@ -68,8 +76,8 @@ function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: b
             </ul>
           )}
           {complaint.resolvedAt && (
-            <p className="text-[13px] text-ink-2">
-              Closed by {complaint.resolvedBy?.fullName ?? 'a manager'} · {formatDateTime(complaint.resolvedAt)}
+            <p className="text-sm text-ink-2">
+              Closed by {complaint.resolvedBy?.fullName ?? 'a manager'}, {formatDateTime(complaint.resolvedAt)}
             </p>
           )}
           {manager && !closed && (
@@ -102,11 +110,12 @@ function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: b
             </div>
           )}
           {error && (
-            <p role="alert" className="text-[13px] text-late-text">
+            <p role="alert" className="text-sm text-late-text">
               {error.message}
             </p>
           )}
         </div>
+        </Dialog>
       )}
     </li>
   );
@@ -132,61 +141,48 @@ export function ComplaintList() {
   const rows = list.data?.data ?? [];
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Complaints</h1>
-        {access.data && access.data.systemRole !== 'VIEWER' && (
-          <Button asChild>
-            <Link href="/more/complaints/new">Raise a complaint</Link>
-          </Button>
-        )}
-      </div>
+    <section className="space-y-5">
+      <PageHeader
+        back={BACK_TO_MORE}
+        title="Complaints"
+        subtitle={isManager ? 'Complaints from the team. Open one to answer it.' : 'Raise a complaint and follow what happens to it.'}
+        actions={
+          access.data &&
+          access.data.systemRole !== 'VIEWER' && (
+            <Button asChild>
+              <Link href="/more/complaints/new">
+                <Plus aria-hidden className="h-4 w-4" />
+                Raise a complaint
+              </Link>
+            </Button>
+          )
+        }
+      />
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        {isManager ? (
-          <div role="group" aria-label="Which complaints" className="flex gap-1">
-            {(
-              [
-                ['mine', 'My complaints'],
-                ['all', 'All complaints'],
-              ] as const
-            ).map(([k, l]) => (
-              <Button
-                key={k}
-                type="button"
-                size="sm"
-                variant={view === k ? 'outline' : 'ghost'}
-                aria-pressed={view === k}
-                onClick={() => {
-                  setScope(k);
-                  setPage(1);
-                }}
-              >
-                {l}
-              </Button>
-            ))}
-          </div>
-        ) : (
-          <span />
-        )}
-        <div className="w-44">
-          <SelectField
-            id="complaint-status"
-            label="Status"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {isManager && (
+          <FilterPills<'mine' | 'all'>
+            label="Which complaints"
+            value={view}
+            onChange={(k) => {
+              setScope(k);
               setPage(1);
             }}
-          >
-            <option value="">All</option>
-            {STATUSES.map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </SelectField>
-        </div>
+            options={[
+              { value: 'mine', label: 'My complaints' },
+              { value: 'all', label: 'All complaints' },
+            ]}
+          />
+        )}
+        <FilterPick
+          label="Status"
+          value={status}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
+          options={STATUSES.map(([value, label]) => ({ value, label }))}
+        />
       </div>
 
       {list.isLoading && <p className="text-muted-foreground">Loading…</p>}
@@ -196,16 +192,19 @@ export function ComplaintList() {
         </p>
       )}
       {list.isSuccess && rows.length === 0 && (
-        <p className="text-muted-foreground">
-          {status
-            ? 'No complaints with this status. Choose All to see the rest.'
-            : view === 'all'
-              ? 'No complaints have been raised yet.'
-              : 'You have not raised a complaint. Use Raise a complaint if something needs attention.'}
-        </p>
+        <EmptyCard
+          icon={MessageSquareWarning}
+          text={
+            status
+              ? 'No complaints with this status. Choose All to see the rest.'
+              : view === 'all'
+                ? 'No complaints have been raised yet.'
+                : 'You have not raised a complaint. Use Raise a complaint if something needs attention.'
+          }
+        />
       )}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line">
+        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((c) => (
             <ComplaintRow key={c.id} complaint={c} manager={view === 'all' && isManager} />
           ))}

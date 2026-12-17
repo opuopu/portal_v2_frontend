@@ -30,7 +30,7 @@ const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:
 const toneOf = (tone: Tone | undefined, n: number): Tone | null => (tone && n > 0 ? tone : null);
 const toneInk = (tone: Tone | null) => (tone === 'danger' ? 'text-chip-danger-ink' : tone === 'warn' ? 'text-mine-text' : 'text-ink');
 // The big number of a stat card: coloured only on the urgent cards (Late in red, Waiting on me in orange).
-const statInk = (tone: Tone | null) => (tone === 'danger' ? 'text-late' : tone === 'warn' ? 'text-mine' : 'text-ink');
+const statInk = (tone: Tone | null) => (tone === 'danger' ? 'text-late-text' : tone === 'warn' ? 'text-sun-ink' : 'text-ink');
 const toneBg = (tone: Tone | null, base: string) => (tone === 'danger' ? 'bg-late-tint' : tone === 'warn' ? 'bg-mine-tint' : base);
 const money = (v: DashboardCounts['valueCents']) => formatMoney(v === null || v === undefined ? null : String(v));
 
@@ -49,34 +49,28 @@ const BOX_TINT: Record<BoxKey, string> = { openProjects: STAT_TINT.neutral, runn
 export type BoxAction = (team: DashboardTeam, box: BoxKey) => boolean;
 
 /**
- * One box as a white card with the card shadow and no border. `small` is the variant inside a team card. A linked box answers hover;
- * `current` marks the box whose list is on screen.
+ * ADR 0100: one figure of a strip. The strip (statGrid) is the card; a figure is a plain cell in it. `small` is the variant
+ * inside a team card. A linked figure answers hover; `current` marks the one whose list is on screen.
  */
 export const statBoxClass = ({ small = false, link = false, current = false }: { small?: boolean; link?: boolean; current?: boolean } = {}) =>
   cn(
-    'flex min-w-0 flex-col justify-between rounded-2xl text-left',
-    small ? 'min-h-[104px] gap-2 p-4' : 'min-h-[120px] gap-3 p-5',
-    'bg-paper shadow-card',
-    current && 'ring-2 ring-ink',
+    'flex min-w-0 flex-col rounded-xl text-left',
+    small ? 'gap-1 p-3' : 'gap-1.5 px-4 py-3.5',
+    current && 'bg-brand-soft',
     link && !current && 'hover:bg-surface-2',
     link && ring,
   );
 
-/** The inside of one box: the label with the icon in a round tinted chip, then the big number and a small hint under it. */
-export function StatBody({ value, label, hint, icon: Icon, tint, tone, small = false, compact = false }: { value: React.ReactNode; label: string; hint?: string | null; icon: LucideIcon; tint: string; tone: Tone | null; small?: boolean; /** A long value (money): one step smaller. */ compact?: boolean }) {
+/** The inside of one figure: the label, the big number and a small hint under it. */
+export function StatBody({ value, label, hint, tone, small = false, compact = false }: { value: React.ReactNode; label: string; hint?: string | null; icon: LucideIcon; tint: string; tone: Tone | null; small?: boolean; /** A long value (money): one step smaller. */ compact?: boolean }) {
   return (
     <>
-      <span className="flex items-start justify-between gap-2">
-        <span className="min-w-0 pt-1 text-[12px] leading-snug font-semibold text-ink-2">{label}</span>
-        <span aria-hidden className={cn('flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full', tint)}>
-          <Icon strokeWidth={1.75} className="stat-dot" />
-        </span>
-      </span>
+      <span className="block min-w-0 text-sm leading-snug font-semibold text-ink">{label}</span>
       <span className="block min-w-0">
-        <span data-stat-value className={cn('block truncate font-extrabold tabular-nums leading-none tracking-[-0.03em]', small || compact ? 'text-[26px]' : 'text-[32px]', statInk(tone))}>
+        <span data-stat-value className={cn('block truncate font-semibold font-display tabular-nums leading-none tracking-[-0.03em]', small || compact ? 'text-[24px]' : 'text-[28px]', statInk(tone))}>
           {value}
         </span>
-        {hint && <span className="mt-1.5 block truncate text-[12px] text-ink-3">{hint}</span>}
+        {hint && <span className="mt-1.5 block text-xs leading-snug text-ink-2">{hint}</span>}
       </span>
     </>
   );
@@ -135,7 +129,7 @@ export function StatBoxes({ boxes, label = 'Summary', className }: { boxes: Stat
   );
 }
 
-export const statGrid = (n: number) => cn('grid grid-cols-2 gap-4', n > 6 ? 'md:grid-cols-4 xl:grid-cols-7' : n > 5 ? 'md:grid-cols-3 lg:grid-cols-6' : n === 5 ? 'md:grid-cols-3 lg:grid-cols-5' : n === 3 ? 'md:grid-cols-3' : 'md:grid-cols-4');
+export const statGrid = (n: number) => cn('grid grid-cols-2 gap-1 rounded-2xl bg-paper p-2 shadow-card', n > 6 ? 'md:grid-cols-4 xl:grid-cols-7' : n > 5 ? 'md:grid-cols-3 lg:grid-cols-6' : n === 5 ? 'md:grid-cols-3 lg:grid-cols-5' : n === 3 ? 'md:grid-cols-3' : 'md:grid-cols-4');
 const gridOf = statGrid;
 
 /** Whether the viewer can open the Ops desk; when not, Operation boxes link to the team's open projects instead. */
@@ -169,7 +163,7 @@ function TeamCard({ team, onBox, current, currentBox, showValue, boxes, small }:
     <li className="space-y-3" aria-label={team.teamName} data-current={current || undefined}>
       <div className="min-w-0 px-1">
         <h3 className="truncate text-base font-bold text-ink">{team.teamName}</h3>
-        {team.parentName && <p className="truncate text-[12px] text-ink-3">{team.parentName}</p>}
+        {team.parentName && <p className="truncate text-xs text-ink-3">{team.parentName}</p>}
       </div>
       <div className={gridOf(boxes.length + (showValue ? 1 : 0))}>
         {boxes.map((b) => {
@@ -216,9 +210,9 @@ function Totals({ totals, count, showValue, boxes }: { totals: DashboardCounts; 
 
 /** One side as a table: a row per team, a column per figure. Reads faster than boxes when there are many teams. */
 function TeamTable({ label, teams, onBox, showValue, boxes }: { label: string; teams: DashboardTeam[]; onBox?: BoxAction; showValue: boolean; boxes: Box[] }) {
-  const th = 'px-3 py-2 text-right text-[12px] font-semibold whitespace-nowrap text-ink-2';
+  const th = 'px-3 py-2 text-right text-xs font-semibold whitespace-nowrap text-ink-2';
   return (
-    <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
+    <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <table aria-label={label} className="w-full min-w-[640px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-line">
@@ -242,7 +236,7 @@ function TeamTable({ label, teams, onBox, showValue, boxes }: { label: string; t
             <tr key={t.teamId} className="border-b border-line last:border-b-0 hover:bg-surface">
               <th scope="row" className="max-w-[260px] px-3 py-2 text-left font-normal">
                 <span className="block truncate font-semibold text-ink">{t.teamName}</span>
-                {t.parentName && <span className="block truncate text-[12px] text-ink-3">{t.parentName}</span>}
+                {t.parentName && <span className="block truncate text-xs text-ink-3">{t.parentName}</span>}
               </th>
               {boxes.map((b) => {
                 const n = t[b.key] ?? 0;
@@ -253,7 +247,7 @@ function TeamTable({ label, teams, onBox, showValue, boxes }: { label: string; t
                       team={t}
                       box={b}
                       onBox={onBox}
-                      className={cn('inline-block min-w-9 rounded-md px-2 py-1 text-center text-[15px] font-semibold tabular-nums hover:underline', toneBg(tone, 'hover:bg-subtle'), n === 0 && !tone ? 'text-ink-3' : toneInk(tone), ring)}
+                      className={cn('inline-block min-w-9 rounded-md px-2 py-1 text-center text-base font-semibold tabular-nums hover:underline', toneBg(tone, 'hover:bg-subtle'), n === 0 && !tone ? 'text-ink-3' : toneInk(tone), ring)}
                     >
                       {n}
                     </Figure>
@@ -309,7 +303,7 @@ export function TeamSummary({
     <section aria-label="Team summary" className={cn('flex flex-col gap-6', className)}>
       {many && <Totals totals={data.totals} count={data.teams.length} showValue={showValue} boxes={list} />}
       {foldable && (
-        <button type="button" aria-expanded={open} onClick={() => setShown((v) => !v)} className={cn('inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-ink-2 hover:bg-subtle hover:text-ink', ring)}>
+        <button type="button" aria-expanded={open} onClick={() => setShown((v) => !v)} className={cn('inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm font-medium text-ink-2 hover:bg-subtle hover:text-ink', ring)}>
           <ChevronDown aria-hidden className={cn('h-4 w-4 text-icon', open && 'rotate-180')} />
           {open ? 'Hide teams' : `Show all ${data.teams.length} teams`}
         </button>
@@ -318,7 +312,7 @@ export function TeamSummary({
         groups.map((g) => (
           <div key={g.side} className="space-y-3">
             {many && (
-              <h2 className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">
+              <h2 className="px-1 font-display text-base font-semibold text-ink">
                 {g.label} <span className="font-normal text-ink-3">· {g.teams.length}</span>
               </h2>
             )}

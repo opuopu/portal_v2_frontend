@@ -20,8 +20,8 @@ export function ProjectChips({ p, side, className }: { p: Flags; side: Side | nu
   if (!amber && !grey) return null;
   return (
     <span className={cn('flex flex-wrap items-center gap-1', className)}>
-      {amber && <span className="rounded-full bg-chip-danger-bg px-2 py-[1px] text-[11px] font-semibold text-chip-danger-ink">Amount missing in KAM sheet</span>}
-      {grey && <span className="rounded-full bg-subtle px-2 py-[1px] text-[11px] font-semibold text-ink-2">No team assigned yet</span>}
+      {amber && <span className="rounded-full bg-chip-danger-bg px-2 py-[1px] text-xs font-semibold text-chip-danger-ink">Amount missing in KAM sheet</span>}
+      {grey && <span className="rounded-full bg-subtle px-2 py-[1px] text-xs font-semibold text-ink-2">No team assigned yet</span>}
     </span>
   );
 }
@@ -43,7 +43,7 @@ export function KamSyncWarning() {
   if (!superAdmin || !q.data?.failingSince) return null;
   const last = q.data.lastSuccessAt ? ` · last success ${clock(q.data.lastSuccessAt)}` : '';
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-center gap-x-3 bg-chip-danger-bg px-4 py-1 text-center text-[13px] text-chip-danger-ink">
+    <div role="alert" className="flex flex-wrap items-center justify-center gap-x-3 bg-chip-danger-bg px-4 py-1 text-center text-sm text-chip-danger-ink">
       <span>{`KAM sync failing since ${clock(q.data.failingSince)}${last}`}</span>
       <Link href="/more/sync-log" className="font-semibold underline">
         Sync log
@@ -83,7 +83,7 @@ export function ChangeTeamDialog({
   };
   return (
     <Dialog title="Change team" onClose={onClose}>
-      <label className="flex flex-col gap-1 text-[14px] text-ink">
+      <label className="flex flex-col gap-1 text-sm text-ink">
         Operation team
         <select aria-label="Team" value={pick} onChange={(e) => setPick(e.target.value)} className="h-10 rounded-lg border border-line bg-paper px-3">
           <option value="">Pick a team</option>
@@ -95,15 +95,15 @@ export function ChangeTeamDialog({
         </select>
       </label>
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {error}
         </p>
       )}
       <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="h-10 rounded-full border border-line bg-paper px-4 text-[14px]">
+        <button type="button" onClick={onClose} className="h-11 rounded-md border border-line bg-paper px-4 text-sm">
           Cancel
         </button>
-        <button type="button" disabled={busy || !pick || pick === currentId} onClick={() => void save()} className="h-10 rounded-full bg-brand px-4 text-[14px] font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={busy || !pick || pick === currentId} onClick={() => void save()} className="h-11 rounded-md bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">
           Save team
         </button>
       </div>

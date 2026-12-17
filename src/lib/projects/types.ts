@@ -79,4 +79,8 @@ export const deadlineLabel = (iso: string | null, now: Date = new Date()): { tex
   return diff < 0 ? { text: `Late by ${text}`, late: true } : { text: `In ${text}`, late: false };
 };
 
+/** A finished project is never late: no label for Delivered, a dash for Cancelled (audit 3.1). */
+export const projectDeadline = (p: { deadlineAt: string | null; status: ProjectStatus }, now: Date = new Date()): { text: string; late: boolean } =>
+  p.status === 'DELIVERED' ? { text: 'Delivered', late: false } : p.status === 'CANCELLED' ? { text: '—', late: false } : deadlineLabel(p.deadlineAt, now);
+
 export const isWebUrl = (u: string) => /^https?:\/\//i.test(u);

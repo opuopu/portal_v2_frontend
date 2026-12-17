@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,14 +15,25 @@ const ok = (data: unknown, meta?: unknown) => json(200, { success: true, data, m
 type Call = { path: string; method: string; body: unknown };
 let calls: Call[] = [];
 let caps: Record<string, boolean> = {};
+const ADMIN_OPTIONS = {
+  teams: [{ id: 't1', name: 'Alpha' }, { id: 't2', name: 'Beta' }],
+  moveTeams: [{ id: 't1', name: 'Alpha' }, { id: 't2', name: 'Beta' }],
+  canAddWithoutTeam: true,
+  canSetOpsTeam: true,
+  unassigned: [{ id: 'p2', name: 'lonely fiverr', projectCount: 3 }],
+};
+let options: typeof ADMIN_OPTIONS = ADMIN_OPTIONS;
+let added = { added: [{ id: 'p9', name: 'x' }], alreadyHere: [] as { id: string; name: string }[], alreadyAssigned: [] as { id: string; name: string; teamName: string }[], linkedProjects: 3 };
 
 const ROWS = [
-  { id: 'p1', name: 'app cake fiverr', aliases: ['app_cake'], team: { id: 't1', name: 'Alpha' }, projectCount: 4, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-02T10:00:00Z', canDelete: false },
-  { id: 'p2', name: 'lonely fiverr', aliases: [], team: null, projectCount: 0, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-01T10:00:00Z', canDelete: true },
+  { id: 'p1', name: 'app cake fiverr', aliases: ['app_cake'], team: { id: 't1', name: 'Alpha' }, projectCount: 4, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-02T10:00:00Z', canDelete: false, canMove: true },
+  { id: 'p2', name: 'lonely fiverr', aliases: [], team: null, projectCount: 0, createdAt: '2026-11-01T10:00:00Z', updatedAt: '2026-11-01T10:00:00Z', canDelete: true, canMove: true },
 ];
 
 beforeEach(() => {
   calls = [];
+  options = ADMIN_OPTIONS;
+  added = { added: [{ id: 'p9', name: 'x' }], alreadyHere: [], alreadyAssigned: [], linkedProjects: 3 };
   caps = { canManageProfiles: true, canSeeNoTeamProjects: true };
   vi.stubGlobal(
     'fetch',
@@ -32,7 +43,8 @@ beforeEach(() => {
       const method = init?.method ?? 'GET';
       calls.push({ path, method, body });
       if (path === '/auth/me/access') return ok({ systemRole: 'USER', menu: [], toolPermissions: [], capabilities: caps });
-      if (path === '/profile-stations/teams') return ok({ teams: [{ id: 't1', name: 'Alpha' }, { id: 't2', name: 'Beta' }] });
+      if (path === '/profiles/options') return ok(options);
+      if (/^\/teams\/[^/]+\/profiles$/.test(path)) return ok(added);
       if (path.startsWith('/profiles/manage')) return ok(ROWS, { limit: 50, nextCursor: null });
       if (path.startsWith('/profiles/log')) return ok([], { limit: 20, nextCursor: null });
       if (path === '/profiles/assign') return ok({ moved: [{ id: 'p1' }, { id: 'p2' }], alreadyHere: [], linkedProjects: 3 });
@@ -51,20 +63,67 @@ afterEach(() => {
 const wrap = (ui: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
 
+/** Opens a row's ⋯ menu and returns its items. */
+const menuOf = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+  const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  return items;
+};
+
+describe('ADR 0098 · Add profile', () => {
+  it('offers the free KAM names, adds to the chosen team and reports the linked projects', async () => {
+    wrap(<ProfilesPage />);
+    await screen.findByText('app cake fiverr');
+    fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: /lonely fiverr/ }));
+    // It exists already, so it needs a team.
+    expect((dialog.getByRole('button', { name: 'Add profile' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Sales team'), { target: { value: 't2' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add profile' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toEqual({ path: '/teams/t2/profiles', method: 'POST', body: { names: 'lonely fiverr' } }));
+    expect(await screen.findByText('lonely fiverr added to Beta. 3 projects linked.')).toBeTruthy();
+  });
+
+  it('warns when no KAM project uses a new name', async () => {
+    added = { ...added, linkedProjects: 0 };
+    wrap(<ProfilesPage />);
+    await screen.findByText('app cake fiverr');
+    fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Profile name'), { target: { value: 'typo_fiverr' } });
+    fireEvent.change(dialog.getByLabelText('Sales team'), { target: { value: 't1' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add profile' }));
+    expect(await screen.findByText(/No KAM project uses this name yet/)).toBeTruthy();
+  });
+
+  it('a Lead gets the own team only: no move, no bulk assign, no Unassigned filter', async () => {
+    options = { teams: [{ id: 't1', name: 'Alpha' }], moveTeams: [], canAddWithoutTeam: false, canSetOpsTeam: false, unassigned: [] };
+    wrap(<ProfilesPage />);
+    await screen.findByText('app cake fiverr');
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add profile' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(menuOf('app cake fiverr')).toEqual(['Rename', 'Remove from Alpha']);
+    expect(screen.queryByLabelText('Unassigned')).toBeNull();
+    expect(screen.queryByLabelText('Select app cake fiverr')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
+    expect((within(screen.getByRole('dialog')).getByLabelText('Sales team') as HTMLSelectElement).value).toBe('t1');
+  });
+});
+
 describe('Profiles page', () => {
   it('shows the table with aliases, team, projects and Unassigned', async () => {
     wrap(<ProfilesPage />);
     expect(await screen.findByText('app cake fiverr')).toBeTruthy();
-    expect(screen.getByText('app_cake')).toBeTruthy();
+    expect(screen.getByText(/Old name: app_cake/)).toBeTruthy();
     expect(screen.getAllByText('Unassigned').length).toBeGreaterThan(0);
-    expect(screen.getByRole('combobox', { name: 'Add to team…' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Move to team…' })).toBeTruthy();
+    expect(menuOf('app cake fiverr')).toEqual(['Rename', 'Move to another team', 'Remove from Alpha']);
   });
 
   it('sends the filters to the server', async () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
-    fireEvent.click(screen.getByLabelText('Unassigned'));
+    fireEvent.click(await screen.findByLabelText('Unassigned'));
     fireEvent.click(screen.getByLabelText('No projects'));
     await waitFor(() => expect(calls.some((c) => c.path.includes('unassigned=1') && c.path.includes('noProjects=1'))).toBe(true));
   });
@@ -72,24 +131,24 @@ describe('Profiles page', () => {
   it('shows Delete only when the server allows it', async () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
-    expect(screen.queryByRole('button', { name: 'Delete app cake fiverr' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete lonely fiverr' })).toBeTruthy();
+    expect(menuOf('app cake fiverr')).not.toContain('Delete');
+    expect(menuOf('lonely fiverr')).toEqual(['Rename', 'Add to a team', 'Delete']);
   });
 
   it('bulk assigns the selected profiles and reports the linked count', async () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
-    fireEvent.click(screen.getByLabelText('Select app cake fiverr'));
+    fireEvent.click(await screen.findByLabelText('Select app cake fiverr'));
     fireEvent.click(screen.getByLabelText('Select lonely fiverr'));
     fireEvent.change(screen.getByRole('combobox', { name: 'Assign to team' }), { target: { value: 't2' } });
     await waitFor(() => expect(calls.find((c) => c.path === '/profiles/assign')?.body).toEqual({ teamId: 't2', profileIds: ['p1', 'p2'] }));
-    expect(await screen.findByText('Assigned 2 · 3 projects linked')).toBeTruthy();
+    expect(await screen.findByText('Assigned 2, 3 projects linked')).toBeTruthy();
   });
 
   it('tells others they cannot open it', async () => {
     caps = {};
     wrap(<ProfilesPage />);
-    expect(await screen.findByText('Only a Super Admin or a Sales Manager can open Profiles.')).toBeTruthy();
+    expect(await screen.findByText('Only Super Admin, BDT and Sales Leads can open Profiles.')).toBeTruthy();
     expect(calls.some((c) => c.path.startsWith('/profiles/manage'))).toBe(false);
   });
 });

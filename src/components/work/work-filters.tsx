@@ -41,7 +41,7 @@ export function MultiSelect({
   }, [open]);
   const names = options.filter((o) => selected.includes(o.id)).map((o) => o.name);
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
-  const row = 'flex cursor-pointer items-center gap-2 rounded-md px-2 py-[6px] text-[14px] text-ink hover:bg-subtle';
+  const row = 'flex cursor-pointer items-center gap-2 rounded-md px-2 py-[6px] text-sm text-ink hover:bg-subtle';
   return (
     <div ref={ref} className="relative">
       <button
@@ -49,7 +49,7 @@ export function MultiSelect({
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 text-left text-[14px] text-ink"
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 text-left text-sm text-ink"
       >
         <span className="truncate">{names.length ? names.join(', ') : allLabel}</span>
         <ChevronDown aria-hidden className={cn('h-4 w-4 shrink-0 text-ink-2', open && 'rotate-180')} />
@@ -78,7 +78,7 @@ export function TeamFilter({ teams, selected, onChange }: { teams: TeamOption[];
     <div className="flex flex-col gap-1">
       <MultiSelect label="Teams" allLabel="All teams" options={teams} selected={selected} onChange={onChange} />
       {selected.length > 0 && (
-        <p className="text-[12px] text-ink-2">
+        <p className="text-xs text-ink-2">
           {`Filtered: ${selected.length} of ${teams.length} teams · `}
           <button type="button" onClick={() => onChange([])} className="font-semibold underline">
             Clear
@@ -112,19 +112,19 @@ export function ProfileFilter({
         <>
           <div className="flex flex-wrap items-center gap-1">
             {chosen.map((p) => (
-              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper py-[1px] pl-2 pr-1 text-[12px] text-ink">
+              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper py-[1px] pl-2 pr-1 text-xs text-ink">
                 {p.name}
                 <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onChange(selected.filter((x) => x !== p.id))} className="flex h-4 w-4 items-center justify-center">
                   <X aria-hidden className="h-3 w-3" />
                 </button>
               </span>
             ))}
-            <button type="button" onClick={() => onChange([])} className="text-[12px] font-semibold text-ink-2 underline">
+            <button type="button" onClick={() => onChange([])} className="text-xs font-semibold text-ink-2 underline">
               Clear
             </button>
           </div>
           {shown !== null && total !== null && (
-            <p className="text-[12px] text-ink-2">{`Showing ${shown} of ${total} · ${chosen.length} ${chosen.length === 1 ? 'profile' : 'profiles'}`}</p>
+            <p className="text-xs text-ink-2">{`Showing ${shown} of ${total} · ${chosen.length} ${chosen.length === 1 ? 'profile' : 'profiles'}`}</p>
           )}
         </>
       )}

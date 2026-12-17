@@ -85,7 +85,7 @@ export function EntryActions({
       </div>
       {panel && (
         <form
-          className="space-y-3 rounded-xl border border-line p-4"
+          className="space-y-3 rounded-xl bg-paper p-4 shadow-card"
           onSubmit={(e) => {
             e.preventDefault();
             if (text.trim()) submit.mutate();
@@ -107,7 +107,7 @@ export function EntryActions({
         </form>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {error.message}
         </p>
       )}

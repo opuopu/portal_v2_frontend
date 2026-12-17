@@ -45,7 +45,7 @@ export function NotificationList({ heading, onOpen, limit = LIMIT, footer }: { h
           </Button>
         )}
       </div>
-      <p className="text-[13px] text-ink-2" data-testid="unread-summary">
+      <p className="text-sm text-ink-2" data-testid="unread-summary">
         {unread > 0 ? `${unread} unread` : 'You are all caught up.'}
       </p>
       {list.isLoading && <p className="text-muted-foreground">Loading…</p>}
@@ -55,7 +55,7 @@ export function NotificationList({ heading, onOpen, limit = LIMIT, footer }: { h
         </p>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {error.message}
         </p>
       )}

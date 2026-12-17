@@ -115,7 +115,7 @@ describe('members list', () => {
     renderTeam(tree(team()));
     fireEvent.click(screen.getByRole('button', { name: 'Add member' }));
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Nia New' } });
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nia@x.com' } });
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'nia@x.com' } });
     fireEvent.change(screen.getByLabelText('Employee ID'), { target: { value: 'E9' } });
     fireEvent.submit(screen.getByLabelText('Full name').closest('form')!);
     await screen.findByText('Tmp#Pass12345');

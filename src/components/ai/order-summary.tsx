@@ -25,7 +25,7 @@ export function OrderSummary({ orderId, projectId, summary }: { orderId: string;
   if (text) {
     return (
       <AiDraftBox label={label}>
-        <p className="text-[13px] break-words whitespace-pre-wrap text-ink">{text}</p>
+        <p className="text-sm break-words whitespace-pre-wrap text-ink">{text}</p>
       </AiDraftBox>
     );
   }

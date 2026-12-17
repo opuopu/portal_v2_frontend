@@ -3,11 +3,11 @@ import { ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const field =
-  'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink';
+  'h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink';
 
-/** Native select in the shared field style: 36px, 1px border, brand focus ring. */
+/** Native select in the shared field style: 44px, 1px border, brand focus ring. */
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...props }, ref) => (
-  <div className="relative">
+  <div className="relative w-fit min-w-0 max-w-full has-[>select.w-full]:w-full">
     <select ref={ref} className={cn(field, 'appearance-none pr-9', className)} {...props}>
       {children}
     </select>
@@ -16,17 +16,31 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
 ));
 Select.displayName = 'Select';
 
+/** An on/off switch. A real checkbox, so labels and the keyboard work as usual. */
+export function Switch({ className, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  return (
+    <input
+      type="checkbox"
+      className={cn(
+        "relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-ink-3 transition-colors before:absolute before:top-0.5 before:left-0.5 before:h-5 before:w-5 before:rounded-full before:bg-paper before:transition-transform before:content-[''] checked:bg-brand checked:before:translate-x-5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:cursor-default disabled:opacity-60",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** Multi-select as a checklist box: same border and focus as every field. */
 export function MultiSelect({ options, value, onChange, label }: { options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; label: string }) {
   return (
     <fieldset
       aria-label={label}
-      className="max-h-40 space-y-0.5 overflow-auto rounded-lg border border-input bg-background p-1 focus-within:border-brand focus-within:ring-[3px] focus-within:ring-accent-bar/35"
+      className="max-h-40 space-y-0.5 overflow-auto rounded-md border border-input bg-background p-1 focus-within:border-brand focus-within:ring-[3px] focus-within:ring-accent-bar/35"
     >
       {options.map((o) => {
         const on = value.includes(o.value);
         return (
-          <label key={o.value} className={cn('flex h-8 items-center gap-2 rounded-md px-2 text-sm', on ? 'bg-brand-soft text-ink' : 'hover:bg-surface')}>
+          <label key={o.value} className={cn('flex h-10 items-center gap-2 rounded-md px-2 text-sm', on ? 'bg-brand-soft text-ink' : 'hover:bg-surface')}>
             <input type="checkbox" className="accent-brand" checked={on} onChange={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])} />
             {o.label}
           </label>
@@ -83,7 +97,7 @@ export function Segmented<T extends string>({
   fit?: boolean;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex w-full gap-0.5 rounded-lg bg-subtle p-0.5">
+    <div role="tablist" aria-label={label} className="flex w-full gap-1 rounded-[14px] bg-subtle p-1">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -95,12 +109,12 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               cn(fit ? 'flex-auto px-1.5' : 'min-w-0 flex-1 px-2'),
-              'flex h-8 items-center justify-center gap-1 rounded-md text-[13px] font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-              on ? 'bg-paper text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
+              'flex h-9 items-center justify-center gap-1.5 rounded-[10px] text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+              on ? 'bg-paper text-link shadow-sm' : 'text-ink-2 hover:text-ink',
             )}
           >
             <span className="truncate">{o.label}</span>
-            {o.count !== undefined && <span className={cn('shrink-0 text-[11px] font-medium', on ? 'text-brand' : 'text-ink-3')}>{o.count}</span>}
+            {o.count !== undefined && <span className={cn('shrink-0 text-xs font-medium', on ? 'text-brand' : 'text-ink-3')}>{o.count}</span>}
           </button>
         );
       })}

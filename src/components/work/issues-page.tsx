@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink, Eye } from 'lucide-react';
+import { ExternalLink, Flag } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -21,7 +21,9 @@ import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components
 import { Dialog } from '@/components/ui/dialog';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { TeamFilter } from '@/components/work/work-filters';
+import { SideFilters } from '@/components/work/side-filters';
 import { useWorkFilters } from '@/lib/work/filters';
+import { useSideFilters } from '@/lib/work/side-filters';
 import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, projectLine, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
 
 type Filter = 'open' | 'resolved' | 'all';
@@ -39,25 +41,35 @@ function IssueTableRow({ issue, onOpen, side, showTeam, highlight }: { issue: Is
   const files = issue.files?.length ?? 0;
   return (
     <Tr id={`row-${issue.id}`} className={cn('h-auto align-top', highlight && 'ring-2 ring-inset ring-brand/40')}>
-      <Td className="py-3 font-medium text-ink">{issue.reasonLabel}</Td>
       <Td className="py-3">
-        <div className="text-ink [overflow-wrap:anywhere]">{issue.project?.name || projectLine(issue.project) || 'No project'}</div>
-        {(team || issue.project) && <div className="text-[12px] text-ink-2">{[team, issue.project ? projectLine(issue.project) : ''].filter(Boolean).join(' · ')}</div>}
+        <span className="flex items-center gap-3">
+          <span aria-hidden className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]', issue.status === 'RESOLVED' ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}>
+            <Flag className="h-[18px] w-[18px]" />
+          </span>
+          <span className="font-semibold text-ink">{issue.reasonLabel}</span>
+        </span>
+      </Td>
+      <Td className="py-3">
+        <div className="text-ink [overflow-wrap:anywhere]" title={issue.project?.name ?? undefined}>
+          <span className="font-semibold">{issue.project?.clientName || issue.project?.name || 'No project'}</span>
+          {issue.project?.clientName && issue.project.profileName && <span className="text-ink-2"> || {issue.project.profileName}</span>}
+        </div>
+        {team && <div className="text-xs text-ink-2">{team}</div>}
         <ProjectChips p={issue.project} side={side} className="mt-1" />
       </Td>
       <Td className="py-3">
         <div className="text-ink">{issue.raisedBy.fullName}</div>
-        <div className="text-[12px] text-ink-2">{dayAndClock(issue.createdAt)}</div>
+        <div className="text-xs text-ink-2">{dayAndClock(issue.createdAt)}</div>
       </Td>
       <Td className="py-3">
         <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
       </Td>
       <Td className="py-3 text-ink-2" aria-label={`${files} files`}>
         {files}
+        <span className="md:hidden">{files === 1 ? ' file' : ' files'}</span>
       </Td>
       <Td className="py-3 text-right">
-        <Button type="button" variant="soft" size="sm" onClick={() => onOpen(issue)}>
-          <Eye aria-hidden className="h-3.5 w-3.5" />
+        <Button type="button" variant="outline" size="sm" onClick={() => onOpen(issue)}>
           View details
         </Button>
       </Td>
@@ -74,16 +86,16 @@ function IssueDetails({ issue, onClose, onChange, side }: { issue: IssueRow; onC
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
           <ProjectChips p={issue.project} side={side} />
-          {issue.project && <span className="text-[13px] text-ink-2">{projectLine(issue.project)}</span>}
+          {issue.project && <span className="text-sm text-ink-2">{projectLine(issue.project)}</span>}
         </div>
         <section className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-medium text-ink-2">Description</h3>
-          <p className="text-[14px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
+          <h3 className="text-xs font-medium text-ink-2">Description</h3>
+          <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
         </section>
         <IssueThumbs files={issue.files} />
         <section className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-medium text-ink-2">Activity</h3>
-          <ul className="flex flex-col gap-1 text-[13px] text-ink">
+          <h3 className="text-xs font-medium text-ink-2">Activity</h3>
+          <ul className="flex flex-col gap-1 text-sm text-ink">
             <li>
               Raised by {issue.raisedBy.fullName} · {dayAndClock(issue.createdAt)}
             </li>
@@ -128,23 +140,25 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const projectFilter = picked?.id ?? projectId;
+  // ADR 0098: the Super Admin filters by Operation and Sales team instead of the one mixed list.
+  const sf = useSideFilters({ ops: teamId, sales: salesTeamId });
   const linkedTeam = teamId ?? salesTeamId;
   const f = useWorkFilters('issues', linkedTeam ? [linkedTeam] : undefined);
   // T-322: a dashboard link names a team. When the team is not in this person's own filter list it is still sent, with a way to take it off.
   const [linkedOff, setLinkedOff] = useState(false);
-  const linked = teamId && !linkedOff && f.ready && f.teamIds.length === 0 && !f.teams.some((t) => t.id === teamId) ? teamId : null;
+  const linked = !sf.on && teamId && !linkedOff && f.ready && f.teamIds.length === 0 && !f.teams.some((t) => t.id === teamId) ? teamId : null;
   // A Sales team's Running issues box: the issues of that Sales team's projects, sent until "Show all" takes it off.
-  const salesLinked = salesTeamId && !linkedOff ? salesTeamId : null;
+  const salesLinked = !sf.on && salesTeamId && !linkedOff ? salesTeamId : null;
   // ADR 0043: /issues?issue=<id> opens the page that holds that issue, scrolls to it and rings it for 3 seconds.
   const target = useSearchParams()?.get('issue') ?? null;
   // T-323: numbered pages. `null` means "the page that holds the linked issue", until the person picks a page or a filter.
   const [page, setPage] = useState<number | null>(target ? null : 1);
   const top = useRef<HTMLElement>(null);
   const q = useQuery({
-    queryKey: ['work', 'issues', filter, projectFilter ?? null, from, to, f.teamKey || linked || '', salesLinked, page ?? `find:${target}`],
+    queryKey: ['work', 'issues', filter, projectFilter ?? null, from, to, sf.on ? sf.key : f.teamKey || linked || '', salesLinked, page ?? `find:${target}`],
     queryFn: async () => {
       const load = (n: number) => {
-        const sp = f.apply(new URLSearchParams({ filter }), false);
+        const sp = sf.on ? sf.apply(new URLSearchParams({ filter })) : f.apply(new URLSearchParams({ filter }), false);
         if (projectFilter) sp.set('projectId', projectFilter);
         if (from) sp.set('from', from);
         if (to) sp.set('to', to);
@@ -167,7 +181,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
     },
     // The old rows stay, dimmed, while the next page or filter loads, so the list does not jump.
     placeholderData: keepPreviousData,
-    enabled: f.ready,
+    enabled: f.ready && sf.ready,
   });
   const counts = q.data?.data.counts;
   const items = q.data?.data.items ?? [];
@@ -195,7 +209,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         <PageHeader
           title="Issues"
-          subtitle={projectId ? 'Problems raised on this project.' : 'Problems raised on your projects.'}
+          subtitle={projectId ? 'Problems raised on this project.' : sf.on ? 'Problems raised on every project.' : 'Problems raised on your projects.'}
           actions={
             projectId ? (
               <Button asChild variant="outline" size="sm">
@@ -206,7 +220,8 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
         />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <FilterPills label="Filter" options={pills} value={filter} onChange={pickFilter} />
-          {f.teams.length > 0 && (
+          {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
+          {!sf.on && f.teams.length > 0 && (
             <div className="w-full sm:w-64">
               <TeamFilter
                 teams={f.teams}
@@ -219,7 +234,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
             </div>
           )}
           {(linked || salesLinked) && (
-            <p className="text-[13px] text-ink-2">
+            <p className="text-sm text-ink-2">
               {'Showing one team · '}
               <button
                 type="button"
@@ -268,8 +283,8 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
             <EmptyState text="No issues here." />
           </div>
         ) : (
-          <div aria-busy={q.isPlaceholderData} className={cn('overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
-            <Table aria-label="Issues" className="min-w-[760px]">
+          <div aria-busy={q.isPlaceholderData} className={cn('relative overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
+            <Table aria-label="Issues" className="md:min-w-[760px] max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-3 max-md:[&_tr]:py-2 max-md:[&_td]:border-0 max-md:[&_td]:py-1 max-md:[&_td:nth-child(-n+3)]:basis-full">
               <thead>
                 <tr>
                   <Th>Type</Th>

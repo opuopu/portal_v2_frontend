@@ -70,7 +70,7 @@ export function DeliveryProofPanel({ projectId, orderId }: { projectId: string; 
       {!ai.waiting && r?.status === 'CAPPED' && <AiStatusLine>{PAUSED_TEXT}</AiStatusLine>}
       {!ai.waiting && proof && (
         <AiDraftBox label={r?.label} className="mt-2">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] text-ink">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-ink">
             <dt className="text-ink-2">Delivered</dt>
             <dd>{word(proof.delivered)}</dd>
             <dt className="text-ink-2">Order ID matches</dt>
@@ -78,8 +78,8 @@ export function DeliveryProofPanel({ projectId, orderId }: { projectId: string; 
             <dt className="text-ink-2">Profile name matches</dt>
             <dd>{word(proof.profileNameMatches)}</dd>
           </dl>
-          {proof.note && <p className="mt-2 text-[13px] break-words text-ink">{proof.note}</p>}
-          <p className="mt-2 text-[12px] text-ink-2">The order status is not changed. Your KAM sets Delivered.</p>
+          {proof.note && <p className="mt-2 text-sm break-words text-ink">{proof.note}</p>}
+          <p className="mt-2 text-xs text-ink-2">The order status is not changed. Your KAM sets Delivered.</p>
         </AiDraftBox>
       )}
     </section>

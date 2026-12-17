@@ -36,8 +36,8 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
   if (value) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-[12px] font-medium text-ink-2">Project</span>
-        <span className="inline-flex h-9 max-w-full items-center gap-1 rounded-full bg-paper pr-1 pl-3 text-[13px] text-ink shadow-card">
+        <span className="text-xs font-medium text-ink-2">Project</span>
+        <span className="inline-flex h-11 max-w-full items-center gap-1 rounded-md bg-paper pr-1 pl-3 text-sm text-ink shadow-card">
           <span className="truncate">{value.label}</span>
           <button type="button" aria-label="Clear project" onClick={() => onChange(null)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-subtle">
             <X aria-hidden className="h-3.5 w-3.5" />
@@ -49,7 +49,7 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
   const rows = found.data ?? [];
   return (
     <div className="relative flex flex-col gap-1">
-      <label htmlFor="project-filter" className="text-[12px] font-medium text-ink-2">
+      <label htmlFor="project-filter" className="text-xs font-medium text-ink-2">
         Project
       </label>
       <Input id="project-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID, client or profile" autoComplete="off" />
@@ -63,7 +63,7 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
                   onChange({ id: p.id, label: labelOf(p) });
                   setQ('');
                 }}
-                className="block w-full truncate rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-subtle"
+                className="block w-full truncate rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-subtle"
               >
                 {labelOf(p)}
               </button>
@@ -71,7 +71,7 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
           ))}
         </ul>
       )}
-      {term && found.isSuccess && rows.length === 0 && <p className="absolute top-full mt-1 text-[12px] text-ink-2">No project matches.</p>}
+      {term && found.isSuccess && rows.length === 0 && <p className="absolute top-full mt-1 text-xs text-ink-2">No project matches.</p>}
     </div>
   );
 }
@@ -154,14 +154,14 @@ export function DateRangeFilter({ from, to, onChange }: { from: string; to: stri
 
   return (
     <div ref={root} className="relative flex flex-col gap-1">
-      <span className="text-[12px] font-medium text-ink-2">Dates</span>
+      <span className="text-xs font-medium text-ink-2">Dates</span>
       <button
         type="button"
         aria-label="Date range"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-9 items-center gap-2 rounded-full bg-paper px-4 text-[13px] text-ink shadow-card hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:outline-none"
+        className="inline-flex h-11 items-center gap-2 rounded-md bg-paper px-4 text-sm text-ink shadow-card hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:outline-none"
       >
         <CalendarDays aria-hidden className="h-4 w-4 text-ink-2" />
         <span data-testid="range-label">{rangeLabel(from, to)}</span>
@@ -170,7 +170,7 @@ export function DateRangeFilter({ from, to, onChange }: { from: string; to: stri
         <div role="dialog" aria-label="Choose dates" className="absolute top-full left-0 z-30 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-2xl bg-paper p-3 shadow-md">
           <div className="mb-2 flex flex-wrap gap-2">
             {presets.map((p) => (
-              <button key={p.label} type="button" onClick={p.run} className="h-8 rounded-full bg-chip-done-bg px-3 text-[13px] font-semibold text-chip-done-ink hover:bg-[color-mix(in_srgb,var(--chip-done-bg)_82%,var(--primary))]">
+              <button key={p.label} type="button" onClick={p.run} className="h-9 rounded-md bg-brand-soft px-3 text-sm font-semibold text-brand-2 hover:bg-[color-mix(in_srgb,var(--chip-done-bg)_82%,var(--primary))]">
                 {p.label}
               </button>
             ))}

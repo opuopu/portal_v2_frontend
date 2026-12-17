@@ -111,19 +111,20 @@ export const isDashboardForbidden = (e: unknown): boolean => e instanceof ApiErr
  * What the menu shows first besides My dashboard (/ops-desk): only the Sales "My dashboard" at /dashboard, for Sales
  * members and Leads. ADR 0093: there is no company Dashboard and no "Sales desk" item any more.
  */
-export type HomeItem = 'mine' | null;
+export type HomeItem = 'mine' | 'company' | null;
 export const homeItem = (access: Access | undefined): HomeItem => {
-  if (access?.systemRole === 'SUPER_ADMIN') return null;
+  // ADR 0098: the company dashboard, for the Super Admin only.
+  if (access?.systemRole === 'SUPER_ADMIN') return 'company';
   if (seesMyDashboard(access)) return null;
   return seesSalesDesk(access) ? 'mine' : null;
 };
 
 /**
- * Where "/" sends a person (ADR 0093): My dashboard at /ops-desk for the Super Admin and everyone on the Operation
- * side; the Sales My dashboard (/dashboard) for Sales members and Leads; My Work for everyone else.
+ * Where "/" sends a person (ADR 0093): the company dashboard for the Super Admin (ADR 0098); My dashboard at /ops-desk for everyone on the
+ * Operation side; the Sales My dashboard (/dashboard) for Sales members and Leads; My Work for everyone else.
  */
 export const landingPath = (access: Access | undefined): string => {
-  if (access?.systemRole === 'SUPER_ADMIN') return seesOpsDesk(access) ? '/ops-desk' : '/my-work';
+  if (access?.systemRole === 'SUPER_ADMIN') return '/dashboard';
   if (seesMyDashboard(access)) return '/ops-desk';
   return seesSalesDesk(access) ? '/dashboard' : '/my-work';
 };

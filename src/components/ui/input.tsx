@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-// 36px, 1px border, brand focus ring at 30%. size="lg" is kept for callers and is the same height.
+// 44px, 1px border, brand focus ring at 30%. size="lg" is kept for callers and is the same height.
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {
   size?: 'default' | 'lg';
 }
@@ -12,8 +12,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className, size 
     type={type}
     data-size={size}
     className={cn(
-      'w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink',
-      'h-9',
+      'w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink',
+      'h-11',
       className,
     )}
     {...props}

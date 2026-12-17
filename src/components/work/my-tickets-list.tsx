@@ -5,7 +5,9 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { ListFooter } from '@/components/work/list-footer';
 import { useNow } from '@/components/work/ticket-card';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
-import { Archive, ArrowLeft, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Users } from 'lucide-react';
+import { Chip } from '@/components/ui/display';
+import { Avatar } from '@/components/work/work-history';
 import { PickPill } from '@/components/ui/pick-pill';
 import { cn } from '@/lib/utils';
 import { onListSync } from '@/lib/work/paging';
@@ -33,7 +35,6 @@ import {
   ticketRowTitle,
   type MyTicketList,
   type MyTicketRow,
-  type RowGroup,
   type TicketFilter,
   type TicketScope,
   type TicketScopeRole,
@@ -47,9 +48,6 @@ import {
 // a row in those two tabs has a small Archive / Unarchive button next to it. No Clear tab.
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
-const DOT: Record<RowGroup, string> = { PROJECTS: 'bg-ink-3', WAITING_ON_ME: 'bg-chip-danger-ink', WAITING_ON_THEM: 'bg-ink-3', ARCHIVED: 'bg-ink-3' };
-const HEAD_INK: Record<RowGroup, string> = { PROJECTS: 'text-ink-2', WAITING_ON_ME: 'text-chip-danger-ink', WAITING_ON_THEM: 'text-ink-2', ARCHIVED: 'text-ink-2' };
-
 /** ADR 0085: Archive (or Unarchive) one thread for me only; the lists and the badge ask again. */
 function ArchiveButton({ row, archived }: { row: MyTicketRow; archived: boolean }) {
   const qc = useQueryClient();
@@ -69,9 +67,9 @@ function ArchiveButton({ row, archived }: { row: MyTicketRow; archived: boolean 
       aria-label={`${label} ${ticketRowTitle(row)}`}
       title={m.isError ? "Couldn't save. Try again." : label}
       onClick={() => m.mutate()}
-      className={cn('mt-2 mr-2 h-6 shrink-0 rounded-full border border-line bg-paper px-2.5 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-60', FOCUS)}
+      className={cn('absolute top-8 right-2 flex h-8 w-8 items-center justify-center rounded-md text-ink-3 hover:bg-paper hover:text-ink disabled:opacity-60 min-[800px]:opacity-0 min-[800px]:group-hover/row:opacity-100 min-[800px]:focus-visible:opacity-100', FOCUS)}
     >
-      {label}
+      {archived ? <ArchiveRestore aria-hidden strokeWidth={1.75} className="h-4 w-4" /> : <Archive aria-hidden strokeWidth={1.75} className="h-4 w-4" />}
     </button>
   );
 }
@@ -101,38 +99,45 @@ export function TicketRow({
   const title = ticketRowTitle(row);
   const archivable = filter === 'PROJECTS' || filter === 'ARCHIVED';
   return (
-    <li data-ticket-row={row.id} data-group={row.group} className={cn('flex items-start rounded-lg border-2 bg-paper shadow-card', selected ? 'border-ink' : 'border-transparent')}>
+    <li data-ticket-row={row.id} data-group={row.group} data-selected={selected || undefined} className={cn('group/row relative rounded-lg', selected ? 'bg-brand-soft' : 'hover:bg-surface')}>
       <button
         type="button"
         onClick={() => onOpen(row)}
-        className={cn('flex min-w-0 flex-1 items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-surface-2', FOCUS)}
+        className={cn('flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-3 text-left', FOCUS)}
       >
+        <Avatar name={row.client ?? row.projectName ?? title} size={42} square />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[14px] font-bold text-ink" title={title}>
+          <span className="truncate text-sm font-semibold text-ink" title={title}>
             {row.client ?? row.projectName ?? title}
+            {row.client && row.profileName && <span className="font-normal text-ink-2"> || {row.profileName}</span>}
           </span>
-          <span data-preview className="truncate text-[13px] text-ink-2">
+          <span data-preview className={cn('truncate text-sm text-ink-2', archivable && 'pr-6')}>
             {p.issue && <span className="font-semibold text-chip-danger-ink">Client issue</span>}
             {p.issue && ' · '}
             {p.text}
           </span>
+          {/* Whose turn it is: the tab says it, so the row does not (T-380). */}
+          {(row.late || role !== 'MEMBER') && (
+          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-8">
+          {row.late && (
+            <Chip tone="danger">
+              <span data-late>Late</span>
+            </Chip>
+          )}
           {/* A Lead sees whose thread it is; a Manager also sees the team. */}
           {role !== 'MEMBER' && (
-            <span className="truncate text-[12px] text-ink-3">
+            <span className="truncate text-xs text-ink-2">
               <span data-assignee>{row.assignee?.name ?? 'Not assigned'}</span>
               {role === 'MANAGER' && row.team?.name && <span data-team> · {row.team.name}</span>}
             </span>
           )}
+          </span>
+          )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <span data-age className={cn('text-[12px] tabular-nums', mineNow ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')} title={`${row.name} · ${age}`}>
+          <span data-age className={cn('text-xs tabular-nums', mineNow ? 'font-semibold text-chip-danger-ink' : 'text-ink-3')} title={`${row.name} · ${age}`}>
             {age}
           </span>
-          {row.late && (
-            <span data-late className="rounded-full bg-late-tint px-1.5 text-[10px] leading-4 font-bold text-late-text">
-              LATE
-            </span>
-          )}
         </span>
       </button>
       {archivable && <ArchiveButton row={row} archived={row.archived ?? filter === 'ARCHIVED'} />}
@@ -148,7 +153,7 @@ export function TicketRow({
 export function FilterRow({ value, onChange, count, side }: { value: TicketFilter; onChange: (f: TicketFilter) => void; count: (f: TicketFilter) => number | undefined; side?: TicketSide | null }) {
   return (
     <div className="@container">
-      <div role="radiogroup" aria-label="Ticket filter" data-filter-row className="flex w-full flex-nowrap gap-1 overflow-hidden whitespace-nowrap rounded-full bg-subtle p-1">
+      <div role="radiogroup" aria-label="Ticket filter" data-filter-row className="flex w-full flex-nowrap gap-1 overflow-hidden whitespace-nowrap rounded-[14px] bg-subtle p-1">
         {TICKET_TABS.map((f) => {
           const on = value === f;
           const n = count(f);
@@ -163,9 +168,9 @@ export function FilterRow({ value, onChange, count, side }: { value: TicketFilte
               title={full}
               onClick={() => onChange(f)}
               className={cn(
-                'inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 text-[12px]',
+                'inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-xs',
                 FOCUS,
-                on ? 'border border-line bg-paper font-semibold text-ink' : 'border border-transparent text-ink-2 hover:text-ink',
+                on ? 'bg-paper font-semibold text-link shadow-sm' : 'text-ink-2 hover:text-ink',
               )}
             >
               <span data-short className="truncate @min-[400px]:hidden">
@@ -178,8 +183,8 @@ export function FilterRow({ value, onChange, count, side }: { value: TicketFilte
                 <span
                   data-count
                   className={cn(
-                    'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums',
-                    f === 'WAITING_ON_ME' && n > 0 ? 'bg-chip-danger-ink text-white' : 'bg-line text-ink-2',
+                    'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums',
+                    f === 'WAITING_ON_ME' && n > 0 ? 'bg-sun text-sun-ink' : 'bg-line text-ink-2',
                   )}
                 >
                   {n}
@@ -196,7 +201,7 @@ export function FilterRow({ value, onChange, count, side }: { value: TicketFilte
 /** A Lead's (or an Ops Manager's) small Mine | Team toggle for the title row, each option's cover as its tooltip. */
 export function ScopeToggle({ value, onChange, side, role }: { value: TicketScope; onChange: (s: TicketScope) => void; side: TicketSide | null | undefined; role?: TicketScopeRole | null }) {
   return (
-    <div role="radiogroup" aria-label="Threads shown" className="flex shrink-0 rounded-full bg-subtle p-0.5">
+    <div role="radiogroup" aria-label="Threads shown" className="flex shrink-0 rounded-[12px] bg-subtle p-1">
       {(['MINE', 'TEAM'] as const).map((s) => (
         <button
           key={s}
@@ -205,7 +210,7 @@ export function ScopeToggle({ value, onChange, side, role }: { value: TicketScop
           aria-checked={value === s}
           title={scopeHint(s, side, role)}
           onClick={() => onChange(s)}
-          className={cn('h-6 rounded-full px-2 text-[12px]', FOCUS, value === s ? 'border border-line bg-paper font-semibold text-ink' : 'border border-transparent text-ink-2 hover:text-ink')}
+          className={cn('h-7 rounded-[9px] px-2.5 text-xs', FOCUS, value === s ? 'bg-paper font-semibold text-link shadow-sm' : 'text-ink-2 hover:text-ink')}
         >
           {s === 'MINE' ? 'Mine' : 'Team'}
         </button>
@@ -304,7 +309,7 @@ export function ArchivedLink({ value, onChange, count }: { value: TicketFilter; 
         type="button"
         onClick={() => onChange(inside ? 'PROJECTS' : 'ARCHIVED')}
         aria-pressed={inside}
-        className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-ink-2 hover:text-ink', FOCUS)}
+        className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-ink-2 hover:text-ink', FOCUS)}
       >
         {inside ? (
           <>
@@ -373,24 +378,21 @@ export function MyTicketsList({
         </div>
       )}
       {query.isLoading ? (
-        <p className="py-2 text-center text-[13px] text-ink-2">Loading…</p>
+        <p className="py-2 text-center text-sm text-ink-2">Loading…</p>
       ) : !data ? (
-        <p role="alert" className="py-2 text-center text-[13px] text-ink-2">
+        <p role="alert" className="py-2 text-center text-sm text-ink-2">
           The tickets could not be loaded.{' '}
           <button type="button" onClick={() => void query.refetch()} className="underline">
             Retry
           </button>
         </p>
       ) : groups.length === 0 ? (
-        <p className="py-2 text-center text-[13px] text-ink-2">{list.q ? 'No thread matches the search.' : filterEmpty(filter, who)}</p>
+        <p className="py-2 text-center text-sm text-ink-2">{list.q ? 'No thread matches the search.' : filterEmpty(filter, who)}</p>
       ) : (
         groups.map((g) => (
           <div key={g.group} data-ticket-group={g.group} className="flex flex-col gap-2">
-            <h3 className={cn('flex items-center gap-2 text-[11px] font-semibold', HEAD_INK[g.group])}>
-              <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', DOT[g.group])} />
-              {groupHeading(g.group, data?.total ?? g.rows.length, who)}
-            </h3>
-            <ul className="flex flex-col gap-2">
+            <h3 className="sr-only">{groupHeading(g.group, data?.total ?? g.rows.length, who)}</h3>
+            <ul className="flex flex-col gap-1">
               {g.rows.map((r) => (
                 <TicketRow key={r.id} row={r} role={role} selected={selected === r.projectId} meId={meId} now={now} onOpen={onOpen} filter={filter} />
               ))}
@@ -406,11 +408,10 @@ export function MyTicketsList({
           onMore={() => void query.fetchNextPage()}
         />
       )}
-      {data && (
-        <div data-reminders className="rounded-lg border border-dashed border-ink-3/40 px-3 py-2 text-[12px] text-ink-2">
-          <p className="text-[11px] font-semibold text-ink-2">REMINDERS — NOT TICKETS</p>
-          <p>{remindersText(data.remindersToday ?? 0, who)}</p>
-        </div>
+      {data && (data.remindersToday ?? 0) > 0 && (
+        <p data-reminders className="px-1 text-xs text-ink-2">
+          {remindersText(data.remindersToday ?? 0, who)}
+        </p>
       )}
     </section>
   );

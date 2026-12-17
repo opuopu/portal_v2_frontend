@@ -41,7 +41,7 @@ describe('complaint list', () => {
     state.access = { ...base, capabilities: { isComplaintManager: false } };
     show(<ComplaintList />);
     await screen.findByText(/You have not raised a complaint/);
-    expect(screen.queryByRole('button', { name: 'All complaints' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'All complaints' })).toBeNull();
     expect(state.calls.some((c) => c.startsWith('/complaints?'))).toBe(false);
     expect(state.calls.some((c) => c.startsWith('/complaints/me'))).toBe(true);
   });
@@ -49,7 +49,7 @@ describe('complaint list', () => {
   it('shows the manager list to a complaint manager', async () => {
     state.access = { ...base, capabilities: { isComplaintManager: true } };
     show(<ComplaintList />);
-    expect(await screen.findByRole('button', { name: 'All complaints' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'All complaints' })).toBeTruthy();
   });
 });
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,7 +65,12 @@ describe('Issues table (T-350)', () => {
     expect(await screen.findByRole('table', { name: 'Issues' })).toBeTruthy();
     for (const h of ['Type', 'Project', 'Raised by', 'Status', 'Files']) expect(screen.getByRole('columnheader', { name: h })).toBeTruthy();
     expect(screen.getByText('Client unhappy')).toBeTruthy();
-    expect(screen.getByLabelText('3 files')).toBeTruthy();
+    // The project cell reads "Client || profile" (ADR 0100); the order name stays in the tooltip.
+    expect(screen.getByText('Harbor')).toBeTruthy();
+    expect(screen.getByText('|| X')).toBeTruthy();
+    // The Files cell shows the count of 3 and its accessible label is "3 files".
+    const row = screen.getByRole('row', { name: /Client unhappy/ });
+    expect(within(row).getByLabelText('3 files')).toBeTruthy();
     expect(screen.queryByText(/logo colours/)).toBeNull();
     expect(screen.queryByText('wrong.png')).toBeNull();
   });

@@ -2,7 +2,10 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { EmptyState, ErrorState } from '@/components/ui/feedback';
+import { CircleCheck } from 'lucide-react';
+import { SyncTitle } from '@/components/sync/sync-tabs';
+import { niceWhen } from '@/lib/when';
+import { EmptyCard, ErrorState } from '@/components/ui/feedback';
 import { ListFooter } from '@/components/work/list-footer';
 import type { AppNotification } from '@/lib/realtime/notifications';
 
@@ -32,19 +35,18 @@ export function SystemLog() {
   const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
   const forbidden = (list.error as { status?: number } | null)?.status === 403;
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-4">
-      <h1>System log</h1>
-      <p className="text-[13px] text-ink-2">Technical alerts for Super Admins: failed background jobs and failed sheet syncs. Nobody else sees them.</p>
+    <section className="w-full space-y-4">
+      <SyncTitle title="System log" subtitle="Failed background jobs and failed sheet syncs. Only Super Admins see them." />
       {forbidden && <p className="text-sm text-ink-2">Only a Super Admin can see the system log.</p>}
       {list.isError && !forbidden && <ErrorState text="Could not load the system log." onRetry={() => void list.refetch()} />}
-      {list.isSuccess && rows.length === 0 && <EmptyState text="No system alerts." />}
+      {list.isSuccess && rows.length === 0 && <EmptyCard icon={CircleCheck} text="No system alerts." />}
       {rows.length > 0 && (
         <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
           {rows.map((n) => (
             <li key={n.id} className="flex items-start justify-between gap-4 px-4 py-3">
               <span className="min-w-0 text-sm text-ink">{systemLine(n)}</span>
               <time className="shrink-0 text-xs text-ink-3" dateTime={n.createdAt}>
-                {new Date(n.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                {niceWhen(n.createdAt)}
               </time>
             </li>
           ))}

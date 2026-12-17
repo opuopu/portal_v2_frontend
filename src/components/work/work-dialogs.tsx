@@ -35,7 +35,7 @@ function Actions({ onClose, label, busy, disabled }: { onClose: () => void; labe
 function Problem({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <p role="alert" className="text-[13px] text-chip-danger-ink">
+    <p role="alert" className="text-sm text-chip-danger-ink">
       {text}
     </p>
   );
@@ -81,7 +81,7 @@ function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange:
             onClick={() => onChange(r.value)}
             onKeyDown={(e) => move(i, e)}
             className={cn(
-              'flex h-11 items-center gap-2 rounded-lg border px-3 text-left text-[14px] text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+              'flex h-11 items-center gap-2 rounded-lg border px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
               on ? 'border-ink bg-brand-soft ring-1 ring-brand' : 'border-line bg-paper hover:bg-surface',
               r.value === 'CUSTOM' && 'col-span-2',
             )}
@@ -127,11 +127,11 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
     <Dialog title="Raise issue" subtitle={projectName} onClose={onClose}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[14px] font-medium text-ink">Reason</span>
+          <span className="text-sm font-medium text-ink">Reason</span>
           <ReasonCards value={reason} onChange={setReason} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="issue-remarks" className="text-[14px] font-medium text-ink">
+          <label htmlFor="issue-remarks" className="text-sm font-medium text-ink">
             Remarks <span className="font-normal text-ink-3">{custom ? '(required)' : '(optional)'}</span>
           </label>
           <textarea
@@ -206,17 +206,17 @@ export function MeetingForm({
     <Dialog title={reschedule ? 'Reschedule meeting' : 'Schedule meeting'} subtitle={projectName} onClose={onClose}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
         <div className="flex gap-3">
-          <label className="flex flex-1 flex-col gap-1 text-[14px] text-ink">
+          <label className="flex flex-1 flex-col gap-1 text-sm text-ink">
             Date
             <input placeholder="Pick a date" type="date" className={FIELD} min={dhakaToday(now())} value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <label className="flex flex-1 flex-col gap-1 text-[14px] text-ink">
+          <label className="flex flex-1 flex-col gap-1 text-sm text-ink">
             Time (Dhaka)
             <input placeholder="Pick a time" type="time" className={FIELD} value={time} onChange={(e) => setTime(e.target.value)} />
           </label>
         </div>
         {!reschedule && (
-          <label className="flex flex-col gap-1 text-[14px] text-ink">
+          <label className="flex flex-col gap-1 text-sm text-ink">
             Note or meeting link (optional)
             <textarea placeholder="Add a note (optional)" className={FIELD} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
@@ -246,7 +246,7 @@ export function CancelMeetingDialog({ meetingId, onClose, onDone }: { meetingId:
   };
   return (
     <Dialog title="Cancel meeting" onClose={onClose}>
-      <p className="text-[14px] text-ink">The Operation team will be told this meeting is cancelled.</p>
+      <p className="text-sm text-ink">The Operation team will be told this meeting is cancelled.</p>
       <Problem text={error} />
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onClose} className={CANCEL_BTN}>
@@ -288,7 +288,7 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
   return (
     <Dialog title="Change status" onClose={onClose}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-[14px] text-ink">
+        <label className="flex flex-col gap-1 text-sm text-ink">
           Status
           <select className={FIELD} value={status} onChange={(e) => setStatus(e.target.value as IssueStatus)}>
             {choices.map((s) => (
@@ -298,7 +298,7 @@ export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-[14px] text-ink">
+        <label className="flex flex-col gap-1 text-sm text-ink">
           {resolving ? 'What was done (required)' : 'Note (required)'}
           <textarea
             placeholder={resolving ? 'How it was fixed, or the message sent to the client' : 'Add a note'}

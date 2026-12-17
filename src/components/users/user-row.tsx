@@ -69,15 +69,15 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
   return (
     <>
       <Tr>
-        <Td>
-          <span className="flex items-center gap-2">
-            <Avatar name={user.name} size="sm" />
-            <span className="font-medium">{user.name}</span>
+        <Td data-full>
+          <span className="flex items-center gap-3 md:py-2 max-md:pr-10">
+            <Avatar name={user.name} />
+            <span className="font-semibold">{user.name}</span>
           </span>
         </Td>
-        <Td className="tabular-nums text-ink-2">{user.employeeId}</Td>
-        <Td className="text-[13px] text-ink-2">{[user.designation, user.teamName, user.departmentName].filter(Boolean).join(' · ') || 'No team yet'}</Td>
-        <Td className="w-12 text-right">{!pending && items.length > 0 && <RowMenu items={items} label={`Actions for ${user.name}`} />}</Td>
+        <Td data-label="ID" className="tabular-nums text-ink-2">{user.employeeId}</Td>
+        <Td className="text-sm text-ink-2">{[user.designation, user.teamName, user.departmentName].filter(Boolean).join(', ') || 'No team yet'}</Td>
+        <Td data-end className="w-12 text-right">{!pending && items.length > 0 && <RowMenu items={items} label={`Actions for ${user.name}`} />}</Td>
       </Tr>
       {(pending || run.isError || showTools) && (
         <tr className="border-b border-line bg-surface">
@@ -101,7 +101,7 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
         </div>
       )}
       {run.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(run.error)}
         </p>
       )}

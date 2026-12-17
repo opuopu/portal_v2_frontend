@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Switch } from '@/components/ui/controls';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { AI_STATUS_KEY } from '@/lib/ai/ai';
@@ -52,12 +54,13 @@ export function AiSettings() {
   return (
     <section aria-labelledby="ai-settings-heading" className="space-y-3">
       <h2 id="ai-settings-heading">AI</h2>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" className="h-4 w-4 accent-brand" checked={d.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
+      <div className="space-y-4 rounded-xl bg-paper p-4 shadow-card">
+      <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">
         AI is on
+        <Switch checked={d.enabled} disabled={save.isPending} onChange={(e) => save.mutate({ enabled: e.target.checked })} />
       </label>
-      {!d.setUp && <p className="text-[13px] text-ink-2">No AI key is set up on the server yet.</p>}
-      {d.refusedHere && <p className="text-[13px] text-ink-2">AI is not available here yet. It needs a paid key.</p>}
+      {!d.setUp && <p className="text-sm text-ink-2">No AI key is set up on the server yet.</p>}
+      {d.refusedHere && <p className="text-sm text-ink-2">AI is not available here yet. It needs a paid key.</p>}
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
@@ -65,17 +68,18 @@ export function AiSettings() {
           submitCap();
         }}
       >
-        <label className="text-sm text-ink">
+        <label className="text-sm font-medium text-ink">
           <span className="block">Daily cap (USD)</span>
-          <input inputMode="decimal" value={cap} onChange={(e) => setTyped(e.target.value)} className="mt-1 h-9 w-32 rounded-lg border border-line bg-paper px-3 text-sm text-ink" />
+          <Input inputMode="decimal" value={cap} onChange={(e) => setTyped(e.target.value)} className="mt-1.5 w-32 font-normal" />
         </label>
-        <Button type="submit" variant="outline" size="sm" disabled={save.isPending}>
+        <Button type="submit" variant="outline" className="h-11" disabled={save.isPending}>
           Save cap
         </Button>
       </form>
       <p className="text-sm text-ink-2">Spent today: ${d.spentTodayUsd.toFixed(2)}</p>
       {error && <AiStatusLine alert>{error}</AiStatusLine>}
       {saved && !error && <AiStatusLine>Saved.</AiStatusLine>}
+      </div>
     </section>
   );
 }

@@ -51,7 +51,7 @@ export function PushPrompt({ client = api, enable = enablePush }: { client?: Api
     setShow(false);
   };
   return (
-    <div role="region" aria-label="Push notifications" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-brand-soft px-5 py-2 text-[13px] text-ink md:px-8">
+    <div role="region" aria-label="Push notifications" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface-2 px-5 py-2 text-sm text-ink md:px-8">
       <p className="min-w-0 flex-1">Get notified about new updates even when the portal is closed</p>
       <Button
         size="sm"

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,43 +40,65 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('meetings table (T-351)', () => {
-  it('shows one row per meeting with the Zoom logo, project, Dhaka time and status', async () => {
+  it('shows one card per meeting with the time, Client || profile, who joins and View details', async () => {
     wrap();
-    expect(await screen.findByText('Harbor site')).toBeTruthy();
-    expect(screen.getAllByRole('img', { name: 'Zoom' })).toHaveLength(2);
-    expect(screen.getByText('Harbor Bites · ProfX')).toBeTruthy();
+    expect(await screen.findByText('Harbor Bites')).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Meetings' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('|| ProfX')).toBeTruthy();
+    expect(screen.getByText('Acme')).toBeTruthy();
     // 10:00 UTC is 4:00 PM in Dhaka.
     expect(screen.getAllByText(/4:00 PM/).length).toBe(2);
-    expect(screen.getAllByText('Upcoming', { selector: 'span span' }).length).toBe(2);
-    for (const h of ['Meeting', 'Project', 'Date and time', 'Status']) expect(screen.getByRole('columnheader', { name: h })).toBeTruthy();
+    expect(screen.getByText('With Rakib Hasan')).toBeTruthy();
+    expect(screen.getByText('Scheduled by Nadia Rahman')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^View details of/ })).toHaveLength(2);
   });
 
-  it('Join opens the link in a new tab, and only when there is a link', async () => {
+  it('a card has no Join button; the link is only in View details, and only when there is one', async () => {
     wrap();
-    await screen.findByText('Harbor site');
-    const joins = screen.getAllByRole('link', { name: /^Join/ });
-    expect(joins).toHaveLength(1);
-    expect(joins[0].getAttribute('href')).toBe('https://zoom.example.test/j/1');
-    expect(joins[0].getAttribute('target')).toBe('_blank');
+    await screen.findByText('Harbor Bites');
+    expect(screen.queryAllByRole('link', { name: /^Join/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^Join/ })).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'View details of Harbor Bites' }));
+    const link = within(screen.getByRole('dialog')).getByRole('link', { name: 'https://zoom.example.test/j/1' });
+    expect(link.getAttribute('href')).toBe('https://zoom.example.test/j/1');
+    expect(link.getAttribute('target')).toBe('_blank');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View details of Acme' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('link', { name: /zoom/ })).toBeNull();
+  });
+
+  it("marks today's meeting (data-today) and no other", async () => {
+    const soon = new Date();
+    items[0] = { ...items[0], scheduledAt: soon.toISOString() };
+    try {
+      wrap();
+      await screen.findByText('Harbor Bites');
+      const cards = within(screen.getByRole('list', { name: 'Meetings' })).getAllByRole('listitem');
+      expect(cards[0].hasAttribute('data-today')).toBe(true);
+      expect(cards[1].hasAttribute('data-today')).toBe(false);
+    } finally {
+      items[0] = { ...items[0], scheduledAt: '2026-12-20T10:00:00Z' };
+    }
   });
 
   it('View details shows notes, attendees and the actions', async () => {
     wrap();
-    await screen.findByText('Harbor site');
-    fireEvent.click(screen.getByRole('button', { name: 'View details of Harbor site' }));
+    await screen.findByText('Harbor Bites');
+    fireEvent.click(screen.getByRole('button', { name: 'View details of Harbor Bites' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Agenda: logo');
     expect(dialog.textContent).toContain('Rakib Hasan');
     expect(screen.getByRole('button', { name: 'Reschedule' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel meeting' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(screen.getByRole('button', { name: 'View details of Acme app' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View details of Acme' }));
     expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
   });
 
   it('sends the From and To dates and the picked project, back on page 1', async () => {
     wrap();
-    await screen.findByText('Harbor site');
+    await screen.findByText('Harbor Bites');
     fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
     fireEvent.click(screen.getByRole('button', { name: 'This month' }));
     await waitFor(() => expect(meetingsCalls().at(-1)).toMatch(/from=\d{4}-\d{2}-01/));

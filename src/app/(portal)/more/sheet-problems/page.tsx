@@ -1,5 +1,11 @@
 import { SheetProblems } from '@/components/sync/sheet-problems';
+import { SyncTabs } from '@/components/sync/sync-tabs';
 
 export default function SheetProblemsPage() {
-  return <SheetProblems />;
+  return (
+    <>
+      <SyncTabs current="problems" />
+      <SheetProblems />
+    </>
+  );
 }

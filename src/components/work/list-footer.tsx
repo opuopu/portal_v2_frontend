@@ -27,7 +27,7 @@ export function ListFooter({
   return (
     <div ref={ref}>
       {failed ? (
-        <p role="alert" className="px-4 py-3 text-center text-[13px] text-[var(--mw-text-2)]">
+        <p role="alert" className="px-4 py-3 text-center text-sm text-[var(--mw-text-2)]">
           Couldn&apos;t load more ·{' '}
           <button type="button" onClick={onMore} className="font-medium text-[var(--mw-text)] underline focus-visible:outline-2 focus-visible:outline-ring">
             Retry

@@ -305,7 +305,7 @@ export function NotificationsProvider({
       </WorkCountsContext.Provider>
       </WorkBadgeContext.Provider>
       </UrgentContext.Provider>
-      <div aria-live="polite" role="status" className="fixed bottom-6 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2">
+      <div aria-live="polite" role="status" className="fixed bottom-6 max-md:bottom-20 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => (
           <div key={t.key} className="flex w-full items-start justify-between gap-3 rounded-lg bg-toast px-4 py-2 text-sm text-white shadow-md">
             <Link href={t.href} className="underline-offset-4 hover:underline" onClick={() => dismiss(t.key)}>

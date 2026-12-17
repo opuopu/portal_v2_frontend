@@ -42,7 +42,7 @@ export function TicketStateLine({ timing, closedText }: { timing: TicketTiming; 
   const now = useNow();
   const s = ticketState(timing, now);
   return (
-    <p data-ticket-state={s.closed ? 'closed' : s.late ? 'late' : 'open'} className={cn('text-[12px] font-medium', s.late ? 'text-chip-danger-ink' : 'text-ink-2')}>
+    <p data-ticket-state={s.closed ? 'closed' : s.late ? 'late' : 'open'} className={cn('text-xs font-medium', s.late ? 'text-chip-danger-ink' : 'text-ink-2')}>
       {s.closed && closedText ? closedText : s.text}
     </p>
   );
@@ -72,7 +72,7 @@ export function TicketCard({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <TicketStateLine timing={timing} closedText={closedText} />
-          {!closed && ownerLine && <p className="text-[12px] text-ink-2">{ownerLine}</p>}
+          {!closed && ownerLine && <p className="text-xs text-ink-2">{ownerLine}</p>}
         </div>
         {!closed && canResolve && onResolve && (
           <button type="button" disabled={busy} onClick={onResolve} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
@@ -81,7 +81,7 @@ export function TicketCard({
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-1 text-[12px] text-chip-danger-ink">
+        <p role="alert" className="mt-1 text-xs text-chip-danger-ink">
           {error}
         </p>
       )}
@@ -162,7 +162,7 @@ export function ItemTicket({ itemId, events }: { itemId: string; events: WorkEve
   return (
     <div data-ticket-card className="mt-2 flex flex-wrap items-center justify-end gap-2">
       {error && (
-        <p role="alert" className="mr-auto text-[12px] text-chip-danger-ink">
+        <p role="alert" className="mr-auto text-xs text-chip-danger-ink">
           {error}
         </p>
       )}
@@ -185,7 +185,7 @@ export function ItemTicketState({ itemId, events }: { itemId: string; events: Wo
   const ev = ticketFromEvents(events);
   const done = ctx?.closed.get(itemId);
   const open = ctx?.byItem.get(itemId);
-  const chip = 'inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-[12px] font-medium whitespace-nowrap';
+  const chip = 'inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap';
   if (ev.closedAt || done) {
     const answered = ev.answered && !done;
     const took = ev.closedMinutes !== null ? `Closed after ${durationText(ev.closedMinutes)}` : undefined;

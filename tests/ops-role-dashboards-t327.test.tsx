@@ -15,7 +15,7 @@ vi.mock('../src/lib/api', async () => {
 });
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authenticated', user: { id: 'me', name: 'Imran', teamName: 'Code Crafters' } }) }));
 
-import { MyDashboardScreen, memberBoxes } from '../src/components/ops/my-dashboard';
+import { MyDashboardScreen, MyProjectsPage, memberBoxes } from '../src/components/ops/my-dashboard';
 import { managerBoxes } from '../src/components/ops/manager-dashboard';
 import { OpsDesk } from '../src/components/ops/ops-desk';
 import { UnreadContext, UrgentContext } from '../src/components/notifications/unread';
@@ -100,7 +100,7 @@ describe('shared rules', () => {
 
   it('T-347: keeps one card order for a member and a Manager; a member has no Unassigned or Escalations card', () => {
     const counts = { running: 3, late: 1, maintenance: 0, delivered: 0, atRisk: 2, qcWaiting: 1 };
-    expect(memberBoxes(counts, 0, () => undefined).map((b) => [b.label, b.value])).toEqual([['Late', 1], ['At risk', 2], ['QC waiting', 1], ['Client issues', 0]]);
+    expect(memberBoxes(counts, 0).map((b) => [b.label, b.value])).toEqual([['Late', 1], ['At risk', 2], ['QC waiting', 1], ['Client issues', 0]]);
     expect(managerBoxes(oversight()).map((b) => [b.label, b.value])).toEqual([['Late', 3], ['At risk', 2], ['Unassigned > 3 h', 2], ['QC waiting', 4], ['Escalations', 1]]);
   });
 
@@ -148,8 +148,11 @@ describe('Member', () => {
     expect(banner.getByText('4:30 PM')).toBeTruthy();
     expect(banner.getByText('john_doe · AppCake')).toBeTruthy();
     expect(banner.getByRole('link', { name: 'Join' }).getAttribute('href')).toBe('https://meet.example.com/x');
-    expect(screen.getByText(/^Code Crafters · /)).toBeTruthy();
+    expect(screen.getByText('Code Crafters')).toBeTruthy();
     for (const gone of ['Manpower', 'Unassigned', 'Board', 'Tap to see the list', 'Your team']) expect(screen.queryByText(gone)).toBeNull();
+    // T-380: the projects table is its own page; the dashboard only links to it.
+    expect(document.querySelector('[data-my-projects]')).toBeNull();
+    expect(screen.getByRole('link', { name: /^All my projects/ }).getAttribute('href')).toBe('/ops-desk?tab=mine');
     expect(reads()).toEqual(['/work/my-desk', '/work/my-projects']);
   });
 
@@ -157,7 +160,8 @@ describe('Member', () => {
     serve({ '/work/my-desk': memberDesk() });
     wrap(<MyDashboardScreen teamName="Code Crafters" />);
     await screen.findByRole('region', { name: 'Summary' });
-    await screen.findByRole('heading', { level: 2, name: /^My projects/ });
+    await screen.findByRole('navigation', { name: 'More lists' });
+    expect(screen.queryByRole('heading', { name: /^My projects/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Open tickets/i);
     expect(document.getElementById('my-tickets')).toBeNull();
   });
@@ -170,7 +174,8 @@ describe('Member', () => {
       prow({ projectId: 'p4', orderId: 'o4', progress: 100 }),
     ];
     serve({ '/work/my-desk': memberDesk({ meetingsToday: [] }), '/work/my-projects': projects({ running }) });
-    wrap(<MyDashboardScreen />);
+    // T-380: the projects are on their own page (?tab=mine).
+    wrap(<MyProjectsPage focus={{ tab: 'running' }} />);
     await screen.findByRole('tab', { name: /^Running/ });
     expect(screen.queryByRole('region', { name: 'Meetings today' })).toBeNull();
     const row = (key: string) => within(document.querySelector(`[data-project-row="running:${key}"]`) as HTMLElement);
@@ -224,48 +229,76 @@ describe('Lead', () => {
       write,
     );
 
-  it('T-347: the six cards in the shared order, then one row per member; a row opens that person’s projects', async () => {
+  it('T-347 / T-380: the cards in the shared order are links, then one row per member; a figure opens that person’s projects', async () => {
     serveLead();
     wrap(<OpsDesk />);
     const boxes = within(await screen.findByRole('region', { name: 'Summary' }));
-    await waitFor(() => expect(boxes.getByRole('button', { name: 'Late: 1' })).toBeTruthy());
-    expect([...boxes.getAllByRole('button'), ...boxes.getAllByRole('link')].map((b) => b.getAttribute('aria-label'))).toEqual(['Late: 1', 'At risk: 1', 'Unassigned: 0', 'QC waiting: 1', 'Escalations: 1']);
-    expect(boxes.getByRole('link', { name: 'Escalations: 1' }).getAttribute('href')).toBe('#escalations');
+    await waitFor(() => expect(boxes.getByRole('link', { name: 'Late: 1' })).toBeTruthy());
+    expect(boxes.queryAllByRole('button')).toHaveLength(0);
+    const cards = boxes.getAllByRole('link');
+    expect(cards.map((b) => b.getAttribute('aria-label'))).toEqual(['Late: 1', 'At risk: 1', 'Unassigned: 0', 'QC waiting: 1', 'Escalations: 1']);
+    expect(cards.map((b) => b.getAttribute('href'))).toEqual(['/ops-desk?tab=mine&only=late', '/ops-desk?tab=mine&only=atRisk', '/ops-desk?tab=new', '/ops-desk?tab=qc', '/ops-desk?tab=escalations']);
     const table = screen.getByRole('table', { name: 'Team members' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Member', 'Active orders', 'Maintenance', 'Late', 'At risk', 'QC waiting']);
     expect([...table.querySelectorAll('[data-member-row]')].map((r) => r.getAttribute('data-member-row'))).toEqual(['u1', 'u2']);
-    // Bina helps on Rafi's late order: the row counts for both of them, and her Late figure opens exactly that row.
-    fireEvent.click(within(table).getByRole('button', { name: 'Late: 1, Bina' }));
-    await waitFor(() => expect(document.querySelector('[data-only="late"]')).not.toBeNull());
-    expect(screen.getByRole('tab', { name: /^My projects/ }).getAttribute('aria-selected')).toBe('true');
-    expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o1']);
-    // The Late card opens the team's late rows.
-    fireEvent.click(boxes.getByRole('button', { name: 'Late: 1' }));
-    await waitFor(() => expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o1']));
-    // The escalations of the team, read-only for a Lead.
-    expect(within(document.getElementById('escalations') as HTMLElement).queryByRole('button', { name: /^Mark answered/ })).toBeNull();
+    // Bina helps on Rafi's late order: the row counts for both of them, and her Late figure links to exactly that list.
+    expect(within(table).getByRole('link', { name: 'Late: 1, Bina' }).getAttribute('href')).toBe('/ops-desk?tab=mine&only=late&person=u2');
+    expect(within(table).getByRole('link', { name: 'Bina' }).getAttribute('href')).toBe('/ops-desk?tab=mine&person=u2');
+    // The summary has no projects table and no list tab row.
+    expect(document.querySelector('[data-my-projects]')).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'More lists' })).toBeTruthy();
   });
 
-  it('T-354 / ADR 0091: no Open tickets card, column, tab or tickets block on the Lead dashboard', async () => {
+  it('T-380: ?tab=mine&person=…&only=late shows exactly that person’s late row; the Late card’s list shows the team’s late rows', async () => {
+    serveLead();
+    wrap(<OpsDesk tab="mine" only="late" person="u2" />);
+    await waitFor(() => expect(document.querySelector('[data-only="late"]')).not.toBeNull());
+    expect(screen.getByRole('tab', { name: /^Projects/ }).getAttribute('aria-selected')).toBe('true');
+    expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o1']);
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/ops-desk');
+    cleanup();
+    serveLead();
+    wrap(<OpsDesk tab="mine" only="late" />);
+    await waitFor(() => expect([...document.querySelectorAll('[data-project-row]')].map((r) => r.getAttribute('data-project-row'))).toEqual(['running:o1']));
+  });
+
+  it('T-380: the escalations of the team are their own list, read-only for a Lead', async () => {
+    serveLead();
+    wrap(<OpsDesk tab="escalations" />);
+    expect(await screen.findByText('late_client · #77')).toBeTruthy();
+    expect(within(document.getElementById('escalations') as HTMLElement).queryByRole('button', { name: /^Mark answered/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' })).toBeTruthy();
+  });
+
+  it('T-354 / ADR 0091: no Open tickets card, column, tab or tickets block on the Lead dashboard or its lists', async () => {
     serveLead();
     wrap(<OpsDesk />);
     await screen.findByRole('table', { name: 'Team members' });
-    await screen.findByRole('tablist', { name: 'Ops desk lists' });
     expect(document.body.textContent).not.toMatch(/Open tickets/i);
+    expect(screen.queryByRole('tab', { name: /tickets/i })).toBeNull();
+    expect(document.getElementById('my-tickets')).toBeNull();
+    cleanup();
+    serveLead();
+    wrap(<OpsDesk tab="attention" />);
+    await screen.findByRole('tablist', { name: 'Ops desk lists' });
     expect(screen.queryByRole('tab', { name: /tickets/i })).toBeNull();
     expect(document.getElementById('my-tickets')).toBeNull();
   });
 
-  it('opens Needs attention from its list and warns in amber when no backup is set', async () => {
+  it('opens Needs attention from its own page and warns in amber when no backup is set (on New orders)', async () => {
     serveLead();
-    wrap(<OpsDesk />);
+    wrap(<OpsDesk tab="attention" />);
     await screen.findByRole('tablist', { name: 'Ops desk lists' });
-    // T-335: the team's My projects is one of the Lead's lists; a Lead is not shown the Manager's table.
-    expect(screen.getByRole('tab', { name: /^My projects/ })).toBeTruthy();
+    // T-335: the team's projects are one of the Lead's lists (tab "Projects"); a Lead is not shown the Manager's table.
+    expect(screen.getByRole('tab', { name: /^Projects/ })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Teams' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /^Needs attention/ }));
     expect(await screen.findByRole('link', { name: 'late_client · #3' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Needs attention/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' })).toBeTruthy();
+    cleanup();
+    serveLead();
+    wrap(<OpsDesk tab="new" />);
     const line = await waitFor(() => {
       const el = document.querySelector('[data-backup-line]') as HTMLElement | null;
       expect(el).not.toBeNull();
@@ -295,19 +328,19 @@ describe('Lead', () => {
 });
 
 describe('Manager', () => {
-  const serveManager = (write?: (path: string, opts: Opts) => unknown) =>
-    serve({ '/auth/me/access': acc({ canUseOpsDesk: true, canSeeDashboard: true }), '/work/dashboard': managerAnswer(), '/work/ops-desk?teamId=Burning': { teams: ['Burning'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 3, late: 3 }, newOrders: [], members: [] }, '/work/needs-attention?teamId=Burning': { teams: ['Burning'], orders: [] } }, write);
+  const serveManager = (write?: (path: string, opts: Opts) => unknown, extra: Record<string, unknown> = {}) =>
+    serve({ ...extra, '/auth/me/access': acc({ canUseOpsDesk: true, canSeeDashboard: true }), '/work/dashboard': managerAnswer(), '/work/ops-desk?teamId=Burning': { teams: ['Burning'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 3, late: 3 }, newOrders: [], members: [] }, '/work/needs-attention?teamId=Burning': { teams: ['Burning'], orders: [] } }, write);
 
   it('ADR 0094: an Open tickets card (waiting on Ops, with the Sales count) and two waiting columns per team; no tickets block', async () => {
     serveManager();
     wrap(<OpsDesk />);
     const table = await screen.findByRole('table', { name: 'Teams' });
     const boxes = within(screen.getByRole('region', { name: 'Summary' }));
-    expect(boxes.getByRole('link', { name: 'Open tickets: 6' }).getAttribute('href')).toBe('#teams');
+    expect(boxes.getByRole('link', { name: 'Open tickets: 6' }).getAttribute('href')).toBe('/ops-desk?tab=mine&only=ticket');
     expect(boxes.getByText('Waiting on Ops · 2 on Sales')).toBeTruthy();
     const burning = within(table.querySelector('[data-team-row="Burning"]') as HTMLElement);
     expect(burning.getByRole('link', { name: 'Waiting on Ops: 6, Burning' }).getAttribute('data-tone')).toBe('warn');
-    expect(burning.getByRole('link', { name: 'Waiting on Sales: 2, Burning' }).getAttribute('href')).toBe('/ops-desk?team=Burning');
+    expect(burning.getByRole('link', { name: 'Waiting on Sales: 2, Burning' }).getAttribute('href')).toBe('/projects?team=Burning&status=open&waiting=sales');
     expect(document.getElementById('my-tickets')).toBeNull();
   });
 
@@ -316,57 +349,80 @@ describe('Manager', () => {
     wrap(<OpsDesk />);
     const boxes = within(await screen.findByRole('region', { name: 'Summary' }));
     expect(boxes.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Late: 3', 'At risk: 2', 'Unassigned > 3 h: 2', 'QC waiting: 4', 'Escalations: 1', 'Open tickets: 6']);
-    expect(boxes.getByRole('link', { name: 'Escalations: 1' }).getAttribute('href')).toBe('#escalations');
-    expect(boxes.getByRole('link', { name: 'Unassigned > 3 h: 2' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention');
+    expect(boxes.getByRole('link', { name: 'Escalations: 1' }).getAttribute('href')).toBe('/ops-desk?tab=escalations');
+    expect(boxes.getByRole('link', { name: 'Unassigned > 3 h: 2' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention&only=unassigned');
     expect(boxes.getByRole('link', { name: 'QC waiting: 4' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=qc');
     // ADR 0091: no tickets block.
     expect(document.getElementById('my-tickets')).toBeNull();
-    expect(boxes.getByRole('link', { name: 'Late: 3' }).getAttribute('href')).toBe('/ops-desk?team=Burning&tab=attention');
-    expect(screen.getByText(/Watch the teams and step in on escalations/)).toBeTruthy();
+    expect(boxes.getByRole('link', { name: 'Late: 3' }).getAttribute('href')).toBe('/ops-desk?team=Burning&tab=attention&only=late');
+    expect(screen.getByText('3 teams under Web line')).toBeTruthy();
     const table = screen.getByRole('table', { name: 'Teams' });
     expect([...table.querySelectorAll('[data-team-row]')].map((r) => r.getAttribute('data-team-row'))).toEqual(['Burning', 'Risky', 'Calm']);
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Team', 'Leader / Backup', 'Active orders', 'Late', 'Unassigned > 3 h', 'At risk', 'QC waiting', 'Waiting on Ops', 'Waiting on Sales', 'People in today', 'Actions']);
     // E2E finding: Unassigned > 3 h opens a list. One team has them, so the box opens its Needs attention; each row's number does too.
-    expect(within(table.querySelector('[data-team-row="Risky"]') as HTMLElement).getByRole('link', { name: 'Unassigned over 3 hours: 2, Risky' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention');
+    expect(within(table.querySelector('[data-team-row="Risky"]') as HTMLElement).getByRole('link', { name: 'Unassigned over 3 hours: 2, Risky' }).getAttribute('href')).toBe('/ops-desk?team=Risky&tab=attention&only=unassigned');
     const worst = within(table.querySelector('[data-team-row="Burning"]') as HTMLElement);
     // A row opens that team's Lead view; a missing backup is called out; people in today over the total.
     expect(worst.getByRole('link', { name: 'Burning' }).getAttribute('href')).toBe('/ops-desk?team=Burning');
     expect(worst.getByText('Leader away, no backup')).toBeTruthy();
     expect(worst.getByText('3 / 5')).toBeTruthy();
     expect(worst.getByRole('link', { name: 'Late: 3, Burning' }).getAttribute('data-tone')).toBe('danger');
-    const weekly = within(screen.getByRole('table', { name: 'This week by team' }));
-    expect(within(weekly.getByRole('row', { name: /^Burning/ })).getAllByRole('cell').map((c) => c.textContent)).toEqual(['5', '60%', '–', '2', '30 h']);
+    // T-380: the weekly table and the escalations are their own pages; the summary only links to the week.
+    expect(screen.queryByRole('table', { name: 'This week by team' })).toBeNull();
+    expect(document.querySelector('[data-escalation]')).toBeNull();
+    expect(screen.getByRole('link', { name: /^This week by team/ }).getAttribute('href')).toBe('/ops-desk?tab=week');
     // Oversight only: no My orders, no Manpower, no Lead lists, and the Lead's desk is never asked.
     for (const gone of ['My orders', 'Manpower', 'Tap to see the list']) expect(screen.queryByText(gone)).toBeNull();
     expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
-    expect(reads().filter((p) => p.startsWith('/work/')).sort()).toEqual(['/work/dashboard', '/work/my-projects']);
+    expect(reads().filter((p) => p.startsWith('/work/')).sort()).toEqual(['/work/dashboard']);
   });
 
-  it('answers an escalation, and moves people or the backup through the pages that own them', async () => {
+  it('T-380: This week by team is its own page, with the weekly comparison and a way back', async () => {
     serveManager();
-    wrap(<OpsDesk />);
+    wrap(<OpsDesk tab="week" />);
+    const weekly = within(await screen.findByRole('table', { name: 'This week by team' }));
+    expect(within(weekly.getByRole('row', { name: /^Burning/ })).getAllByRole('cell').map((c) => c.textContent)).toEqual(['5', '60%', '–', '2', '30 h']);
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/ops-desk');
+    expect(screen.queryByRole('table', { name: 'Teams' })).toBeNull();
+  });
+
+  it('answers an escalation on its own list, and moves people or the backup through the pages that own them', async () => {
+    // The lists across every team ask for the desk of all teams (T-380).
+    const allTeams = { '/work/ops-desk': { teams: ['Burning'], backupFor: [], counts: { newOrders: 0, qcWaiting: 0, atRisk: 3, late: 3 }, newOrders: [], members: [] } };
+    serveManager(undefined, allTeams);
+    wrap(<OpsDesk tab="escalations" />);
     const row = within((await screen.findByText('late_client · #77')).closest('[data-escalation]') as HTMLElement);
     expect(row.getByText(/Burning · Escalated by Imran · 3 h ago/)).toBeTruthy();
-    expect(row.getByRole('link', { name: /^Answer in thread/ }).getAttribute('href')).toBe('/thread/p9?from=%2Fops-desk');
+    expect(row.getByRole('link', { name: /^Answer in thread/ }).getAttribute('href')).toBe('/thread/p9?from=%2Fops-desk%3Ftab%3Descalations');
     fireEvent.click(row.getByRole('button', { name: /^Mark answered/ }));
     expect(await screen.findByText('Escalation closed.')).toBeTruthy();
     expect(writes()).toEqual([['/tickets/e1/resolve', 'POST']]);
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for Burning' }));
+    cleanup();
+    serveManager();
+    wrap(<OpsDesk />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Burning' }));
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open team view', 'Set backup', 'Move a person to another team', 'Move an order to another team']);
   });
 
   it("opens one team's Lead view, asked for that team only; an unknown team falls back to the overview", async () => {
     serveManager();
     wrap(<OpsDesk team="Burning" />);
-    expect(await screen.findByRole('tablist', { name: 'Ops desk lists' })).toBeTruthy();
-    expect(screen.getByText(/^Burning · assign/)).toBeTruthy();
-    expect(document.querySelector('[data-back-to-teams]')?.getAttribute('href')).toBe('/ops-desk');
-    await waitFor(() => expect(reads()).toContain('/work/needs-attention?teamId=Burning'));
+    // T-380: the team's Lead view is its summary (named for the team, a way back to All teams); its lists are ?tab=.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Burning' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Ops desk lists' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'All teams' }).getAttribute('href')).toBe('/ops-desk');
     expect(reads()).toContain('/work/ops-desk?teamId=Burning');
     expect(reads()).not.toContain('/work/ops-desk');
     // T-335: that team's projects, asked for that team only.
-    expect(screen.getByRole('tab', { name: /^My projects/ })).toBeTruthy();
     await waitFor(() => expect(reads()).toContain('/work/my-projects?teamId=Burning'));
+    cleanup();
+    request.mockReset();
+    serveManager();
+    wrap(<OpsDesk team="Burning" tab="attention" />);
+    expect(await screen.findByRole('tablist', { name: 'Ops desk lists' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Projects/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to Burning' }).getAttribute('href')).toBe('/ops-desk?team=Burning');
+    await waitFor(() => expect(reads()).toContain('/work/needs-attention?teamId=Burning'));
     cleanup();
     request.mockReset();
     serveManager();

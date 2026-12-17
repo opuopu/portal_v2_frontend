@@ -1,4 +1,4 @@
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
@@ -23,6 +23,21 @@ export function EmptyState({ text, action }: { text: string; action?: { label: s
           {action.label}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/** An empty list: an icon, one sentence, and an action when there is one. */
+export function EmptyCard({ text, icon: Icon, children }: { text: string; icon?: LucideIcon; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl bg-paper px-4 py-12 text-center shadow-card">
+      {Icon && (
+        <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-md bg-brand-soft text-link">
+          <Icon strokeWidth={1.75} className="h-5 w-5" />
+        </span>
+      )}
+      <p className="max-w-[46ch] text-sm text-ink-2">{text}</p>
+      {children}
     </div>
   );
 }

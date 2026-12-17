@@ -16,6 +16,7 @@ import { showShiftNotice, useShiftGate, type ShiftSession } from '@/lib/shifts';
 import { cn } from '@/lib/utils';
 import { fetchSalesBoard, salesBoardKey, type SalesBoard } from '@/lib/work/sales-board';
 import { deskRowHref, isNotSales } from '@/lib/work/sales-desk';
+import { useGreeting } from './greeting';
 import { SalesBoardView } from './sales-board';
 import { heading, LOAD_FAILED, ring } from './sales-desk-rows';
 
@@ -26,8 +27,9 @@ import { heading, LOAD_FAILED, ring } from './sales-desk-rows';
 
 type Session = ShiftSession & { handoverText?: string };
 
-export function SalesMemberDashboard({ box: firstBox = null }: { /** `?box=`: the list to open first. */ box?: string | null }) {
+export function SalesMemberDashboard({ box = null }: { /** `?box=`: the list this page shows; none shows the summary (T-380). */ box?: string | null }) {
   const router = useRouter();
+  const greeting = useGreeting();
   const gate = useShiftGate();
   const [report, setReport] = useState<StartWithProfilesResult | null>(null);
   const q = useQuery({
@@ -58,12 +60,12 @@ export function SalesMemberDashboard({ box: firstBox = null }: { /** `?box=`: th
   if (offShift && gate.data) {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6" data-shift="off">
-        <PageHeader title="My dashboard" subtitle="Start your shift to see your work." />
+        <PageHeader title={greeting} subtitle="Start your shift to see your work." />
         <StartShiftCard data={gate.data} onStarted={setReport} />
       </div>
     );
   }
-  return <OnShift session={session} report={report} onCloseReport={() => setReport(null)} desk={q} firstBox={firstBox} />;
+  return <OnShift session={session} report={report} onCloseReport={() => setReport(null)} desk={q} box={box} />;
 }
 
 function OnShift({
@@ -71,15 +73,16 @@ function OnShift({
   report,
   onCloseReport,
   desk,
-  firstBox,
+  box,
 }: {
   session: Session | null;
   report: StartWithProfilesResult | null;
   onCloseReport: () => void;
   desk: { data: SalesBoard | undefined; isError: boolean; refetch: () => unknown };
-  firstBox: string | null;
+  box: string | null;
 }) {
   const router = useRouter();
+  const greeting = useGreeting();
   // T-337: FEATURE_AI off hides the handover note.
   const features = useFeatures();
   const [importing, setImporting] = useState(false);
@@ -93,22 +96,22 @@ function OnShift({
 
   return (
     <div className="flex w-full flex-col gap-6" data-shift="on">
-      <PageHeader
-        title="My dashboard"
-        subtitle="Everything on the profiles you hold now."
+      {(!box || !data) && (<PageHeader
+        title={greeting}
+        subtitle="The profiles you hold now."
         actions={
           <Button type="button" onClick={() => setImporting(true)}>
             <Plus aria-hidden className="h-4 w-4" />
             New order
           </Button>
         }
-      />
+      />)}
 
       {report && report.failed.length > 0 && (
         <div role="alert" className="rounded-xl bg-chip-danger-bg px-4 py-3 text-sm text-chip-danger-ink">
           <div className="flex items-start justify-between gap-3">
             <p className="font-medium">Your shift started, but some profiles were not taken:</p>
-            <button type="button" className={cn('shrink-0 rounded text-[13px] underline underline-offset-4', ring)} onClick={onCloseReport}>
+            <button type="button" className={cn('shrink-0 rounded text-sm underline underline-offset-4', ring)} onClick={onCloseReport}>
               Close
             </button>
           </div>
@@ -122,7 +125,7 @@ function OnShift({
         </div>
       )}
 
-      {session && features.ai && <HandoverBlock session={session} />}
+      {!box && session && features.ai && <HandoverBlock session={session} />}
 
       {desk.isError && !data ? (
         <ErrorState text={LOAD_FAILED} onRetry={() => void desk.refetch()} />
@@ -133,7 +136,7 @@ function OnShift({
           ))}
         </div>
       ) : (
-        <SalesBoardView data={data} firstBox={firstBox} />
+        <SalesBoardView data={data} box={box} />
       )}
 
       {importing && (
@@ -174,7 +177,7 @@ function HandoverBlock({ session }: { session: Session }) {
         <h2 id="handover-heading" className={heading}>
           Handover note
         </h2>
-        <button type="button" className={cn('rounded text-[13px] font-medium text-brand underline-offset-4 hover:underline', ring)} onClick={close} aria-label="Close the handover note">
+        <button type="button" className={cn('rounded text-sm font-medium text-brand underline-offset-4 hover:underline', ring)} onClick={close} aria-label="Close the handover note">
           Close
         </button>
       </div>

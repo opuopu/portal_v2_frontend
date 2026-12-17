@@ -161,12 +161,13 @@ describe('project header', () => {
     serve({});
     const notify = vi.fn();
     wrap(<ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />);
-    expect(await screen.findByRole('heading', { name: 'Harbor Bites - Logo - $ —' })).toBeTruthy();
+    expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Harbor Bites || X');
     expect(screen.queryByText('Add Total Project Value in the KAM sheet, then press Sync from KAM.')).toBeNull();
 
     expect(screen.queryByRole('button', { name: /Refresh this project/ })).toBeNull();
 
-    // The assigned team shows at the top, with Change next to it.
+    // ADR 0100: the assigned team and Change team sit behind Details.
+    fireEvent.click(screen.getByRole('button', { name: /Details/ }));
     expect(screen.getByText('Not assigned yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change team' }));
     const select = await screen.findByRole('combobox', { name: 'Team' });
@@ -181,6 +182,7 @@ describe('project header', () => {
     serve({});
     request.mockImplementation(async (url: string) => (url.startsWith('/work/projects/p1') ? view({ mySide: 'SALES' }) : url === '/work/quick-phrases' ? { OPERATION: [], SALES: [] } : []));
     wrap(<ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Details/ }));
     expect(await screen.findByText('Add Total Project Value in the KAM sheet, then press Sync from KAM.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Change team' })).toBeNull();
   });

@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlarmClock, CalendarClock, ClipboardCheck, Inbox, Siren, type LucideIcon } from 'lucide-react';
 import { STAT_TINT, type StatBox } from '@/components/dashboard/team-summary';
+import { Avatar } from '@/components/ui/display';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { ageText, orderTitle } from '@/lib/ops/desk';
@@ -21,7 +23,7 @@ import { useThreadHref } from '@/lib/work/thread-link';
 
 export const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
 export const heading = 'text-base font-semibold text-ink';
-export const th = 'px-3 py-2 text-right text-[12px] font-medium whitespace-nowrap text-ink-2';
+export const th = 'px-3 py-2 text-right text-xs leading-tight font-medium text-ink-2';
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export type CardKey = 'late' | 'atRisk' | 'unassigned' | 'qc' | 'escalations';
@@ -46,31 +48,16 @@ export const opsCards = (cards: Partial<Record<CardKey, Card>>): StatBox[] =>
     return [{ key, label: c.label ?? d.label, value: c.value, icon: d.icon, tint: d.tint, tone: d.tone, hint: c.hint ?? null, href: c.href, onSelect: c.onSelect, current: c.current }];
   });
 
-/** One figure of a table: a link (another page or list) or a button (a list on this page). Coloured only while urgent. */
-export function Num({ n, tone, href, onClick, label }: { n: number; tone?: 'danger' | 'warn'; href?: string; onClick?: () => void; label: string }) {
+/** One figure of a table: a link to the list behind it. Coloured only while urgent. */
+export function Num({ n, tone, href, label }: { n: number; tone?: 'danger' | 'warn'; href: string; label: string }) {
   const on = !!tone && n > 0;
   const cls = cn(
-    'inline-block min-w-9 rounded-md px-2 py-1 text-center text-[15px] font-semibold tabular-nums hover:underline',
+    'inline-block min-w-9 rounded-md px-2 py-1 text-center text-base font-semibold tabular-nums hover:underline',
     on ? (tone === 'danger' ? 'bg-chip-danger-bg text-chip-danger-ink' : 'bg-chip-warn-bg text-chip-warn-ink') : n === 0 ? 'text-ink-3' : 'text-ink',
     ring,
   );
-  if (onClick)
-    return (
-      <button
-        type="button"
-        aria-label={label}
-        data-tone={on ? tone : undefined}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        className={cls}
-      >
-        {n}
-      </button>
-    );
   return (
-    <Link href={href ?? '#'} aria-label={label} data-tone={on ? tone : undefined} onClick={(e) => e.stopPropagation()} className={cls}>
+    <Link href={href} aria-label={label} data-tone={on ? tone : undefined} onClick={(e) => e.stopPropagation()} className={cls}>
       {n}
     </Link>
   );
@@ -84,12 +71,15 @@ export type MemberFocus = { person: string; only?: ProjectsOnly | null; tab?: Pr
  * project with several people counts for each of them. The row opens that member's projects; a figure opens them on
  * that one filter, so the figure equals the rows shown.
  */
-export function MemberTable({ members, onOpen }: { members: MemberRow[]; onOpen: (f: MemberFocus) => void }) {
+export function MemberTable({ members, hrefOf }: { members: MemberRow[]; /** The page of that person's projects. */ hrefOf: (f: MemberFocus) => string }) {
+  const router = useRouter();
   if (members.length === 0) {
     return <p data-empty-line className="rounded-xl bg-paper px-4 py-2.5 text-sm text-ink-2 shadow-card">Nobody in the team yet</p>;
   }
+  // The bar shows who has room for more work, against the busiest person.
+  const most = Math.max(1, ...members.map((m) => m.activeOrders));
   return (
-    <div className="overflow-x-auto rounded-xl bg-paper shadow-card">
+    <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <table aria-label="Team members" className="w-full min-w-[720px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-line">
@@ -106,35 +96,34 @@ export function MemberTable({ members, onOpen }: { members: MemberRow[]; onOpen:
         <tbody>
           {members.map((m) => {
             const who = m.person.name;
-            const open = (f: Omit<MemberFocus, 'person'> = {}) => onOpen({ person: m.person.id, ...f });
+            const to = (f: Omit<MemberFocus, 'person'> = {}) => hrefOf({ person: m.person.id, ...f });
             return (
-              <tr key={m.person.id} data-member-row={m.person.id} className="cursor-pointer border-b border-line last:border-b-0 hover:bg-surface-2" onClick={() => open()}>
+              <tr key={m.person.id} data-member-row={m.person.id} className="cursor-pointer border-b border-line last:border-b-0 hover:bg-surface-2" onClick={() => router.push(to())}>
                 <th scope="row" className="max-w-[260px] px-3 py-2.5 text-left font-normal">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      open();
-                    }}
-                    className={cn('block max-w-full truncate rounded text-left font-semibold text-ink underline-offset-4 hover:underline', ring)}
-                  >
+                  <span className="flex min-w-0 items-center gap-3">
+                  <Avatar name={who} size="lg" />
+                  <Link href={to()} onClick={(e) => e.stopPropagation()} className={cn('block max-w-full truncate rounded text-left font-semibold text-ink underline-offset-4 hover:underline', ring)}>
                     {who}
-                  </button>
+                  </Link>
+                  </span>
                 </th>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={m.activeOrders} onClick={() => open({ tab: 'running' })} label={`Active orders: ${m.activeOrders}, ${who}`} />
+                  <span aria-hidden className="mr-2 inline-block h-2 w-20 overflow-hidden rounded-full bg-subtle align-middle">
+                    <span className="block h-full rounded-full bg-brand" style={{ width: `${(m.activeOrders / most) * 100}%` }} />
+                  </span>
+                  <Num n={m.activeOrders} href={to({ tab: 'running' })} label={`Active orders: ${m.activeOrders}, ${who}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={m.maintenance} onClick={() => open({ tab: 'maintenance' })} label={`Maintenance: ${m.maintenance}, ${who}`} />
+                  <Num n={m.maintenance} href={to({ tab: 'maintenance' })} label={`Maintenance: ${m.maintenance}, ${who}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={m.late} tone="danger" onClick={() => open({ only: 'late' })} label={`Late: ${m.late}, ${who}`} />
+                  <Num n={m.late} tone="danger" href={to({ only: 'late' })} label={`Late: ${m.late}, ${who}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={m.atRisk} tone="warn" onClick={() => open({ only: 'atRisk' })} label={`At risk: ${m.atRisk}, ${who}`} />
+                  <Num n={m.atRisk} tone="warn" href={to({ only: 'atRisk' })} label={`At risk: ${m.atRisk}, ${who}`} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <Num n={m.qcWaiting} onClick={() => open({ only: 'qc' })} label={`QC waiting: ${m.qcWaiting}, ${who}`} />
+                  <Num n={m.qcWaiting} href={to({ only: 'qc' })} label={`QC waiting: ${m.qcWaiting}, ${who}`} />
                 </td>
               </tr>
             );
@@ -169,11 +158,11 @@ function EscalationRow({ item, onDone }: { item: Escalation; onDone: (message: s
         <Link href={href} className="text-sm font-medium break-words text-ink underline-offset-4 hover:underline">
           {title}
         </Link>
-        <p className="text-[13px] break-words text-ink-2">
+        <p className="text-sm break-words text-ink-2">
           {[item.teamName, item.openedBy ? `Escalated by ${item.openedBy}` : 'Escalated', `${ageText(item.ageMinutes)} ago`].filter(Boolean).join(' · ')}
         </p>
         {error && (
-          <p role="alert" className="text-[13px] text-chip-danger-ink">
+          <p role="alert" className="text-sm text-chip-danger-ink">
             {error}
           </p>
         )}
@@ -198,12 +187,12 @@ function EscalationRow({ item, onDone }: { item: Escalation; onDone: (message: s
  * The open Escalations of the caller's teams. The Manager answers them; a Lead sees the ones of their team that wait
  * on the Manager (the server's `canAnswer` is false for a Lead, so there is no Mark answered button).
  */
-export function EscalationsSection({ escalations, empty }: { escalations: Escalation[]; /** The line shown when there is none. */ empty?: React.ReactNode }) {
+export function EscalationsSection({ escalations, empty, heading: showHeading = true }: { escalations: Escalation[]; /** Off where the page title already says it. */ heading?: boolean; /** The line shown when there is none. */ empty?: React.ReactNode }) {
   const [note, setNote] = useState<string | null>(null);
   return (
     <section id="escalations" aria-labelledby="escalations-heading" className="scroll-mt-6 space-y-3">
-      <h2 id="escalations-heading" className={heading}>
-        Escalations <span className="font-sans text-[13px] font-medium text-ink-2">{escalations.length}</span>
+      <h2 id="escalations-heading" className={showHeading ? heading : 'sr-only'}>
+        Escalations <span className="font-sans text-sm font-medium text-ink-2">{escalations.length}</span>
       </h2>
       {note && (
         <p role="status" className="rounded-xl bg-brand-soft px-4 py-2.5 text-sm text-ink">

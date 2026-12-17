@@ -167,13 +167,13 @@ describe('Start shift page', () => {
     expect(screen.getByText('6:00 PM to 2:00 AM')).toBeTruthy();
     expect(screen.getByText('Tick the profiles you will run in this shift.')).toBeTruthy();
 
-    expect(screen.getByText('AppCake · 10 open projects')).toBeTruthy();
+    expect(screen.getByText('10 open projects')).toBeTruthy();
     expect(screen.getByText('Free')).toBeTruthy();
     const free = screen.getByRole('checkbox', { name: 'AppCake' }) as HTMLInputElement;
     expect(free.checked).toBe(false);
     expect(free.disabled).toBe(false);
 
-    expect(screen.getByText('CodeNest · 1 open project')).toBeTruthy();
+    expect(screen.getByText('1 open project')).toBeTruthy();
     expect(screen.getByText('Held by Rahim since 10:02 AM')).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: 'CodeNest' }) as HTMLInputElement).disabled).toBe(true);
     // One Take over button, on the held row only.

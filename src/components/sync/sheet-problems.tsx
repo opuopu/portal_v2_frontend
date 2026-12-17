@@ -5,13 +5,16 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
+import { EmptyCard } from '@/components/ui/feedback';
+import { niceDay } from '@/lib/when';
+import { SyncTitle } from './sync-tabs';
 import { Button } from '@/components/ui/button';
 import { Pager } from '@/components/pager';
 import { allInstructions, instructionFor, ownerLabel } from '@/lib/sync/instructions';
 import { MAIN_REASONS, reasonLabel, type PageMeta, type SheetSource, type SyncIssue } from '@/lib/sync/types';
 import { cn } from '@/lib/utils';
 
-const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
+const when = (iso: string) => niceDay(iso);
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -58,13 +61,12 @@ export function SheetProblems() {
   const rows = issues.data?.data ?? [];
   const total = issues.data?.meta?.total ?? 0;
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1>Sheet problems</h1>
-          <p className="text-sm text-ink-2">Rows from the KAM sheet that did not import, and what to change in the sheet.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <section className="space-y-5">
+      <SyncTitle
+        title="Sheet problems"
+        subtitle="Rows from the KAM sheet that did not import, and what to change in the sheet."
+        actions={
+          <>
           {current && (
             <Button asChild size="sm" variant="outline">
               <a href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(current.spreadsheetId)}/edit`} target="_blank" rel="noopener noreferrer">
@@ -73,8 +75,9 @@ export function SheetProblems() {
             </Button>
           )}
           {rows.length > 0 && <CopyButton text={allInstructions(rows)} label="Copy all instructions" />}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div role="group" aria-label="Filter by reason" className="flex flex-wrap gap-2">
         {(['', ...MAIN_REASONS, 'OTHER'] as const).map((key) => [key, key === '' ? 'All' : key === 'OTHER' ? 'Other problems' : reasonLabel(key)] as const).map(([key, label]) => (
@@ -82,7 +85,7 @@ export function SheetProblems() {
             key={key}
             type="button"
             aria-pressed={reason === key}
-            className={cn('rounded-full border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-ring', reason === key ? 'border-ink bg-accent-soft' : 'border-line text-ink-2 hover:bg-surface-2')}
+            className={cn('h-10 rounded-md border px-3.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35', reason === key ? 'border-transparent bg-brand-soft text-brand-2' : 'border-input bg-paper text-ink hover:bg-surface')}
             onClick={() => (setReason(key), setPage(1))}
           >
             {label}
@@ -96,16 +99,16 @@ export function SheetProblems() {
           The list could not be loaded.
         </p>
       )}
-      {issues.data && rows.length === 0 && <p className="text-sm text-muted-foreground">Nothing is waiting. Every row imported.</p>}
+      {issues.data && rows.length === 0 && <EmptyCard text="Nothing is waiting. Every row imported." />}
       {total > 0 && (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {total} {total === 1 ? 'row' : 'rows'} waiting
         </p>
       )}
 
       {rows.length > 0 && (
-        <div className="overflow-auto rounded-xl bg-paper shadow-card">
-          <Table>
+        <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
+          <Table stack>
             <thead>
               <tr>
                 <Th>Problem</Th>
@@ -118,17 +121,17 @@ export function SheetProblems() {
             <tbody>
               {rows.map((i) => (
                 <Tr key={i.id} className="h-auto align-top">
-                  <Td className="py-2.5 font-medium">{reasonLabel(i.reason)}</Td>
-                  <Td className="py-2.5 tabular-nums text-[13px] whitespace-nowrap text-ink-2">
-                    row {i.sheetRow}
-                    {i.orderNumber ? ` · #${i.orderNumber}` : ''}
+                  <Td data-full className="py-2.5 font-semibold max-md:pr-20">{reasonLabel(i.reason)}</Td>
+                  <Td className="py-2.5 tabular-nums whitespace-nowrap">
+                    Row {i.sheetRow}
+                    {i.orderNumber && <span className="block text-xs text-ink-2">#{i.orderNumber}</span>}
                   </Td>
-                  <Td className="py-2.5 text-[13px] whitespace-nowrap text-ink-2">
+                  <Td className="py-2.5 whitespace-nowrap">
                     {when(i.firstSeenAt)}
-                    {i.owner && <span className="block">Owner: {ownerLabel(i.owner)}</span>}
+                    {i.owner && <span className="block text-xs text-ink-2">Owner: {ownerLabel(i.owner)}</span>}
                   </Td>
-                  <Td className="py-2.5 text-sm">{instructionFor(i)}</Td>
-                  <Td className="py-2.5 text-right">
+                  <Td data-full className="py-2.5 text-ink-2 md:min-w-[280px]">{instructionFor(i)}</Td>
+                  <Td data-end className="py-2.5 text-right">
                     <CopyButton text={`${instructionFor(i)}${i.owner ? ` Owner: ${ownerLabel(i.owner)}.` : ''}`} label="Copy" />
                   </Td>
                 </Tr>
@@ -138,7 +141,7 @@ export function SheetProblems() {
         </div>
       )}
       <Pager meta={issues.data?.meta} onPage={setPage} />
-      <p className="text-[13px] text-muted-foreground">The portal only reads the sheet. After the sheet is fixed, the next sync (every 2 minutes) imports the row and it leaves this list.</p>
+      <p className="text-sm text-muted-foreground">The portal only reads the sheet. After the sheet is fixed, the next sync (every 2 minutes) imports the row and it leaves this list.</p>
     </section>
   );
 }

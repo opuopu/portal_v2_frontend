@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Search, Users } from 'lucide-react';
 import { Table, Th } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/controls';
+import { FilterPick } from '@/components/ui/pick-pill';
+import { EmptyCard } from '@/components/ui/feedback';
 import { FilterPills } from '@/components/ui/page';
 import { api } from '@/lib/api';
 import { errorText, type OrgMe, type OrgUnitNode } from '@/lib/org/org';
@@ -21,11 +22,12 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
   const search = q.trim();
 
   const list = useInfiniteQuery({
-    queryKey: ['users', view, search],
+    queryKey: ['users', view, search, unit],
     initialPageParam: 1,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ page: String(pageParam), limit: String(LIMIT) });
       if (search) p.set('q', search);
+      if (unit) p.set('unitId', unit);
       if (view === 'DELETED') p.set('deleted', 'true');
       else p.set('status', view);
       return api.request<ListedUser[]>(`/users?${p.toString()}`);
@@ -34,10 +36,7 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
     getNextPageParam: (last, all) => (last.length === LIMIT ? all.length + 1 : undefined),
   });
 
-  const unitName = units.find((u) => u.id === unit)?.name;
-  const rows = (list.data?.pages.flat() ?? []).filter(
-    (u) => !unitName || u.teamName === unitName || u.departmentName === unitName,
-  );
+  const rows = list.data?.pages.flat() ?? [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -46,18 +45,7 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
           <Search aria-hidden strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-icon" />
           <Input aria-label="Name or employee ID" placeholder="Search by name or ID" id="user-search" type="search" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
         </div>
-        <div className="w-full sm:w-52">
-          <Select id="user-unit" aria-label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            <option value="">All units</option>
-            {units
-              .filter((u) => u.isActive)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-          </Select>
-        </div>
+        <FilterPick label="Unit" allLabel="All units" value={unit} onChange={setUnit} options={units.filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.name }))} />
       </div>
       <FilterPills<UserView>
         label="Status"
@@ -76,13 +64,11 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
         </p>
       )}
       {list.isSuccess && rows.length === 0 && (
-        <p className="rounded-xl bg-paper shadow-card px-4 py-6 text-center text-sm text-ink-2">
-          No one matches. {search || unit ? 'Clear the search or the unit filter.' : 'Nobody has this status yet.'}
-        </p>
+        <EmptyCard icon={Users} text={`No one matches. ${search || unit ? 'Clear the search or the unit filter.' : 'Nobody has this status yet.'}`} />
       )}
       {rows.length > 0 && (
-        <div className="max-h-[70vh] overflow-auto rounded-xl bg-paper shadow-card">
-          <Table>
+        <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
+          <Table stack>
             <thead>
               <tr>
                 <Th>Name</Th>

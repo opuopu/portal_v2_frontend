@@ -58,7 +58,7 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate>
       <div className="space-y-1.5">
-        <label htmlFor="employeeId" className="text-[13px] font-medium">
+        <label htmlFor="employeeId" className="text-sm font-medium">
           Email or Employee ID
         </label>
         <Input placeholder="e.g. EMP-1024"
@@ -71,13 +71,13 @@ export function LoginForm() {
           aria-describedby={errors.employeeId ? 'employeeId-error' : undefined}
         />
         {errors.employeeId && (
-          <p id="employeeId-error" role="alert" className="text-[13px] text-late-text">
+          <p id="employeeId-error" role="alert" className="text-sm text-late-text">
             {errors.employeeId}
           </p>
         )}
       </div>
       <div className="space-y-1.5">
-        <label htmlFor="password" className="text-[13px] font-medium">
+        <label htmlFor="password" className="text-sm font-medium">
           Password
         </label>
         <Input placeholder="Enter your password"
@@ -91,7 +91,7 @@ export function LoginForm() {
           aria-describedby={errors.password ? 'password-error' : undefined}
         />
         {errors.password && (
-          <p id="password-error" role="alert" className="text-[13px] text-late-text">
+          <p id="password-error" role="alert" className="text-sm text-late-text">
             {errors.password}
           </p>
         )}

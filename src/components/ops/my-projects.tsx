@@ -50,7 +50,7 @@ import { HelperDialog } from './ops-desk-dialogs';
 // are then the rows of that focus, so a figure always equals the list it opens.
 
 const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
-const small = 'h-7 px-2.5 text-[12px]';
+const small = 'h-7 px-2.5 text-xs';
 // Stages that say something the row does not already show. The turn state is left to My tickets.
 const STAGE_TAG: Record<string, ChipTone> = { TODO: 'neutral', QC: 'new', QC_FAILED: 'danger', REVISION: 'warn', DELIVERY_REQUESTED: 'done' };
 
@@ -82,7 +82,7 @@ function Line({ row, attr, children }: { row: { projectId: string; client: strin
 }
 
 const Who = ({ name }: { name: string | null }) => (
-  <span data-assignee className={cn('hidden w-32 shrink-0 truncate text-[13px] md:block', name ? 'text-ink-2' : 'font-medium text-chip-warn-ink')}>
+  <span data-assignee className={cn('hidden w-32 shrink-0 truncate text-sm md:block', name ? 'text-ink-2' : 'font-medium text-chip-warn-ink')}>
     {name ?? T.unassigned}
   </span>
 );
@@ -94,7 +94,7 @@ function Bar({ value }: { value: number | null }) {
       <span role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle">
         <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
       </span>
-      <span className="w-8 shrink-0 text-right text-[12px] tabular-nums text-ink-2">{pct}%</span>
+      <span className="w-8 shrink-0 text-right text-xs tabular-nums text-ink-2">{pct}%</span>
     </span>
   );
 }
@@ -118,7 +118,7 @@ function RunningLine({ row, showPeople, open, dailyLog, start }: RowCtx & { row:
       {dailyLog && row.noLogToday && <Chip tone="warn">{T.noLog}</Chip>}
       {showPeople && <Who name={row.assignee?.name ?? null} />}
       {dailyLog && <Bar value={row.progress} />}
-      <span data-due={row.late ? 'late' : 'due'} className={cn('w-[76px] shrink-0 text-right text-[13px] tabular-nums', row.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-2')}>
+      <span data-due={row.late ? 'late' : 'due'} className={cn('w-[76px] shrink-0 text-right text-sm tabular-nums', row.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-2')}>
         {row.late ? lateText(row.lateMinutes) : (dueText(row.dueAt) ?? '')}
       </span>
       <span className="relative z-10 flex shrink-0 items-center justify-end gap-1.5">
@@ -162,7 +162,7 @@ function MaintenanceLine({ row, showPeople, open, now, dailyLog }: RowCtx & { ro
     <Line row={row} attr={{ 'data-project-row': `maintenance:${row.projectId}` }}>
       {row.openTicket && <Chip tone="warn">{ONLY_LABEL.ticket}</Chip>}
       {showPeople && <Who name={row.unassigned ? null : row.assignees.map((p) => p.name).join(', ')} />}
-      <span data-last-work className="w-36 shrink-0 text-right text-[13px] text-ink-2">
+      <span data-last-work className="w-36 shrink-0 text-right text-sm text-ink-2">
         {lastWorkText(row.lastWorkAt, now)}
       </span>
       <span className="relative z-10 flex shrink-0 items-center justify-end gap-1.5">
@@ -185,7 +185,7 @@ function DeliveredLine({ row, showPeople }: { row: DeliveredRow; showPeople: boo
   return (
     <Line row={row} attr={{ 'data-project-row': `delivered:${row.orderId}` }}>
       {showPeople && <Who name={row.assignee?.name ?? null} />}
-      <span className="shrink-0 text-right text-[13px] text-ink-2">{deliveredText(row.deliveredAt)}</span>
+      <span className="shrink-0 text-right text-sm text-ink-2">{deliveredText(row.deliveredAt)}</span>
     </Line>
   );
 }
@@ -257,7 +257,8 @@ export function MyProjects({
 }) {
   const qc = useQueryClient();
   const q = useMyProjects(teamId);
-  const [tab, setTab] = useState<ProjectsTab>(focus?.tab ?? 'running');
+  // Open tickets can all sit on Maintenance projects: then the section opens there, not on an empty Running tab.
+  const [pickedTab, setTab] = useState<ProjectsTab | null>(focus?.only === 'ticket' ? null : (focus?.tab ?? 'running'));
   const [person, setPerson] = useState(focus?.person ?? '');
   const [only, setOnly] = useState<ProjectsOnly | null>(focus?.only ?? null);
   // A person picked from the table counts only their own rows; picked from the menu, unassigned Maintenance stays.
@@ -297,6 +298,7 @@ export function MyProjects({
   const grouped = data.role === 'MANAGER' && !teamId && data.teams.length > 0;
   const picked = !member && !grouped && people.some((p) => p.id === person) ? person : '';
   const lists = onlyRows(forPerson(data, picked || null, strict), only);
+  const tab: ProjectsTab = pickedTab ?? (lists.running.length === 0 && lists.maintenance.length > 0 ? 'maintenance' : 'running');
   // A new tab, person or filter starts again on page 1.
   const pageKey = `${tab}|${picked}|${strict}|${only ?? ''}`;
   const ctx: RowCtx = {
@@ -359,7 +361,7 @@ export function MyProjects({
         )}
       </div>
       {only && (
-        <p data-only={only} className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+        <p data-only={only} className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
           Showing only <Chip tone={only === 'late' ? 'danger' : 'warn'}>{ONLY_LABEL[only]}</Chip>
           <button type="button" onClick={() => setOnly(null)} className={cn('rounded font-medium text-brand underline-offset-4 hover:underline', ring)}>
             Show all
@@ -373,8 +375,10 @@ export function MyProjects({
       )}
       {grouped ? (
         <div className="flex flex-col gap-2">
+          {only && lists[tab].length === 0 && <p className="rounded-xl bg-paper px-4 py-3 text-sm text-ink-2 shadow-card">{empty[tab]}</p>}
           {data.teams.map((t) => {
             const own = ofTeam(lists, t.teamId);
+            if (only && own[tab].length === 0) return null;
             const isOpen = !closed.has(t.teamId);
             const Icon = isOpen ? ChevronDown : ChevronRight;
             return (
@@ -393,7 +397,7 @@ export function MyProjects({
                 >
                   <Icon aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t.teamName}</span>
-                  <span data-team-counts className="shrink-0 text-[13px] tabular-nums text-ink-2">
+                  <span data-team-counts className="shrink-0 text-sm tabular-nums text-ink-2">
                     Running {t.running} · <span className={t.late > 0 ? 'font-semibold text-chip-danger-ink' : undefined}>Late {t.late}</span> · Maintenance {t.maintenance}
                   </span>
                 </button>

@@ -222,7 +222,7 @@ export function MessageList({ rows, myId, isGroup, loaded, hasMoreBefore, loadin
           >
             <ChevronDown aria-hidden className="h-5 w-5" />
             {newCount > 0 && (
-              <span aria-hidden className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-mine-text px-1.5 text-xs font-medium text-white">
+              <span aria-hidden className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sun px-1.5 text-xs font-medium text-sun-ink">
                 {newCount > 99 ? '99+' : newCount}
               </span>
             )}

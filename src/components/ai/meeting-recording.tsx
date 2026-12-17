@@ -106,7 +106,7 @@ export function MeetingRecordingPanel({
             {link ? 'Change link' : 'Add recording link'}
           </Button>
         )}
-        {!openUrl && !canSet && !q.isLoading && <span className="text-[13px] text-ink-2">No recording yet</span>}
+        {!openUrl && !canSet && !q.isLoading && <span className="text-sm text-ink-2">No recording yet</span>}
       </div>
       {editing && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={submit} noValidate>
@@ -140,16 +140,16 @@ export function MeetingRecordingPanel({
           {!d.writing && d.lastStatus === 'FAILED' && !d.result && <AiStatusLine alert>AI could not write this. Try again.</AiStatusLine>}
           {!d.writing && d.result && (
             <AiDraftBox label={d.result.label}>
-              <h3 className="text-[13px] font-medium text-ink">Summary</h3>
-              <ul className="mt-1 list-disc pl-5 text-[13px] text-ink">
+              <h3 className="text-sm font-medium text-ink">Summary</h3>
+              <ul className="mt-1 list-disc pl-5 text-sm text-ink">
                 {d.result.summary.map((l, i) => (
                   <li key={i}>{l}</li>
                 ))}
               </ul>
               {d.result.actionItems.length > 0 && (
                 <>
-                  <h3 className="mt-2 text-[13px] font-medium text-ink">Action items{d.assignee ? ` for ${d.assignee.fullName}` : ''}</h3>
-                  <ul className="mt-1 list-disc pl-5 text-[13px] text-ink">
+                  <h3 className="mt-2 text-sm font-medium text-ink">Action items{d.assignee ? ` for ${d.assignee.fullName}` : ''}</h3>
+                  <ul className="mt-1 list-disc pl-5 text-sm text-ink">
                     {d.result.actionItems.map((l, i) => (
                       <li key={i}>{l}</li>
                     ))}
@@ -157,8 +157,8 @@ export function MeetingRecordingPanel({
                 </>
               )}
               <details className="mt-2">
-                <summary className="cursor-pointer text-[13px] text-brand">Transcript</summary>
-                <p className="mt-1 text-[13px] break-words whitespace-pre-wrap text-ink-2">{d.result.transcript}</p>
+                <summary className="cursor-pointer text-sm text-brand">Transcript</summary>
+                <p className="mt-1 text-sm break-words whitespace-pre-wrap text-ink-2">{d.result.transcript}</p>
               </details>
             </AiDraftBox>
           )}
@@ -195,7 +195,7 @@ export function MeetingTasksList() {
             <input type="checkbox" className="mt-1 h-4 w-4 accent-brand" checked={t.done} disabled={tick.isPending} aria-label={t.text} onChange={(e) => tick.mutate({ id: t.id, done: e.target.checked })} />
             <span className="min-w-0">
               <span className={cn('block text-sm break-words text-ink', t.done && 'text-ink-2 line-through')}>{t.text}</span>
-              <span className="block text-[12px] text-ink-2">{[t.project.name || t.project.client, 'AI draft'].join(' · ')}</span>
+              <span className="block text-xs text-ink-2">{[t.project.name || t.project.client, 'AI draft'].join(' · ')}</span>
             </span>
           </li>
         ))}

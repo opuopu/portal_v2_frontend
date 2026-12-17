@@ -16,7 +16,6 @@ import { STAT_TINT } from './team-summary';
 
 export const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
 export const heading = 'text-base font-semibold text-ink';
-export const LIST_ID = 'sales-dashboard-list';
 export const LOAD_FAILED = 'Could not load your dashboard. Check your connection and try again.';
 
 export type SalesBoxKey = DeskCardKey;
@@ -73,7 +72,7 @@ export const meetingRow = (m: DeskMeeting, { profile = true }: { profile?: boole
 function RowTimer({ timer }: { timer: NonNullable<Row['timer']> }) {
   const s = deskTimer(timer, useNow());
   return (
-    <span data-row-timer={s.late ? 'late' : 'open'} className={cn('text-[12px] font-medium', s.late ? 'text-chip-danger-ink' : 'text-ink-2')}>
+    <span data-row-timer={s.late ? 'late' : 'open'} className={cn('text-xs font-medium', s.late ? 'text-chip-danger-ink' : 'text-ink-2')}>
       {s.text}
     </span>
   );
@@ -94,7 +93,7 @@ export function RowItem({ row, action = 'Open', extra, below }: { row: Row; acti
           </Link>
         </div>
         {(row.sub || row.timer) && (
-          <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-2">
             {row.sub && <span className="break-words">{row.sub}</span>}
             {row.timer && <RowTimer timer={row.timer} />}
           </div>

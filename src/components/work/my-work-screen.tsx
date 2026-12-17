@@ -2,7 +2,7 @@
 
 import { BrowserNotifyPrompt } from '@/components/notifications/browser-notify-prompt';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth/session';
@@ -380,10 +380,10 @@ export function MyWorkScreen({
   const failed = shownQuery.isError && !shownQuery.data;
 
   return (
-    <div className="flex h-[calc(100dvh-var(--shell-top))] min-h-[420px] flex-col bg-subtle text-ink">
+    <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px] flex-col bg-subtle text-ink">
       <BrowserNotifyPrompt />
       {offline && (
-        <div role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-[13px] text-ink">
+        <div role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-sm text-ink">
           You&apos;re offline. Changes will send when you&apos;re back.
         </div>
       )}
@@ -454,13 +454,16 @@ export function MyWorkScreen({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 px-2.5 text-[12px]"
+                    aria-label="Add project"
+                    title="Add project from KAM"
+                    className="px-2.5"
                     onClick={() => {
                       setImportFor('');
                       setImporting(true);
                     }}
                   >
-                    Add project
+                    <Plus aria-hidden className="h-4 w-4" />
+                    Add
                   </Button>
                   <RowMenu label="More list actions" items={salesMenuItems} />
                 </span>
@@ -485,7 +488,7 @@ export function MyWorkScreen({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 px-2 text-[12px]"
+                  className="h-7 px-2 text-xs"
                   onClick={() => {
                     setImportFor('');
                     setImporting(true);
@@ -505,7 +508,7 @@ export function MyWorkScreen({
             <button
               type="button"
               onClick={showUpdates}
-              className="flex w-full shrink-0 items-center justify-center gap-1.5 border-b border-line bg-brand-soft px-4 py-1.5 text-[13px] text-brand hover:bg-chip-done-bg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent-bar/35"
+              className="flex w-full shrink-0 items-center justify-center gap-1.5 border-b border-line bg-brand-soft px-4 py-1.5 text-sm text-brand hover:bg-chip-done-bg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent-bar/35"
             >
               <span role="status">{projectsUpdatedText(updates.count)}</span>
               <span aria-hidden>·</span>
@@ -554,7 +557,7 @@ export function MyWorkScreen({
               ) : loading ? (
                 <ListSkeleton />
               ) : failed ? (
-                <p className="px-4 py-8 text-center text-[14px] text-ink-2">The list could not be loaded. Use Refresh all.</p>
+                <p className="px-4 py-8 text-center text-sm text-ink-2">The list could not be loaded. Use Refresh all.</p>
               ) : tab === 'OPEN' ? (
                 <>
                   <OpenProjectList
@@ -604,7 +607,7 @@ export function MyWorkScreen({
               }}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center bg-surface text-[14px] text-ink-2">Pick a project to see its history.</div>
+            <div className="flex flex-1 items-center justify-center bg-surface text-sm text-ink-2">Pick a project to see its history.</div>
           )}
         </section>
       </div>
@@ -631,12 +634,12 @@ export function MyWorkScreen({
         />
       )}
       {adding && <MaintenanceForm onClose={() => setAdding(false)} onOpen={openById} onCreated={created} />}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex flex-col items-center gap-2">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] max-md:bottom-[148px] z-40 flex flex-col items-center gap-2">
         {toasts.map((t) => (
           <div
             key={t.key}
             role={t.error ? 'alert' : 'status'}
-            className={cn('pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-[14px] text-white', t.error ? 'bg-chip-danger-ink' : 'bg-ink')}
+            className={cn('pointer-events-auto flex items-center gap-3 rounded-full px-4 py-2 text-sm text-white', t.error ? 'bg-chip-danger-ink' : 'bg-ink')}
           >
             {t.text}
             {t.undoItemId && (

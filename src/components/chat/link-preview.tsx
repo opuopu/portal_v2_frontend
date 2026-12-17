@@ -80,7 +80,7 @@ export function LinkPreviewCard({ messageId }: { messageId: string }) {
             {shape === 'small' && img('h-[82px] w-[82px] shrink-0 object-cover')}
             <span className="block min-w-0 flex-1 px-2.5 py-1.5">
               <span className="block text-sm font-medium break-words line-clamp-2">{p.title}</span>
-              {p.description && <span className="mt-0.5 line-clamp-2 block text-[13px] break-words text-ink-2">{p.description}</span>}
+              {p.description && <span className="mt-0.5 line-clamp-2 block text-sm break-words text-ink-2">{p.description}</span>}
               <span className="mt-0.5 block truncate text-xs text-ink-2">{p.siteName}</span>
             </span>
           </span>

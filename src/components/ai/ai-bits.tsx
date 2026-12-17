@@ -12,7 +12,7 @@ export const aiErrorLine = (e: unknown): string => (e instanceof ApiError && e.s
 
 export function AiStatusLine({ children, alert = false }: { children: React.ReactNode; alert?: boolean }) {
   return (
-    <p role={alert ? 'alert' : 'status'} className={alert ? 'text-[13px] text-chip-danger-ink' : 'text-[13px] text-ink-2'}>
+    <p role={alert ? 'alert' : 'status'} className={alert ? 'text-sm text-chip-danger-ink' : 'text-sm text-ink-2'}>
       {children}
     </p>
   );
@@ -22,7 +22,7 @@ export function AiStatusLine({ children, alert = false }: { children: React.Reac
 export function AiDraftBox({ label, children, className = '' }: { label?: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={`rounded-xl bg-paper shadow-card p-3 ${className}`} data-ai-draft>
-      <p className="mb-1 text-[12px] font-medium text-ink-2">{label || 'AI draft'}</p>
+      <p className="mb-1 text-xs font-medium text-ink-2">{label || 'AI draft'}</p>
       {children}
     </div>
   );

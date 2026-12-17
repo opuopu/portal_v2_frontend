@@ -32,7 +32,7 @@ import {
   type StartProfile,
 } from '@/lib/shifts';
 
-const linkButton = 'rounded text-[13px] font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50';
+const linkButton = 'rounded text-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50';
 
 /** Take over asks once: the holder is told and their open tickets on the profile move. */
 export function TakeOverDialog({ profile, pending, onConfirm, onClose }: { profile: StartProfile; pending: boolean; onConfirm: () => void; onClose: () => void }) {
@@ -125,8 +125,8 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
         {session.holds.map((h) => (
           <li key={h.id} className="flex items-start justify-between gap-2">
             <span className="min-w-0">
-              <span className="block text-[13px] break-words text-ink">{h.profileName}</span>
-              {h.isTemporary && <span className="block text-[12px] text-ink-2">Until end of shift</span>}
+              <span className="block text-sm break-words text-ink">{h.profileName}</span>
+              {h.isTemporary && <span className="block text-xs text-ink-2">Until end of shift</span>}
             </span>
             <button
               type="button"
@@ -153,7 +153,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
               <button
                 type="button"
                 disabled={busy}
-                className="w-full rounded px-2 py-1 text-left text-[13px] break-words text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50"
+                className="w-full rounded px-2 py-1 text-left text-sm break-words text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50"
                 onClick={() => {
                   setError(null);
                   add.mutate(p.id, { onSuccess: () => setAdding(false), onError: fail });
@@ -166,8 +166,8 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
           {held.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-2 px-2 py-1">
               <span className="min-w-0">
-                <span className="block text-[13px] break-words text-ink">{p.name}</span>
-                <span className="block text-[12px] text-ink-2">{p.holder ? heldText(p.holder) : ''}</span>
+                <span className="block text-sm break-words text-ink">{p.name}</span>
+                <span className="block text-xs text-ink-2">{p.holder ? heldText(p.holder) : ''}</span>
               </span>
               <button type="button" className={linkButton} disabled={busy} aria-label={`Take over ${p.name}`} onClick={() => setTaking(p)}>
                 Take over
@@ -177,7 +177,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
         </ul>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {error}
         </p>
       )}
@@ -299,7 +299,7 @@ export function ShiftLanding() {
 
   if (!notice) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 max-md:bottom-20 z-40 flex justify-center px-4">
       <Toast>{notice.text}</Toast>
     </div>
   );

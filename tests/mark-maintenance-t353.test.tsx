@@ -38,7 +38,7 @@ const renderPane = async (over: Record<string, unknown>, status = 'DELIVERED') =
       <ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />
     </RQ.QueryClientProvider>,
   );
-  expect(await screen.findByText('Code Crafters')).toBeTruthy();
+  expect((await screen.findByRole('heading', { level: 2 })).textContent).toBe('Harbor || wx_a');
   const more = screen.queryByRole('button', { name: 'More actions' });
   if (more) fireEvent.click(more);
   return { request, notify };

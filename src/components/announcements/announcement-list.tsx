@@ -63,7 +63,7 @@ function AnnouncementForm({ item, onDone }: { item?: Announcement; onDone: () =>
       <Field id={`a-title-${key}`} label="Title" value={title} onChange={(e) => setTitle(e.target.value)} error={errors.title} autoFocus />
       <RichEditor id={`a-body-${key}`} label="Announcement" initial={item?.body ?? ''} onChange={setBody} error={errors.body} />
       {formError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {formError}
         </p>
       )}
@@ -92,7 +92,7 @@ function AnnouncementCard({ item, canPost }: { item: Announcement; canPost: bool
     <li className="space-y-3 px-4 py-4">
       <div>
         <h2 className="text-base">{item.title}</h2>
-        <p className="text-[13px] text-ink-2">
+        <p className="text-sm text-ink-2">
           {item.author?.fullName ?? 'Unknown'} · {formatDateTime(item.createdAt)}
         </p>
       </div>
@@ -119,7 +119,7 @@ function AnnouncementCard({ item, canPost }: { item: Announcement; canPost: bool
         </div>
       )}
       {remove.error && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {remove.error.message}
         </p>
       )}

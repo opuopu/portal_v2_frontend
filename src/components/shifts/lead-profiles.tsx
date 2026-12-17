@@ -6,7 +6,7 @@ import { AlertTriangle, CircleCheck, Clock, UserCheck, Users } from 'lucide-reac
 import { STAT_TINT, StatBoxes, type StatBox } from '@/components/dashboard/team-summary';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/controls';
-import { initialsOf } from '@/components/ui/display';
+import { avatarTint, initialsOf } from '@/components/ui/display';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { useNow } from '@/components/work/ticket-card';
 import { clock, liveError, LIVE_TEXT, plural, useShiftActions } from '@/lib/shifts';
@@ -91,10 +91,10 @@ const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:
 const card = 'rounded-2xl bg-paper shadow-card';
 /** Every button on the board is at least 40 px high (ADR 0071). */
 const tall = 'h-10 px-4 text-sm';
-const pill = 'inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap';
+const pill = 'inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium whitespace-nowrap';
 
 const Initials = ({ name, className }: { name: string; className?: string }) => (
-  <span aria-hidden className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-ink-2', className)}>
+  <span aria-hidden className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-xs font-semibold', avatarTint(name), className)}>
     {initialsOf(name)}
   </span>
 );
@@ -103,12 +103,12 @@ const Initials = ({ name, className }: { name: string; className?: string }) => 
 function Group({ id, section, title, hint, count, tone, children }: { id: string; section: string; title: string; hint?: string; count: number; tone?: 'danger'; children: ReactNode }) {
   return (
     <section id={id} data-section={section} aria-labelledby={`${id}-title`} className="scroll-mt-6 border-t border-line first:border-t-0">
-      <div className={cn('flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1.5', tone === 'danger' && 'bg-chip-danger-bg/60')}>
-        <h2 id={`${id}-title`} className={cn('text-[13px] font-semibold', tone === 'danger' ? 'text-chip-danger-ink' : 'text-ink')}>
+      <div className={cn('flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1.5', tone === 'danger' && 'bg-sun')}>
+        <h2 id={`${id}-title`} className={cn('text-base font-semibold text-ink')}>
           {title}
         </h2>
-        <span className="text-[12px] tabular-nums text-ink-3">{count}</span>
-        {hint && <span className="text-[12px] text-ink-3">· {hint}</span>}
+        <span className={cn('text-xs tabular-nums', tone === 'danger' ? 'text-sun-ink' : 'text-ink-3')}>{count}</span>
+        {hint && <span className={cn('text-xs', tone === 'danger' ? 'text-sun-ink' : 'text-ink-3')}>{hint}</span>}
       </div>
       {children}
     </section>
@@ -136,30 +136,36 @@ function ProfileRow({
   actions?: ReactNode;
 }) {
   return (
-    <li {...attr} aria-label={label} className={cn('relative grid items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]', tone === 'danger' ? 'bg-chip-danger-bg/60' : 'hover:bg-surface-2')}>
+    <li {...attr} aria-label={label} className={cn('relative grid items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]', tone === 'danger' ? 'mx-2 mb-2 rounded-lg bg-paper' : 'hover:bg-surface')}>
       <div className="flex min-w-0 items-center gap-3">
         <span
           aria-hidden
           className={cn(
-            'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[12px] font-semibold',
-            tone === 'danger' ? 'bg-paper text-chip-danger-ink' : tone === 'held' ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-surface text-ink-2',
+            'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] font-display text-sm font-semibold',
+            avatarTint(name),
           )}
         >
           {initialsOf(name)}
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink">{nameNode ?? name}</p>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-2">{status}</div>
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">{status}</div>
         </div>
       </div>
-      <div className="min-w-0">{holder ?? <span className="text-[13px] text-ink-3">Nobody holds it</span>}</div>
+      <div className="min-w-0">{holder ?? <span className="text-sm text-ink-3">Nobody holds it</span>}</div>
       <div className="relative z-10 flex shrink-0 items-center justify-end gap-2">{actions}</div>
     </li>
   );
 }
 
+const PAGE_ROWS = 20;
+
 /** The board for both roles. The People panel and the Lead tools show only to someone who leads a team on it. */
-export function ProfilesCover({ data }: { data: BoardData }) {
+export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardData; /** ADR 0098: the Super Admin's Sales team filter. */ filter?: ReactNode; /** For the Super Admin, who sees every team: fold "Free, all clear" and the people who are off, and count the teams instead of naming them. */ foldFree?: boolean }) {
+  // Each list shows 20 rows and grows on request, so hundreds of profiles never make one endless page.
+  const [rows, setRows] = useState({ cover: PAGE_ROWS, held: PAGE_ROWS, free: PAGE_ROWS });
+  const [freeOpen, setFreeOpen] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [station, setStation] = useState('');
   const [query, setQuery] = useState('');
@@ -204,12 +210,14 @@ export function ProfilesCover({ data }: { data: BoardData }) {
         })
         .filter((c) => (c.byName && (!station || c.holds.length > 0)) || (!c.byName && c.holds.length > 0));
   const awayShown = station || !lead ? [] : away.filter((p) => hit(p.member.name));
+  const offShown = awayShown.filter((p) => !isRostered(p));
+  const foldOff = foldFree && !offOpen && !q && offShown.length > 0;
   const filtering = !!q || !!station;
   const nothing = filtering && cover.length === 0 && held.length === 0 && free.length === 0 && onShiftShown.length === 0 && awayShown.length === 0;
 
   // The line under the title: the viewer's own shift when they are on one, then the team.
   const mine = me ? personOf.get(me)?.member : undefined;
-  const teamNames = data.teams.map((t) => t.name).filter(Boolean).join(', ');
+  const teamNames = foldFree && data.teams.length > 3 ? `${data.teams.length} Sales teams` : data.teams.map((t) => t.name).filter(Boolean).join(', ');
   const subtitle = [mine?.shift ? `${mine.shift.name} shift` : '', mine?.shift ? `${clock(mine.shift.startedAt)} – ${clock(mine.shift.plannedEndAt)}` : '', teamNames].filter(Boolean).join(' · ');
 
   const take = (row: BoardRow) => {
@@ -238,8 +246,8 @@ export function ProfilesCover({ data }: { data: BoardData }) {
       <div className="flex min-w-0 items-center gap-2.5">
         <Initials name={row.holder?.name ?? ''} />
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-medium text-ink">{row.holder?.name}</p>
-          {times && <p className="truncate text-[12px] text-ink-2">{times}</p>}
+          <p className="truncate text-sm font-medium text-ink">{row.holder?.name}</p>
+          {times && <p className="truncate text-xs text-ink-2">{times}</p>}
         </div>
       </div>
     );
@@ -257,20 +265,20 @@ export function ProfilesCover({ data }: { data: BoardData }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 text-sm font-medium text-ink">
             <span className="min-w-0 truncate">{m.name}</span>
-            {m.userId === me && <span className={cn(pill, 'h-5 bg-surface px-2 text-[11px] text-ink-2')}>You</span>}
+            {m.userId === me && <span className={cn(pill, 'h-5 bg-surface px-2 text-xs text-ink-2')}>You</span>}
           </span>
-          {sub && <span className="block truncate text-[12px] text-ink-2">{sub}</span>}
+          {sub && <span className="block truncate text-xs text-ink-2">{sub}</span>}
           {holds.length > 0 && (
             <span aria-label={`Profiles ${m.name} holds`} className="mt-1 flex flex-wrap gap-1">
               {holds.map((h) => (
-                <span key={h.profileId} className={cn(pill, 'h-5 bg-chip-done-bg px-2 text-[11px] text-chip-done-ink')}>
+                <span key={h.profileId} className={cn(pill, 'h-5 bg-chip-done-bg px-2 text-xs text-chip-done-ink')}>
                   {h.name}
                 </span>
               ))}
             </span>
           )}
         </span>
-        <span className={cn('shrink-0 pt-0.5 text-right text-[12px]', state === 'not-started' ? 'font-semibold text-chip-warn-ink' : 'text-ink-2')}>
+        <span className={cn('shrink-0 pt-0.5 text-right text-xs', state === 'not-started' ? 'font-semibold text-chip-warn-ink' : 'text-ink-2')}>
           {state === 'on' ? `On shift · ${holds.length === 0 ? 'no profile' : plural(holds.length, 'profile')}` : state === 'not-started' ? COVER_TEXT.notStarted : COVER_TEXT.off}
         </span>
         {allowMenu(person)}
@@ -286,23 +294,24 @@ export function ProfilesCover({ data }: { data: BoardData }) {
     <div className="flex w-full min-w-0 flex-col gap-5">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[24px] leading-tight font-semibold text-ink">{BOARD_TEXT.title}</h1>
+          <h1 className="text-[30px] leading-tight font-semibold text-ink">{BOARD_TEXT.title}</h1>
           {subtitle && (
-            <p data-board-subtitle className="mt-1 text-[13px] text-ink-2">
+            <p data-board-subtitle className="mt-1 text-base text-ink-2">
               {subtitle}
             </p>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          {filter}
           {stations.length > 0 && (
-            <div role="group" aria-label="Station" className="flex max-w-full flex-wrap gap-1 rounded-full bg-paper p-1 shadow-card">
+            <div role="group" aria-label="Station" className="flex max-w-full flex-wrap gap-1 rounded-[14px] bg-subtle p-1">
               {[['', LIVE_TEXT.allStations] as [string, string], ...stations].map(([id, name]) => (
                 <button
                   key={id || 'all'}
                   type="button"
                   aria-pressed={station === id}
                   onClick={() => setStation(id)}
-                  className={cn('h-8 rounded-full px-3 text-[13px] font-medium whitespace-nowrap', station === id ? 'bg-ink text-paper' : 'text-ink-2 hover:text-ink', ring)}
+                  className={cn('h-9 rounded-[10px] px-3 text-sm font-semibold whitespace-nowrap', station === id ? 'bg-paper text-link shadow-sm' : 'text-ink-2 hover:text-ink', ring)}
                 >
                   {name}
                 </button>
@@ -339,7 +348,7 @@ export function ProfilesCover({ data }: { data: BoardData }) {
       ) : (
         <div className={cn('grid items-start gap-5', lead && 'xl:grid-cols-[minmax(0,1fr)_360px]')}>
           <div className={cn(card, 'min-w-0 overflow-hidden')}>
-            <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] gap-x-4 border-b border-line px-4 py-2 text-[12px] font-medium text-ink-2 sm:grid">
+            <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] gap-x-4 border-b border-line px-4 py-2 text-xs font-medium text-ink-2 sm:grid">
               <span>Profile</span>
               <span>Held by</span>
               <span className="text-right">Action</span>
@@ -347,8 +356,8 @@ export function ProfilesCover({ data }: { data: BoardData }) {
 
             {showCover && (
               <Group id="board-cover" section="cover" title={COVER_TEXT.cover} hint={COVER_TEXT.coverHint} count={cover.length} tone="danger">
-                <ul aria-label={COVER_TEXT.cover} className="divide-y divide-line/70">
-                  {cover.map((row) => {
+                <ul aria-label={COVER_TEXT.cover} className="bg-sun pb-0.5">
+                  {cover.slice(0, rows.cover).map((row) => {
                     const can = row.can ?? NO_ACTIONS;
                     const items: MenuItem[] = can.temporary ? [{ label: 'Temporary access', onSelect: () => setOpen({ kind: 'temporary', row }) }] : [];
                     return (
@@ -386,6 +395,16 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                       />
                     );
                   })}
+                {cover.length > rows.cover && (
+                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
+                      <span>
+                        {rows.cover} of {cover.length} profiles
+                      </span>
+                      <Button type="button" variant="outline" size="sm" aria-label="Show more profiles that need someone" onClick={() => setRows((r) => ({ ...r, cover: r.cover + PAGE_ROWS }))}>
+                        Show more
+                      </Button>
+                    </li>
+                  )}
                 </ul>
               </Group>
             )}
@@ -396,7 +415,7 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                   <p className="px-4 pb-3 text-sm text-ink-2">{COVER_TEXT.nobodyHolds}</p>
                 ) : (
                   <ul aria-label={COVER_TEXT.held} className="divide-y divide-line/70">
-                    {held.map((row) => {
+                    {held.slice(0, rows.held).map((row) => {
                       const can = row.can ?? NO_ACTIONS;
                       const own = !!me && row.holder?.userId === me;
                       const items: MenuItem[] = [];
@@ -418,12 +437,12 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                               ) : (
                                 <span className="min-w-0 truncate">{row.name}</span>
                               )}
-                              {own && <span className={cn(pill, 'h-5 bg-chip-done-bg px-2 text-[11px] text-chip-done-ink')}>You</span>}
+                              {own && <span className={cn(pill, 'h-5 bg-chip-done-bg px-2 text-xs text-chip-done-ink')}>You</span>}
                             </span>
                           }
                           tone="held"
                           status={
-                            <span data-wait={wait ? 'waiting' : 'clear'} className={cn(pill, 'h-5 px-2 text-[11px]', wait ? 'bg-chip-warn-bg text-chip-warn-ink' : 'bg-surface text-ink-2')}>
+                            <span data-wait={wait ? 'waiting' : 'clear'} className={cn(pill, 'h-5 px-2 text-xs', wait ? 'bg-chip-warn-bg text-chip-warn-ink' : 'bg-surface text-ink-2')}>
                               {wait ?? COVER_TEXT.clear}
                             </span>
                           }
@@ -441,7 +460,17 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                         />
                       );
                     })}
-                  </ul>
+                  {held.length > rows.held && (
+                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
+                      <span>
+                        {rows.held} of {held.length} profiles
+                      </span>
+                      <Button type="button" variant="outline" size="sm" aria-label="Show more held profiles" onClick={() => setRows((r) => ({ ...r, held: r.held + PAGE_ROWS }))}>
+                        Show more
+                      </Button>
+                    </li>
+                  )}
+                </ul>
                 )}
               </Group>
             )}
@@ -452,9 +481,13 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                   <p className="px-4 pb-3 text-sm text-ink-2">{LIVE_TEXT.noProfiles}</p>
                 ) : free.length === 0 ? (
                   <p className="px-4 pb-3 text-sm text-ink-2">{BOARD_TEXT.allHeld}</p>
+                ) : foldFree && !freeOpen && !query.trim() ? (
+                  <button type="button" onClick={() => setFreeOpen(true)} className={cn('mx-4 mb-3 rounded text-sm font-medium text-brand underline-offset-4 hover:underline', ring)}>
+                    Show {plural(free.length, 'free profile')}
+                  </button>
                 ) : (
                   <ul aria-label="Free profiles" className="divide-y divide-line/70">
-                    {free.map((row) => {
+                    {free.slice(0, rows.free).map((row) => {
                       const can = row.can ?? NO_ACTIONS;
                       const giveFirst = !can.take && can.give;
                       const items: MenuItem[] = [];
@@ -469,7 +502,7 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                           tone="free"
                           status={
                             <>
-                              <span className={cn(pill, 'h-5 bg-surface px-2 text-[11px] text-ink-2')}>{COVER_TEXT.clear}</span>
+                              <span className={cn(pill, 'h-5 bg-surface px-2 text-xs text-ink-2')}>{COVER_TEXT.clear}</span>
                               {row.freeSince && <span>{freeFor(row.freeSince, now)}</span>}
                               {row.stationName && <span>{row.stationName}</span>}
                             </>
@@ -492,7 +525,17 @@ export function ProfilesCover({ data }: { data: BoardData }) {
                         />
                       );
                     })}
-                  </ul>
+                  {free.length > rows.free && (
+                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
+                      <span>
+                        {rows.free} of {free.length} profiles
+                      </span>
+                      <Button type="button" variant="outline" size="sm" aria-label="Show more free profiles" onClick={() => setRows((r) => ({ ...r, free: r.free + PAGE_ROWS }))}>
+                        Show more
+                      </Button>
+                    </li>
+                  )}
+                </ul>
                 )}
               </Group>
             )}
@@ -501,18 +544,25 @@ export function ProfilesCover({ data }: { data: BoardData }) {
           {lead && (onShiftShown.length > 0 || awayShown.length > 0 || !filtering) && (
             <section id="board-people" data-section="people" aria-labelledby="board-people-title" className={cn(card, 'min-w-0 scroll-mt-6 overflow-hidden')}>
               <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-                <h2 id="board-people-title" className="text-[15px] font-semibold text-ink">
+                <h2 id="board-people-title" className="text-base font-semibold text-ink">
                   {COVER_TEXT.people}
                 </h2>
-                <span className="text-[12px] text-ink-3">{COVER_TEXT.peopleHint}</span>
+                <span className="text-xs text-ink-3">{COVER_TEXT.peopleHint}</span>
               </div>
               {onShiftShown.length === 0 && awayShown.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-ink-2">{LIVE_TEXT.nobodyOnShift}</p>
+                <p className="px-4 py-4 text-sm text-ink-2">{foldFree ? 'Nobody is on shift in these teams now. People show here when they start a shift.' : LIVE_TEXT.nobodyOnShift}</p>
               ) : (
                 <ul aria-label={COVER_TEXT.people} className="divide-y divide-line/70">
                   {onShiftShown.map(({ person, holds }) => personRow(person, 'on', holds))}
                   {awayShown.filter(isRostered).map((p) => personRow(p, 'not-started'))}
-                  {awayShown.filter((p) => !isRostered(p)).map((p) => personRow(p, 'off'))}
+                  {!foldOff && offShown.map((p) => personRow(p, 'off'))}
+                  {foldOff && (
+                    <li className="px-4 py-3">
+                      <button type="button" onClick={() => setOffOpen(true)} className={cn('rounded text-sm font-medium text-brand underline-offset-4 hover:underline', ring)}>
+                        Show {offShown.length} {offShown.length === 1 ? 'person' : 'people'} off today
+                      </button>
+                    </li>
+                  )}
                 </ul>
               )}
             </section>

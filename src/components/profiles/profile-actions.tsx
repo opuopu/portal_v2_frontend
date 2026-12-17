@@ -28,7 +28,7 @@ export function RenameInline({ profile, onDone, onCancel }: { profile: Named; on
     <span className="inline-flex flex-col gap-1">
       <Input
         aria-label={`New name for ${profile.name}`}
-        className="h-8 w-56 text-[13px]"
+        className="h-8 w-56 text-sm"
         value={value}
         autoFocus
         disabled={save.isPending}
@@ -47,7 +47,7 @@ export function RenameInline({ profile, onDone, onCancel }: { profile: Named; on
         onBlur={() => !save.isPending && !save.isError && onCancel()}
       />
       {save.isError && (
-        <span role="alert" className="text-[13px] text-late-text">
+        <span role="alert" className="text-sm text-late-text">
           {errorText(save.error)}
         </span>
       )}
@@ -66,7 +66,7 @@ export function DeleteProfileDialog({ profile, onDone, onClose }: { profile: Nam
       <div className="space-y-3">
         <p>Delete {profile.name}? This can&apos;t be undone.</p>
         {del.isError && (
-          <p role="alert" className="text-[13px] text-late-text">
+          <p role="alert" className="text-sm text-late-text">
             {errorText(del.error)}
           </p>
         )}

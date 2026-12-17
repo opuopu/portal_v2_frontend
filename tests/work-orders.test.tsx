@@ -111,7 +111,7 @@ describe('project pane with orders', () => {
     expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['All', '#FO1842 Delivered', '#FO2210 WIP current']);
     expect(chips.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
     expect(chips.getByRole('button', { name: '#FO1842 Delivered' }).getAttribute('title')).toBe("Show only this order's messages");
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme | saa_pro | $250');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme || saa_pro');
 
     // The Delivered order is folded; the current one is open under its order line, drawn once from its event.
     expect(screen.getAllByText(/New order #FO2210/)).toHaveLength(1);
@@ -186,7 +186,7 @@ describe('project pane with orders', () => {
     await screen.findByText('Orders', { selector: 'summary' });
     expect(screen.queryByRole('group', { name: 'Orders' })).toBeNull();
     expect(screen.queryByText(/messages on/)).toBeNull();
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme | saa_pro | $250');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme || saa_pro');
   });
 
   it('a failed orders request shows the plain thread and no technical text', async () => {
@@ -196,6 +196,6 @@ describe('project pane with orders', () => {
     expect(screen.getByText('New message')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Orders' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Prisma|boom|Error/);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme | saa_pro | $400');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Acme || saa_pro');
   });
 });

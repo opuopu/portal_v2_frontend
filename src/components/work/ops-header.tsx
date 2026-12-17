@@ -134,7 +134,7 @@ export function OpsThreadHeader({
     );
   }
   return (
-    <div data-ops-header data-ops-order className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-2">
+    <div data-ops-header data-ops-order className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
       {parts.map((part, n) => (
         <span key={n} className="inline-flex items-center gap-2">
           {n > 0 && (
@@ -190,7 +190,7 @@ export function ReopenDialog({ projectId, ticketId, onClose }: { projectId: stri
         className="w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       />
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {error}
         </p>
       )}
@@ -246,12 +246,12 @@ export function TurnLine({ projectId, turn, onJump }: { projectId: string; turn:
         </span>
       )}
       {issue && turn.canResolveIssue && (
-        <Button type="button" size="sm" className="h-6 px-2 text-[12px]" disabled={busy} onClick={() => void resolve()}>
+        <Button type="button" size="sm" className="h-6 px-2 text-xs" disabled={busy} onClick={() => void resolve()}>
           Resolve
         </Button>
       )}
       {!issue && turn.reopenable && (
-        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[12px]" onClick={() => setReopening(true)}>
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setReopening(true)}>
           Reopen
         </Button>
       )}
@@ -273,9 +273,24 @@ export function ThreadTurnLine({ projectId, onJump }: { projectId: string; onJum
   const turn = useWorkStage(projectId).data?.turn;
   if (!turn || !hasIssueAction(turn)) return null;
   return (
-    <div className="mt-1.5 text-[12px]">
+    <div className="mt-1.5 text-xs">
       <TurnLine projectId={projectId} turn={turn} onJump={onJump} />
     </div>
+  );
+}
+
+/** The answers to the latest message and Close ticket, in one quiet row over the composer (T-380: the list's tabs already say whose turn it is). */
+export function TurnPanel({ projectId, turn, closing, onClose, onDone }: { projectId: string; turn: ThreadTurn; closing: boolean; onClose: () => void; onDone?: () => void }) {
+  if (!turn.canAct) return null;
+  return (
+    <section aria-label="Answer the latest message" data-turn-panel className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <TurnButtons projectId={projectId} turn={turn} onDone={onDone} />
+      {turn.canClear && (
+        <button type="button" disabled={closing} onClick={onClose} className={cn('h-10 rounded-md px-2 text-sm font-semibold text-brand-pressed underline underline-offset-4 disabled:opacity-60', FOCUS)}>
+          {closing ? 'Closing…' : 'Close ticket'}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -318,7 +333,7 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
       type="button"
       disabled={busy !== null}
       onClick={() => void act(action)}
-      className={cn('h-7 rounded-full border border-line bg-paper px-3 text-[12px] font-medium text-ink hover:bg-surface disabled:opacity-60', FOCUS)}
+      className={cn('h-10 rounded-md border-[1.5px] border-[var(--mw-btn-border)] bg-paper px-3 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60 min-[800px]:px-4', FOCUS)}
     >
       {label}
     </button>
@@ -329,7 +344,7 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
       {offer('DONE') && btn('DONE', 'Done')}
       {showSent && btn('SENT_TO_CLIENT', 'Sent to client')}
       {error && (
-        <span role="alert" className="text-[12px] text-chip-danger-ink">
+        <span role="alert" className="text-xs text-chip-danger-ink">
           {error}
         </span>
       )}

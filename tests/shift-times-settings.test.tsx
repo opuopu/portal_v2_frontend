@@ -60,8 +60,8 @@ describe('Settings · Shift times', () => {
     expect(await screen.findByText('Morning')).toBeTruthy();
     expect(request).toHaveBeenCalledWith('/shifts?includeInactive=true');
     expect(screen.getByText('6:00 AM to 2:00 PM')).toBeTruthy();
-    expect(screen.getByText(/10:00 PM to 6:00 AM · ends the next day/)).toBeTruthy();
-    expect(screen.getByText(/· Off/)).toBeTruthy();
+    expect(screen.getByText(/10:00 PM to 6:00 AM, ends the next day/)).toBeTruthy();
+    expect(screen.getByText('Off')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Switch on Old' })).toBeTruthy();
   });
 

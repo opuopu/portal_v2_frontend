@@ -18,7 +18,7 @@ export function HandoverNote({ note, fallback }: { note: AiRunStart; fallback: s
   if (r?.status === 'OK' && typeof r.text === 'string') {
     return (
       <AiDraftBox label={r.label}>
-        <p className="text-[14px] break-words whitespace-pre-wrap text-ink">{r.text}</p>
+        <p className="text-sm break-words whitespace-pre-wrap text-ink">{r.text}</p>
       </AiDraftBox>
     );
   }

@@ -17,7 +17,7 @@ vi.mock('../src/lib/api', () => ({
   },
   api: { request: (...a: unknown[]) => request(...a) },
 }));
-vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me' } }) }));
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me', name: 'Rakib' } }) }));
 const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/dashboard', useSearchParams: () => null }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
@@ -168,69 +168,104 @@ describe('Sales My dashboard', () => {
     expect(screen.getByText('2 open requests')).toBeTruthy();
   });
 
-  it('on shift (T-348): the cards, New order and one projects table; no repeated Requests block', async () => {
+  it('on shift (T-348 / T-380): the cards are links, New order, and no projects table on the summary; no repeated Requests block', async () => {
     serveOnShift(salesBoard());
     wrap(<SalesDashboardScreen />);
     await waitFor(() => expect(box('waitingOnMe')).toBeTruthy());
     expect(Array.from(document.querySelectorAll('[data-box]')).map((b) => b.getAttribute('data-box'))).toEqual(CARD_KEYS);
     expect(CARD_KEYS.map(countOf)).toEqual(['1', '1', '1', '1', '1', '1', '1']);
+    // Each card is a link to its own list page (?box=), not a button that filters in place.
+    expect(CARD_KEYS.map((k) => box(k).getAttribute('href'))).toEqual(['/dashboard?box=waiting', '/dashboard?box=ops', '/dashboard?box=delivery', '/dashboard?box=issues', '/dashboard?box=meetings', '/dashboard?box=late', '/dashboard?box=updates']);
+    expect(document.querySelectorAll('[data-box][aria-pressed]')).toHaveLength(0);
     expect(screen.getByRole('button', { name: /New order/ })).toBeTruthy();
     expect(document.getElementById('sales-requests-list')).toBeNull();
-    expect(screen.getByRole('heading', { name: /My projects/ }).textContent).toContain('3');
-    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard', '/thread/p4?from=%2Fdashboard', '/thread/p5?from=%2Fdashboard']);
-    const table = screen.getByRole('table', { name: 'Projects' });
-    expect(within(table).getByText('Late by 2 d')).toBeTruthy();
-    expect(within(table).getByText('You')).toBeTruthy();
-    // A member's rows are all on their own profiles: no Held by line.
-    expect(within(table).queryByText('Rahim')).toBeNull();
-    // A card opens exactly the rows it counts; a second click shows them all again.
-    fireEvent.click(box('waitingOnMe'));
-    expect(box('waitingOnMe').getAttribute('aria-pressed')).toBe('true');
-    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard']);
-    fireEvent.click(box('late'));
-    expect(tableHrefs()).toEqual(['/thread/p5?from=%2Fdashboard']);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all my projects' }));
-    expect(tableHrefs()).toHaveLength(3);
+    expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
+    expect(screen.getByRole('link', { name: /^All my projects/ }).getAttribute('href')).toBe('/dashboard?box=all');
     // The handover note can be closed.
     expect(screen.getByRole('heading', { name: 'Handover note' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close the handover note' }));
     expect(screen.queryByRole('heading', { name: 'Handover note' })).toBeNull();
   });
 
+  it('T-380: ?box=all lists every project; a card’s box lists exactly the rows it counts, with a way back', async () => {
+    serveOnShift(salesBoard());
+    wrap(<SalesDashboardScreen box="all" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'My projects' })).toBeTruthy();
+    expect(screen.getByText('3 projects')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/dashboard');
+    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard', '/thread/p4?from=%2Fdashboard', '/thread/p5?from=%2Fdashboard']);
+    const table = screen.getByRole('table', { name: 'Projects' });
+    expect(within(table).getByText('Late by 2 d')).toBeTruthy();
+    expect(within(table).getByText('You')).toBeTruthy();
+    // A member's rows are all on their own profiles: no Held by line.
+    expect(within(table).queryByText('Rahim')).toBeNull();
+    // The summary things are not on a list page.
+    expect(document.querySelector('[data-box]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /New order/ })).toBeNull();
+    cleanup();
+    wrap(<SalesDashboardScreen box="waiting" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Waiting on me' })).toBeTruthy();
+    expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard']);
+    expect(screen.getByRole('tab', { name: /^Waiting on me/ }).getAttribute('aria-selected')).toBe('true');
+    // The tab row moves to another list on the same route.
+    fireEvent.click(screen.getByRole('tab', { name: /^Late/ }));
+    expect(router.replace).toHaveBeenCalledWith('/dashboard?box=late');
+    cleanup();
+    wrap(<SalesDashboardScreen box="late" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Late' })).toBeTruthy();
+    expect(tableHrefs()).toEqual(['/thread/p5?from=%2Fdashboard']);
+  });
+
   it('Client updates due opens its rows with the AI draft; Meetings opens its list; no unsafe meeting link', async () => {
     const m = { ...MEETING, link: 'javascript:alert(1)' };
     serveOnShift(salesBoard({ meetingsToday: [m, { ...m, id: 'm2', link: 'https://meet.example.test/y' }] }), { available: true, reason: null, message: null });
     wrap(<SalesDashboardScreen box="updates" />);
-    await waitFor(() => expect(box('clientUpdatesDue')?.getAttribute('aria-pressed')).toBe('true'));
-    const draft = await within(list()).findByRole('button', { name: /^AI draft for/ });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Client updates due' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Client updates due/ }).getAttribute('aria-selected')).toBe('true');
+    const draft = await screen.findByRole('button', { name: /^AI draft for/ });
     expect(draft.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(draft);
     expect(draft.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(box('meetingsToday'));
-    expect(within(list()).getAllByRole('link', { name: /^Join the meeting/ }).map((a) => a.getAttribute('href'))).toEqual(['https://meet.example.test/y']);
-    expect(countOf('meetingsToday')).toBe('2');
+    cleanup();
+    wrap(<SalesDashboardScreen box="meetings" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Meetings today' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /^Join the meeting/ }).map((a) => a.getAttribute('href'))).toEqual(['https://meet.example.test/y']);
+    expect(screen.getByRole('tab', { name: /^Meetings today/ }).textContent).toContain('2');
   });
 
-  it('a Lead (T-348): the same cards over the team, one row per member, and a row opens that member’s projects', async () => {
+  it('a Lead (T-348 / T-380): the same cards over the team, one row per member that links to that member’s projects page', async () => {
     serve({ '/auth/me/access': LEAD_ACCESS, '/ai/status': AI_OFF, '/work/sales-board': leadBoard() });
     wrap(<SalesDashboardScreen withSummary />);
     await waitFor(() => expect(screen.getByRole('table', { name: 'Team members' })).toBeTruthy());
     expect(document.querySelector('[data-desk-scope]')?.getAttribute('data-desk-scope')).toBe('team');
     await waitFor(() => expect(Array.from(document.querySelectorAll('[data-box]')).map((b) => b.getAttribute('data-box'))).toEqual(CARD_KEYS));
     expect(screen.getByText('Requests from Operation on your team')).toBeTruthy();
-    // No repeated blocks: no station table, no second set of boxes, no team summary.
+    // No repeated blocks: no station table, no second set of boxes, no team summary; and no projects table on the summary.
     expect(screen.queryByRole('table', { name: 'By station' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Team summary' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
     const members = screen.getByRole('table', { name: 'Team members' });
     expect(Array.from(members.querySelectorAll('[data-member]')).map((r) => r.getAttribute('data-member'))).toEqual(['u2', 'u3', 'nobody']);
     expect(within(members).getByText('On shift')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Open the projects of Rahim' }));
-    expect(screen.getByRole('heading', { name: /Rahim: projects/ }).textContent).toContain('2');
+    expect(screen.getByRole('link', { name: 'Open the projects of Rahim' }).getAttribute('href')).toBe('/dashboard?box=all&member=u2');
+    expect(screen.getByRole('link', { name: 'Open the projects nobody holds' }).getAttribute('href')).toBe('/dashboard?box=cover');
+    expect(screen.getByRole('link', { name: /^All projects/ }).getAttribute('href')).toBe('/dashboard?box=all');
+    cleanup();
+
+    // ?box=all&member=u2: that member's projects, on their own page.
+    serve({ '/auth/me/access': LEAD_ACCESS, '/ai/status': AI_OFF, '/work/sales-board': leadBoard() });
+    wrap(<SalesDashboardScreen withSummary box="all" member="u2" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Projects of Rahim' })).toBeTruthy();
+    expect(screen.getByText('2 projects')).toBeTruthy();
     expect(tableHrefs()).toEqual(['/thread/p2?item=i9&from=%2Fdashboard', '/thread/p4?from=%2Fdashboard']);
     // A Lead's table names who holds each profile.
     expect(within(screen.getByRole('table', { name: 'Projects' })).getAllByText('Rahim')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to team' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open the projects nobody holds' }));
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/dashboard');
+    cleanup();
+
+    serve({ '/auth/me/access': LEAD_ACCESS, '/ai/status': AI_OFF, '/work/sales-board': leadBoard() });
+    wrap(<SalesDashboardScreen withSummary box="cover" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Projects nobody holds' })).toBeTruthy();
     expect(tableHrefs()).toEqual(['/thread/p5?from=%2Fdashboard']);
     expect(screen.getByRole('link', { name: 'Give them out on Profiles' }).getAttribute('href')).toBe('/live-profiles');
   });
@@ -242,10 +277,13 @@ describe('Sales My dashboard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Deal Makers' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Deal Makers' }).getAttribute('aria-pressed')).toBe('true'));
     await waitFor(() => expect(countOf('waitingOnMe')).toBe('1'));
+    // The picked team stays in the card links.
+    expect(box('late').getAttribute('href')).toBe(`/dashboard?team=${T1}&box=late`);
     cleanup();
     wrap(<SalesDashboardScreen withSummary team={T1} box="requests" />);
-    await waitFor(() => expect(box('waitingOnMe')?.getAttribute('aria-pressed')).toBe('true'));
-    expect(tableHrefs()).toEqual(['/thread/p9?from=%2Fdashboard']);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Waiting on me' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Waiting on me/ }).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(tableHrefs()).toEqual(['/thread/p9?from=%2Fdashboard']));
   });
 
   it('sends a person who is not Sales (403) to My Work and shows nothing of the desk', async () => {
@@ -301,17 +339,17 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
 });
 
 describe('Sales My dashboard: /dashboard by role, the menu and the landing page', () => {
-  it('gives Sales My dashboard and sends the Super Admin to the Ops desk (ADR 0093: no company Dashboard)', async () => {
+  it('gives Sales My dashboard and the Super Admin the company Dashboard (ADR 0098)', async () => {
     serve({ '/auth/me/access': acc({ canSeeSalesDesk: true }), '/work/sales-board': salesBoard(), '/tickets/mine': NO_TICKETS });
     wrap(<DashboardHome />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'My dashboard' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Rakib$/  })).toBeTruthy();
     expect(request.mock.calls.some((c) => c[0] === '/work/dashboard')).toBe(false);
     cleanup();
     request.mockReset();
     serve({ '/auth/me/access': acc({ canSeeDashboard: true, canSeeSalesDesk: true, canUseOpsDesk: true }, 'SUPER_ADMIN') });
     wrap(<DashboardHome />);
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/ops-desk'));
-    expect(screen.queryByRole('heading', { level: 1, name: 'Dashboard' })).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
     expect(request.mock.calls.some((c) => String(c[0]).startsWith('/work/sales-'))).toBe(false);
   });
 
@@ -329,7 +367,7 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
     // Operation people keep their own My dashboard; the Super Admin keeps the company Dashboard.
     expect(homeItem(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBeNull();
     expect(landingPath(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBe('/ops-desk');
-    expect(homeItem(acc({ canSeeSalesDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'))).toBeNull();
+    expect(homeItem(acc({ canSeeSalesDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN'))).toBe('company');
     expect(homeItem(acc({}))).toBeNull();
     expect(landingPath(acc({}))).toBe('/my-work');
   });

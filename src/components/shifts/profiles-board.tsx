@@ -319,7 +319,7 @@ export function ProfileChip({ row, busy, onTake, onOpen }: { row: BoardRow; busy
         <span className="block truncate text-sm font-medium text-ink" title={row.name}>
           {row.name}
         </span>
-        {facts.length > 0 && <span className={cn('block truncate text-[12px]', waiting ? 'text-chip-danger-ink' : 'text-ink-2')}>{facts.join(' · ')}</span>}
+        {facts.length > 0 && <span className={cn('block truncate text-xs', waiting ? 'text-chip-danger-ink' : 'text-ink-2')}>{facts.join(' · ')}</span>}
       </span>
       {can.take && (
         <Button type="button" size="sm" variant={row.holder ? 'outline' : 'default'} disabled={busy} aria-label={`${row.holder ? 'Take over' : 'Take'} ${row.name}`} onClick={() => onTake(row)}>
@@ -337,9 +337,9 @@ export function ProfileChip({ row, busy, onTake, onOpen }: { row: BoardRow; busy
 }
 
 export const SectionTitle = ({ id, text, count }: { id: string; text: string; count: number }) => (
-  <h2 id={id} className="flex items-baseline gap-2 px-1 text-[15px] font-semibold text-ink">
+  <h2 id={id} className="flex items-baseline gap-2 px-1 text-base font-semibold text-ink">
     {text}
-    <span className="text-[13px] font-normal text-ink-2 tabular-nums">{count}</span>
+    <span className="text-sm font-normal text-ink-2 tabular-nums">{count}</span>
   </h2>
 );
 

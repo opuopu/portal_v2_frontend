@@ -397,7 +397,7 @@ describe('settings and manifest (T-211)', () => {
     act(() => open.click());
     await waitFor(() => expect(request).toHaveBeenCalledWith('/users/me/notification-settings', { method: 'PATCH', body: { openActivityOnLogin: true } }));
     expect(await view.findByText('Safari on iOS')).toBeTruthy();
-    expect(view.getByText(/Last used never/)).toBeTruthy();
+    expect(view.getByText(/last used never/)).toBeTruthy();
     act(() => view.getByRole('button', { name: 'Remove Safari on iOS' }).click());
     await waitFor(() => expect(request).toHaveBeenCalledWith('/push/subscriptions/d2', { method: 'DELETE' }));
     expect(disable).not.toHaveBeenCalled();
@@ -406,13 +406,13 @@ describe('settings and manifest (T-211)', () => {
   it('the manifest names the app Portal with icons and the brand theme colour', async () => {
     const { default: manifest } = await import('../src/app/manifest');
     const m = manifest();
-    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#111312' });
+    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#f4f6ff' });
     expect(m.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512', '512x512']);
     const fs = await import('fs');
     const path = await import('path');
     for (const f of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) expect(fs.existsSync(path.join(process.cwd(), 'public', 'icons', f))).toBe(true);
     const css = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8');
-    expect(css).toMatch(/--side: #111312;/);
+    expect(css).toMatch(/--side: #dbe4ff;/);
   });
 });
 

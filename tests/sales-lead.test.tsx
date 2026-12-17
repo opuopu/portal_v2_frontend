@@ -108,7 +108,7 @@ describe('T-332 · Live profiles board', () => {
     const cover = screen.getByRole('list', { name: 'Needs someone' });
     expect([...cover.querySelectorAll('[data-cover]')].map((c) => c.getAttribute('data-cover'))).toEqual(['p3', 'p2']);
     const delta = within(cover).getByRole('listitem', { name: 'Delta, needs someone' });
-    expect(delta.className).toContain('bg-chip-danger-bg');
+    expect(delta.className).toContain('bg-paper');
     expect(within(delta).getByText('2 replies waiting · oldest 15 h').className).toContain('text-chip-danger-ink');
     expect(within(delta).getByText('Sales Lead notified')).toBeTruthy();
     const codeNest = within(cover).getByRole('listitem', { name: 'CodeNest, needs someone' });
@@ -251,7 +251,11 @@ describe('T-348 · Sales Lead dashboard', () => {
       throw new Error(`unexpected ${path}`);
     });
     wrap(<SalesLeadDashboard box="late" />);
-    await waitFor(() => expect(document.querySelector('[data-box="late"]')?.getAttribute('aria-pressed')).toBe('true'));
+    // T-380: ?box=late is the Late list on its own page: a title, the tab row, a way back; no cards.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Late' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Late/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Back to My dashboard' }).getAttribute('href')).toBe('/dashboard');
+    expect(document.querySelector('[data-box]')).toBeNull();
     expect(within(screen.getByRole('table', { name: 'Projects' })).getByText('Late by 30 h')).toBeTruthy();
     const root = document.querySelector('[data-desk-scope]') as HTMLElement;
     expect(root.className).toContain('w-full');
@@ -286,7 +290,7 @@ describe('Sales board · projects 20 a page', () => {
       if (path === '/work/sales-board') return board;
       throw new Error(`unexpected ${path}`);
     });
-    wrap(<SalesLeadDashboard />);
+    wrap(<SalesLeadDashboard box="all" />);
     await waitFor(() => expect(document.querySelectorAll('[data-project]')).toHaveLength(20));
     expect(screen.getByText('Page 1 of 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));

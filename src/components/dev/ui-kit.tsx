@@ -64,16 +64,16 @@ export function UiKit() {
       <div className="mx-auto max-w-4xl space-y-8 px-4 py-8">
         <header>
           <h1>UI kit</h1>
-          <p className="text-[13px] text-ink-2">Design system reference (ADR 0042). Development only.</p>
+          <p className="text-sm text-ink-2">Design system reference (ADR 0042). Development only.</p>
         </header>
 
         <Section title="Type">
           <p className="text-xl font-semibold">Page title 20/600</p>
           <p className="text-base font-semibold">Section title 16/600</p>
           <p className="text-sm">Body 14/400, line height 1.5. The quick brown fox jumps over the lazy dog.</p>
-          <p className="text-[13px] text-ink-2">Secondary 13/400</p>
+          <p className="text-sm text-ink-2">Secondary 13/400</p>
           <p className="text-xs text-ink-2">Small 12/400</p>
-          <p className="text-[11px] font-medium text-ink-2">Tiny 11/500</p>
+          <p className="text-xs font-medium text-ink-2">Tiny 11/500</p>
         </Section>
 
         <Section title="Colour tokens">
@@ -133,34 +133,34 @@ export function UiKit() {
         <Section title="Inputs, selects, search">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="k-default" className="text-[13px] font-medium">
+              <label htmlFor="k-default" className="text-sm font-medium">
                 Default
               </label>
               <Input id="k-default" placeholder="Placeholder" />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-filled" className="text-[13px] font-medium">
+              <label htmlFor="k-filled" className="text-sm font-medium">
                 Filled
               </label>
               <Input id="k-filled" defaultValue="Employee 1042" />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-error" className="text-[13px] font-medium">
+              <label htmlFor="k-error" className="text-sm font-medium">
                 Error
               </label>
               <Input id="k-error" defaultValue="abc" aria-invalid />
-              <p role="alert" className="text-[13px] text-chip-danger-ink">
+              <p role="alert" className="text-sm text-chip-danger-ink">
                 Enter at least 6 characters.
               </p>
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-disabled" className="text-[13px] font-medium">
+              <label htmlFor="k-disabled" className="text-sm font-medium">
                 Disabled
               </label>
               <Input id="k-disabled" defaultValue="Locked" disabled />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-select" className="text-[13px] font-medium">
+              <label htmlFor="k-select" className="text-sm font-medium">
                 Select
               </label>
               <Select id="k-select" defaultValue="ops">
@@ -169,7 +169,7 @@ export function UiKit() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-select-d" className="text-[13px] font-medium">
+              <label htmlFor="k-select-d" className="text-sm font-medium">
                 Select, disabled
               </label>
               <Select id="k-select-d" disabled>
@@ -177,7 +177,7 @@ export function UiKit() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <span className="text-[13px] font-medium">Multi-select</span>
+              <span className="text-sm font-medium">Multi-select</span>
               <MultiSelect
                 label="Teams"
                 value={multi}
@@ -190,7 +190,7 @@ export function UiKit() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="k-search" className="text-[13px] font-medium">
+              <label htmlFor="k-search" className="text-sm font-medium">
                 Search
               </label>
               <SearchInput id="k-search" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch('')} />

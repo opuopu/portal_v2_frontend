@@ -67,26 +67,26 @@ export function ClientUpdatePanel({ projectId }: { projectId: string }) {
   return (
     <section aria-label="Client update" className={(capped && !ok) || ai.waiting || ok ? 'w-full basis-full' : 'min-w-0 max-w-full'}>
       {capped && !ok ? (
-        <p role="status" className="text-[13px] text-ink-2">
+        <p role="status" className="text-sm text-ink-2">
           {PAUSED_TEXT}
         </p>
       ) : ai.waiting ? (
-        <p role="status" className="text-[13px] text-ink-2">
+        <p role="status" className="text-sm text-ink-2">
           Writing…
         </p>
       ) : ok ? (
         <div className="rounded-xl bg-paper shadow-card p-3" data-ai-draft>
-          <p className="mb-1 text-[12px] font-medium text-ink-2">{r.label || 'AI draft'}</p>
-          <p className="text-[14px] break-words whitespace-pre-wrap text-ink">{r.text}</p>
+          <p className="mb-1 text-xs font-medium text-ink-2">{r.label || 'AI draft'}</p>
+          <p className="text-sm break-words whitespace-pre-wrap text-ink">{r.text}</p>
           {(r.flagged?.dates || r.flagged?.prices) ? (
-            <p className="mt-1 text-[12px] text-ink-2">Some dates or prices were removed because the work log does not show them. Check before you send.</p>
+            <p className="mt-1 text-xs text-ink-2">Some dates or prices were removed because the work log does not show them. Check before you send.</p>
           ) : null}
           {r.sources && r.sources.length > 0 && (
             <div className="mt-2">
-              <p className="text-[12px] text-ink-2">Sources</p>
+              <p className="text-xs text-ink-2">Sources</p>
               <ul className="flex flex-wrap gap-1.5">
                 {r.sources.map((s) => (
-                  <li key={`${s.kind}:${s.id}`} className="rounded-full bg-subtle px-2 py-0.5 text-[12px] text-ink">
+                  <li key={`${s.kind}:${s.id}`} className="rounded-full bg-subtle px-2 py-0.5 text-xs text-ink">
                     {s.label}
                   </li>
                 ))}
@@ -108,12 +108,12 @@ export function ClientUpdatePanel({ projectId }: { projectId: string }) {
             </Button>
           </div>
           {marked === 'done' && (
-            <p role="status" className="mt-2 text-[13px] text-ink-2">
+            <p role="status" className="mt-2 text-sm text-ink-2">
               Marked as client updated.
             </p>
           )}
           {marked !== 'idle' && marked !== 'busy' && marked !== 'done' && (
-            <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+            <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
               {marked}
             </p>
           )}
@@ -124,7 +124,7 @@ export function ClientUpdatePanel({ projectId }: { projectId: string }) {
             Write client update
           </Button>
           {failed && (
-            <p role="alert" className="text-[13px] text-chip-danger-ink">
+            <p role="alert" className="text-sm text-chip-danger-ink">
               {ai.startError ? errorLine(ai.startError) : (r?.message ?? FAILED_TEXT)}
             </p>
           )}

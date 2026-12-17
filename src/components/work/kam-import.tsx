@@ -44,7 +44,7 @@ export const SYNC_STATUS_QUERY_KEY = ['sync', 'status'] as const;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex gap-2 text-[13px]">
+    <div className="flex gap-2 text-sm">
       <dt className="w-36 shrink-0 text-ink-2">{label}</dt>
       <dd className="min-w-0 break-words text-ink">{children}</dd>
     </div>
@@ -84,7 +84,7 @@ export function KamCard({
   const canCreate = !row.existing && row.profileKnown && !blocked && !busy;
   return (
     <li aria-label={`${row.profileName} card`} className="rounded-lg bg-paper shadow-card p-3">
-      <p className="mb-2 flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
         {row.name}
         {hasNew && <Chip tone="done">{KAM_TEXT.newOrder}</Chip>}
       </p>
@@ -105,39 +105,39 @@ export function KamCard({
           {row.teamName ? ` → ${row.teamName}` : ''}
         </Row>
       </dl>
-      <p className="mt-2 text-[12px] text-ink-3">
+      <p className="mt-2 text-xs text-ink-3">
         {sheetRowsText(row.sheetRows)}
         {row.rowCount > 1 && ` · ${severalRowsText(row.rowCount)}`}
       </p>
-      {note && <p className="mt-2 text-[13px] text-ink-2">{note}</p>}
+      {note && <p className="mt-2 text-sm text-ink-2">{note}</p>}
       {!row.profileKnown && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {KAM_TEXT.profileMissing}
         </p>
       )}
       {blocked && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {blockedText(row.missing)}
         </p>
       )}
       {mayAdd && waiting && !error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {blockedText(waiting.missing)}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {error}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {row.existing ? (
           <>
-            <span className="text-[13px] text-ink-2">{KAM_TEXT.exists}</span>
+            <span className="text-sm text-ink-2">{KAM_TEXT.exists}</span>
             <span aria-hidden className="text-ink-3">
               ·
             </span>
-            <button type="button" onClick={() => onOpen(row.existing!.id, row.existing!.name)} className="text-[13px] font-semibold text-brand underline underline-offset-2">
+            <button type="button" onClick={() => onOpen(row.existing!.id, row.existing!.name)} className="text-sm font-semibold text-brand underline underline-offset-2">
               {KAM_TEXT.openProject}
             </button>
             {mayAdd && (
@@ -281,7 +281,7 @@ export function KamImportDialog({
   return (
     <Dialog title={KAM_TEXT.menu} onClose={onClose}>
       <form onSubmit={(e) => void search(e)} className="flex items-end gap-2" noValidate>
-        <div className="flex min-w-0 flex-1 flex-col gap-1 text-[14px] text-ink">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-ink">
           <label htmlFor="kam-client">{KAM_TEXT.searchLabel}</label>
           <input id="kam-client" className={FIELD} placeholder={KAM_TEXT.searchPlaceholder} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
@@ -290,11 +290,11 @@ export function KamImportDialog({
         </Button>
       </form>
       {searchError && (
-        <p role="alert" className="mt-3 text-[13px] text-chip-danger-ink">
+        <p role="alert" className="mt-3 text-sm text-chip-danger-ink">
           {searchError}
         </p>
       )}
-      {rows && rows.length === 0 && <p className="mt-3 text-[13px] text-ink-2">{KAM_TEXT.noMatch}</p>}
+      {rows && rows.length === 0 && <p className="mt-3 text-sm text-ink-2">{KAM_TEXT.noMatch}</p>}
       {rows && rows.length > 0 && (
         <ul aria-label="KAM rows" className="mt-3 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
           {rows.map((r) => (
@@ -312,7 +312,7 @@ export function KamImportDialog({
         </ul>
       )}
       {onMaintenance && rows && (
-        <p className="mt-3 text-[13px] text-ink-2">
+        <p className="mt-3 text-sm text-ink-2">
           Not in the KAM sheet?{' '}
           <button type="button" onClick={onMaintenance} className="font-semibold text-ink underline underline-offset-2">
             Add maintenance project
@@ -348,7 +348,7 @@ export function SyncStatusNow({ notify, className, compact = false }: { notify: 
   });
   if (!status.data?.canSyncStatus) return null;
   return (
-    <div className={cn('flex flex-wrap items-center text-[13px] text-ink-2', compact ? 'gap-1.5' : 'gap-2', className)}>
+    <div className={cn('flex flex-wrap items-center text-sm text-ink-2', compact ? 'gap-1.5' : 'gap-2', className)}>
       {!compact && <span>{statusLabel(status.data.lastSyncAt)}</span>}
       <Button
         type="button"
@@ -357,13 +357,13 @@ export function SyncStatusNow({ notify, className, compact = false }: { notify: 
         disabled={run.isPending}
         onClick={() => run.mutate()}
         title={compact ? statusLabel(status.data.lastSyncAt) : undefined}
-        className={compact ? 'h-7 gap-1 px-2 text-[12px]' : undefined}
+        className={compact ? 'h-7 gap-1 px-2 text-xs' : undefined}
       >
         <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', run.isPending && 'animate-spin')} />
         {KAM_TEXT.statusButton}
       </Button>
       {/* T-320: next to Import from KAM the time is short; the full line is the button's tooltip. */}
-      {compact && <span className="text-[12px] text-ink-3">{statusLabel(status.data.lastSyncAt).replace('Status last synced: ', 'Last ')}</span>}
+      {compact && <span className="text-xs text-ink-3">{statusLabel(status.data.lastSyncAt).replace('Status last synced: ', 'Last ')}</span>}
     </div>
   );
 }

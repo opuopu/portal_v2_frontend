@@ -195,7 +195,7 @@ describe('paged lists', () => {
     scheduledAt: new Date(at).toISOString(),
     note: null,
     scheduledBy: person,
-    project: { id, orderNumber: id, name: `Project ${id}`, clientName: 'Acme', profileName: 'Y' },
+    project: { id, orderNumber: id, name: `Project ${id}`, clientName: `Client ${id}`, profileName: 'Y' },
     canChange: true,
   });
 
@@ -215,7 +215,7 @@ describe('paged lists', () => {
     expect(screen.getByRole('tab', { name: /^Open\s*45$/ })).toBeTruthy();
     expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=20']);
     // T-350: one table row (type, project, who and when); the actions sit in the details dialog.
-    expect(screen.getByText('Harbor Bites')).toBeTruthy();
+    expect(screen.getByText('Harbor')).toBeTruthy();
     expect(screen.getByText('Nadia Rahman')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'View details' }));
     expect(screen.getByRole('link', { name: 'Open project' }).getAttribute('href')).toBe('/my-work?project=p1');
@@ -257,14 +257,15 @@ describe('paged lists', () => {
       return { paged: { data: { counts: { upcoming: 21, past: 0 }, items }, meta: { page, limit: 20, total: 21, totalPage: 2 } } };
     });
     wrap(<MeetingsView />);
-    expect(await screen.findByText('Project a')).toBeTruthy();
-    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(await screen.findByText('Client a')).toBeTruthy();
+    // ADR 0100: one card per meeting (a list), not table rows.
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByRole('tab', { name: /^Upcoming\s*21$/ })).toBeTruthy();
     expect(screen.getByText('Page 1 of 2')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('Project d')).toBeTruthy();
-    expect(screen.queryByText('Project a')).toBeNull();
+    expect(await screen.findByText('Client d')).toBeTruthy();
+    expect(screen.queryByText('Client a')).toBeNull();
     expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=20');
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
 

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { SHOW_ANNOUNCEMENTS } from '@/lib/ops/types';
 import { errorText } from '@/lib/org/org';
 import { cn } from '@/lib/utils';
 
@@ -16,7 +17,7 @@ export const TOOLS = [
 
 type Grant = { permission: string; grantedAt: string };
 
-/** Six switches. No grant means not allowed. Each switch saves on click. */
+/** One switch per tool. No grant means not allowed. Each switch saves on click. */
 export function ToolPermissions({ userId, name }: { userId: string; name: string }) {
   const queryClient = useQueryClient();
   const key = ['tool-permissions', userId];
@@ -29,19 +30,19 @@ export function ToolPermissions({ userId, name }: { userId: string; name: string
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   });
 
-  if (grants.isLoading) return <p className="text-[13px] text-muted-foreground">Loading…</p>;
+  if (grants.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (grants.isError) {
     return (
-      <p role="alert" className="text-[13px] text-late-text">
+      <p role="alert" className="text-sm text-late-text">
         {errorText(grants.error)}
       </p>
     );
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-line p-3">
+    <div className="space-y-2 rounded-xl bg-paper p-4 shadow-card">
       <ul className="space-y-1">
-        {TOOLS.map((t) => {
+        {TOOLS.filter((t) => SHOW_ANNOUNCEMENTS || t.key !== 'ANNOUNCEMENT_CREATE').map((t) => {
           const checked = on.has(t.key);
           return (
             <li key={t.key} className="flex items-center justify-between gap-3">
@@ -58,14 +59,14 @@ export function ToolPermissions({ userId, name }: { userId: string; name: string
                 disabled={toggle.isPending}
                 onClick={() => toggle.mutate({ permission: t.key, grant: !checked })}
                 className={cn(
-                  'relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
-                  checked ? 'border-brand bg-brand' : 'border-ink-2 bg-transparent',
+                  'relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
+                  checked ? 'bg-brand' : 'bg-ink-3',
                 )}
               >
                 <span
                   className={cn(
-                    'absolute top-0.5 h-4 w-4 rounded-full transition-all duration-150',
-                    checked ? 'left-[22px] bg-paper' : 'left-0.5 bg-ink',
+                    'absolute top-0.5 h-5 w-5 rounded-full bg-paper transition-all duration-150',
+                    checked ? 'left-[22px]' : 'left-0.5',
                   )}
                 />
               </button>
@@ -74,7 +75,7 @@ export function ToolPermissions({ userId, name }: { userId: string; name: string
         })}
       </ul>
       {toggle.isError && (
-        <p role="alert" className="text-[13px] text-late-text">
+        <p role="alert" className="text-sm text-late-text">
           {errorText(toggle.error)}
         </p>
       )}

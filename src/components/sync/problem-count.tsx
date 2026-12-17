@@ -8,7 +8,7 @@ import type { PageMeta, SyncIssue } from '@/lib/sync/types';
 export function ProblemCountView({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span data-testid="problem-count" className="rounded-md border border-late-text px-2 py-0.5 text-[13px] text-late-text">
+    <span data-testid="problem-count" className="rounded-md border border-late-text px-2 py-0.5 text-sm text-late-text">
       {count} not imported
     </span>
   );

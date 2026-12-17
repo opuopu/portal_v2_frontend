@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Moon, Sun, Sunset } from 'lucide-react';
+import { Chip, ProfileMark } from '@/components/ui/display';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { PageHeader } from '@/components/ui/page';
@@ -14,6 +16,13 @@ import { api } from '@/lib/api';
 import { forViewer } from '@/lib/auth/wording';
 import { cn } from '@/lib/utils';
 import { heldText, plural, SHIFT_KEY, shiftError, shiftHint, showShiftNotice, TEXT, useShiftActions, useShiftGate, type ShiftSession, type StartData, type StartProfile } from '@/lib/shifts';
+
+/** A sun, a setting sun or a moon, from the hour the shift starts. */
+function ShiftIcon({ startTime }: { startTime: string }) {
+  const hour = Number(startTime.slice(0, 2));
+  const Icon = hour >= 5 && hour < 12 ? Sun : hour >= 12 && hour < 20 ? Sunset : Moon;
+  return <Icon aria-hidden strokeWidth={1.75} className="ml-auto h-5 w-5 shrink-0 self-center text-icon" />;
+}
 
 /** Start shift: one screen after login for a Sales member who is not on shift. It can be left without starting. */
 export function StartShiftScreen() {
@@ -28,7 +37,7 @@ export function StartShiftScreen() {
 
   if (gate.loading || gate.refused || onShift) {
     return (
-      <div className="mx-auto w-full max-w-[640px] space-y-3" aria-busy="true">
+      <div className="mx-auto w-full max-w-[720px] space-y-3" aria-busy="true">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-40 w-full" />
@@ -37,7 +46,7 @@ export function StartShiftScreen() {
   }
   if (!gate.data) {
     return (
-      <div className="mx-auto w-full max-w-[640px]">
+      <div className="mx-auto w-full max-w-[720px]">
         <ErrorState text={TEXT.loadFailed} onRetry={() => void gate.refetch()} />
       </div>
     );
@@ -110,7 +119,7 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
 
   return (
     <form
-      className="mx-auto flex w-full max-w-[640px] flex-col gap-5"
+      className="mx-auto flex w-full max-w-[720px] flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -119,17 +128,18 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
       <PageHeader title="Start shift" subtitle="Pick your shift and the profiles you will run. You can leave this page without starting." />
 
       <fieldset>
-        <legend className="mb-2 px-1 text-[13px] font-medium text-ink-2">Shift</legend>
+        <legend className="mb-3 font-display text-xl font-semibold text-ink">Shift</legend>
         <div className="flex flex-col gap-2 sm:flex-row">
           {data.shifts.map((s) => {
             const on = s.id === shiftId;
             return (
-              <label key={s.id} className={cn('flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-xl border px-4 py-3', on ? 'border-ink bg-brand-soft' : 'border-line bg-paper hover:bg-surface-2')}>
+              <label key={s.id} className={cn('flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-xl border px-4 py-3', on ? 'border-brand bg-brand-soft' : 'border-line bg-paper hover:bg-surface-2')}>
                 <input type="radio" name="shift" className="mt-1 accent-brand" checked={on} onChange={() => setShiftId(s.id)} />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-ink">{s.name}</span>
-                  <span className="block text-[13px] text-ink-2">{shiftHint(s)}</span>
+                  <span className="block text-sm font-semibold text-ink">{s.name}</span>
+                  <span className="block text-xs text-ink-2">{shiftHint(s)}</span>
                 </span>
+                <ShiftIcon startTime={s.startTime} />
               </label>
             );
           })}
@@ -137,29 +147,29 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
       </fieldset>
 
       <section aria-labelledby="start-shift-profiles">
-        <h2 id="start-shift-profiles" className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">
+        <h2 id="start-shift-profiles" className="font-display text-xl font-semibold text-ink">
           Profiles
         </h2>
-        <p className="mt-1 px-1 text-[13px] text-ink-2">Tick the profiles you will run in this shift.</p>
-        {data.limited && <p className="mt-1 px-1 text-[13px] text-ink-2">Your Lead has limited you to these profiles.</p>}
+        <p className="mt-1 text-sm text-ink-2">Tick the profiles you will run in this shift.</p>
+        {data.limited && <p className="mt-1 text-sm text-ink-2">Your Lead has limited you to these profiles.</p>}
         {data.profiles.length === 0 ? (
           <p className="mt-2 rounded-xl bg-paper shadow-card px-4 py-6 text-center text-sm text-ink-2">Your team has no profiles yet. The Super Admin adds them on the Team page.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
+          <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl bg-paper shadow-card">
             {data.profiles.map((p) => {
               const held = p.holder;
               const on = !held && chosen.includes(p.id);
               return (
                 <li key={p.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3', on && 'bg-brand-soft')}>
-                  <label className={cn('flex min-w-0 flex-1 items-start gap-3', held ? 'text-ink-2' : 'cursor-pointer')}>
-                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-brand" checked={on} disabled={!!held} onChange={() => toggle(p.id)} aria-label={p.name} />
+                  <label className={cn('flex min-w-0 flex-1 items-center gap-3', held ? 'text-ink-2' : 'cursor-pointer')}>
+                    <input type="checkbox" className="h-[18px] w-[18px] shrink-0 accent-brand" checked={on} disabled={!!held} onChange={() => toggle(p.id)} aria-label={p.name} />
+                    <ProfileMark name={p.name} />
                     <span className="min-w-0">
-                      <span className="block text-sm break-words text-ink">
-                        {p.name} · {plural(p.openProjects, 'open project')}
-                      </span>
-                      <span className={cn('block text-[13px]', held ? 'text-ink-2' : 'text-brand')}>{held ? heldText(held) : 'Free'}</span>
+                      <span className="block text-sm font-semibold break-words text-ink">{p.name}</span>
+                      <span className="block text-xs text-ink-2">{plural(p.openProjects, 'open project')}</span>
                     </span>
                   </label>
+                  {held ? <span className="text-sm text-ink-2">{heldText(held)}</span> : <Chip tone="done">Free</Chip>}
                   {held && !held.isMe && (
                     <Button type="button" variant="outline" size="sm" disabled={start.isPending || takeOver.isPending} onClick={() => setTaking(p)}>
                       Take over
@@ -174,10 +184,10 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
 
       {ai && (
         <section aria-labelledby="start-shift-handover">
-          <h2 id="start-shift-handover" className="px-1 text-[12px] font-bold tracking-[0.04em] text-ink-2 uppercase">
+          <h2 id="start-shift-handover" className="font-display text-xl font-semibold text-ink">
             Handover note
           </h2>
-          <p className="mt-2 rounded-xl bg-paper shadow-card px-4 py-3 text-sm whitespace-pre-line text-ink">{data.handover?.text || 'Nothing open on these profiles.'}</p>
+          <p className="mt-3 rounded-xl bg-sun px-4 py-3 text-sm whitespace-pre-line text-sun-ink">{data.handover?.text || 'Nothing open on these profiles.'}</p>
         </section>
       )}
 
@@ -190,7 +200,7 @@ export function StartShiftForm({ data, onStarted }: { data: StartData; onStarted
             {error}
           </p>
         )}
-        <Button type="submit" className="w-full sm:w-auto sm:self-start" disabled={start.isPending || data.profiles.length === 0}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto sm:self-start" disabled={start.isPending || data.profiles.length === 0}>
           Start shift
         </Button>
       </div>
@@ -261,24 +271,25 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
         <h2 id="start-card-title" className="text-lg font-semibold text-ink">
           Start your shift
         </h2>
-        <p className="mt-1 text-[13px] text-ink-2">Pick your shift and tick the profiles you will run.</p>
+        <p className="mt-1 text-sm text-ink-2">Pick your shift and tick the profiles you will run.</p>
       </div>
 
       {data.shifts.length === 0 ? (
         <p className="text-sm text-ink-2">No shift times are set up yet. {forViewer('Ask your Lead.')}</p>
       ) : (
         <fieldset>
-          <legend className="mb-2 text-[13px] font-medium text-ink-2">Shift</legend>
+          <legend className="mb-2 text-sm font-medium text-ink-2">Shift</legend>
           <div className="flex flex-col gap-2 sm:flex-row">
             {data.shifts.map((s) => {
               const on = s.id === shiftId;
               return (
-                <label key={s.id} className={cn('flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-xl border px-4 py-3', on ? 'border-ink bg-brand-soft' : 'border-line bg-surface hover:bg-surface-2')}>
+                <label key={s.id} className={cn('flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-xl border px-4 py-3', on ? 'border-brand bg-brand-soft' : 'border-line bg-surface hover:bg-surface-2')}>
                   <input type="radio" name="start-card-shift" className="mt-1 accent-brand" checked={on} onChange={() => setShiftId(s.id)} />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-ink">{s.name}</span>
-                    <span className="block text-[13px] text-ink-2">{shiftHint(s)}</span>
+                    <span className="block text-sm font-semibold text-ink">{s.name}</span>
+                    <span className="block text-xs text-ink-2">{shiftHint(s)}</span>
                   </span>
+                  <ShiftIcon startTime={s.startTime} />
                 </label>
               );
             })}
@@ -287,7 +298,7 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
       )}
 
       <fieldset>
-        <legend className="mb-2 text-[13px] font-medium text-ink-2">{data.limited ? 'Your profiles' : 'Team profiles'}</legend>
+        <legend className="mb-2 text-sm font-medium text-ink-2">{data.limited ? 'Your profiles' : 'Team profiles'}</legend>
         {takeable.length === 0 ? (
           <p className="rounded-xl border border-line px-4 py-4 text-center text-sm text-ink-2">No profiles to take. {forViewer('Ask your Lead.')}</p>
         ) : (
@@ -296,14 +307,14 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
               const on = chosen.includes(p.id);
               return (
                 <li key={p.id} className={cn('px-4 py-3', on && 'bg-brand-soft')}>
-                  <label className="flex min-w-0 cursor-pointer items-start gap-3">
-                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-brand" checked={on} onChange={() => toggle(p.id)} aria-label={p.name} />
-                    <span className="min-w-0">
-                      <span className="block text-sm break-words text-ink">{p.name}</span>
-                      <span className={cn('block text-[13px]', p.holder ? 'text-ink-2' : 'text-brand')}>
-                        {p.holder ? `${heldText(p.holder)}${on ? ' · you will take it over' : ''}` : 'Free'}
-                      </span>
+                  <label className="flex min-w-0 cursor-pointer items-center gap-3">
+                    <input type="checkbox" className="h-[18px] w-[18px] shrink-0 accent-brand" checked={on} onChange={() => toggle(p.id)} aria-label={p.name} />
+                    <ProfileMark name={p.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold break-words text-ink">{p.name}</span>
+                      {p.holder && <span className="block text-xs text-ink-2">{`${heldText(p.holder)}${on ? ', you will take it over' : ''}`}</span>}
                     </span>
+                    {!p.holder && <Chip tone="done">Free</Chip>}
                   </label>
                 </li>
               );
@@ -318,7 +329,7 @@ export function StartShiftCard({ data, onStarted }: { data: StartData; onStarted
             {error}
           </p>
         )}
-        <Button type="submit" className="w-full sm:w-auto sm:self-start" disabled={run.isPending || data.shifts.length === 0}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto sm:self-start" disabled={run.isPending || data.shifts.length === 0}>
           {chosen.length > 0 ? `Start shift with ${plural(chosen.length, 'profile')}` : 'Start shift'}
         </Button>
       </div>

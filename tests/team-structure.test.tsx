@@ -229,3 +229,27 @@ describe('unit picker', () => {
     expect(screen.getByRole('button', { name: /Change unit/ })).toBeTruthy();
   });
 });
+
+describe("a Lead's own team, sent without its department (ADR 0099)", () => {
+  const open = (over: Partial<OrgUnitNode>) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TeamStructure data={{ me: ME, units: [unit({ departmentKind: null, parentId: null, ...over })], superAdmins: [] }} />
+      </QueryClientProvider>,
+    );
+
+  it('shows Backup on an Operation team and Profiles on a Sales team', () => {
+    open({ side: 'OPERATION' });
+    expect(screen.getByRole('tab', { name: 'Backup' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Profiles' })).toBeNull();
+    cleanup();
+    open({ side: 'SALES', canEditProfiles: true });
+    expect(screen.getByRole('tab', { name: 'Profiles' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Backup' })).toBeNull();
+  });
+
+  it('shows neither to someone who does not lead the team', () => {
+    open({ side: 'OPERATION', canManage: false });
+    expect(screen.queryByRole('tab', { name: 'Backup' })).toBeNull();
+  });
+});
