@@ -19,6 +19,7 @@ import { PageHeader } from '@/components/ui/page';
 import { MeetingRecordingPanel, MeetingTasksList } from '@/components/ai/meeting-recording';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { TeamFilter } from '@/components/work/work-filters';
+import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { SideFilters } from '@/components/work/side-filters';
 import { useWorkFilters } from '@/lib/work/filters';
 import { useSideFilters } from '@/lib/work/side-filters';
@@ -61,6 +62,7 @@ export function MeetingCard({ meeting, past, onDetails, highlight = false }: { m
         <span className="block font-display text-xl leading-tight font-semibold whitespace-nowrap text-ink tabular-nums">{clock(meeting.scheduledAt)}</span>
         <span className={cn('block text-sm', today ? 'font-semibold text-sun-ink' : 'text-ink-2')}>{today ? 'Today' : shortDay.format(at)}</span>
       </time>
+      <ZoomLogo className="h-9 w-9" />
       <div className="min-w-0 flex-1 basis-[220px]">
         <p className="[overflow-wrap:anywhere] text-ink">
           <span className="font-semibold">{title}</span>
@@ -73,7 +75,7 @@ export function MeetingCard({ meeting, past, onDetails, highlight = false }: { m
         {!past && safeLink(meeting) && (
           <Button asChild variant="soft" size="sm">
             <a href={safeLink(meeting)!} target="_blank" rel="noopener noreferrer">
-              <Video aria-hidden className="h-3.5 w-3.5" />
+              <ExternalLink aria-hidden className="h-3.5 w-3.5" />
               Meeting link
             </a>
           </Button>
@@ -115,9 +117,12 @@ function MeetingDetails({ meeting, past, onClose, onReschedule, onCancel }: { me
         {meeting.note && row('Notes', meeting.note)}
         {link && (
           row('Link', (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
-              {link}
-            </a>
+            <span className="flex items-center gap-2">
+              <ZoomLogo className="h-5 w-5" />
+              <a href={link} target="_blank" rel="noopener noreferrer" className="min-w-0 text-brand underline underline-offset-2">
+                {link}
+              </a>
+            </span>
           ))
         )}
       </dl>

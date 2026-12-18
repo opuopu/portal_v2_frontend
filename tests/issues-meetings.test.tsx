@@ -246,6 +246,29 @@ describe('paged lists', () => {
     expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
   });
 
+  it('issues: a member gets only Start work; a Leader also changes the status (ADR 0102 §16)', async () => {
+    const list = (statusChoices: string[]) =>
+      request.mockImplementation(async (url: string) => {
+        if (!url) return {};
+        if (url === '/work/me') return { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [] };
+        if (url.startsWith('/work/issues?')) return { paged: { data: { counts: { open: 1, resolved: 0 }, items: [{ ...issue('i1'), statusChoices }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } } };
+        return {};
+      });
+    list(['WIP']);
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue i1' }));
+    expect(screen.queryByRole('button', { name: 'Change status' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+    await waitFor(() => expect(request.mock.calls.some(([url, o]) => url === '/issues/i1/status' && (o as { body: { status: string } }).body.status === 'WIP')).toBe(true));
+    cleanup();
+
+    list(['WIP', 'RESOLVED', 'CANCELLED']);
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue i1' }));
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
+  });
+
   it('meetings: a table, and the Pager changes the page', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const now = Date.now();

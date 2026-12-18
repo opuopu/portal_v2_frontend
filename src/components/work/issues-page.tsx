@@ -89,8 +89,9 @@ function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; on
 /** ADR 0089: the full issue: description, attachments, proof, activity and the actions. */
 function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: IssueRow; onClose: () => void; onChange: (i: IssueRow) => void; onStarted: () => void; side: Side | null }) {
   const resolved = issue.status === 'RESOLVED';
-  // ADR 0102 §16: the order's member can only start work on it, so that is one button and no form.
-  const startOnly = issue.statusChoices?.length === 1 && issue.statusChoices[0] === 'WIP';
+  // ADR 0102 §16: Start work is one button and no form. A member has only that; the Leader or Manager also changes the status.
+  const canChange = !!issue.canChangeStatus && !(issue.statusChoices?.length === 1 && issue.statusChoices[0] === 'WIP');
+  const canStart = issue.status === 'OPEN' && !!issue.statusChoices?.includes('WIP');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const start = async () => {
@@ -147,9 +148,14 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
                 </Link>
               </Button>
             )}
-            {issue.canChangeStatus && (
-              <Button type="button" size="sm" disabled={busy} onClick={() => (startOnly ? void start() : onChange(issue))}>
-                {startOnly ? (busy ? 'Saving…' : 'Start work') : 'Change status'}
+            {canChange && (
+              <Button type="button" variant={canStart ? 'soft' : undefined} size="sm" disabled={busy} onClick={() => onChange(issue)}>
+                Change status
+              </Button>
+            )}
+            {canStart && (
+              <Button type="button" size="sm" disabled={busy} onClick={() => void start()}>
+                {busy ? 'Saving…' : 'Start work'}
               </Button>
             )}
           </div>

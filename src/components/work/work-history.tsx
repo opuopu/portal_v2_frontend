@@ -8,6 +8,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
 import { api } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
+import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
@@ -141,13 +142,14 @@ export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']>
       {meeting.link && (
         <>
           <dt className="text-ink-2">Link</dt>
-          <dd className="min-w-0 text-ink">
+          <dd className="flex min-w-0 items-center gap-2 text-ink">
+            <ZoomLogo className="h-5 w-5" />
             {safeLink(meeting.link) ? (
-              <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+              <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="min-w-0 text-brand underline underline-offset-2">
                 {meeting.link}
               </a>
             ) : (
-              meeting.link
+              <span className="min-w-0">{meeting.link}</span>
             )}
           </dd>
         </>

@@ -79,11 +79,12 @@ describe('Operation screens', () => {
     s.overview = { ...base, role: 'OPS_MEMBER' };
     wrap(<OpsMemberDashboard />);
     await screen.findByText('Your next steps');
-    expect(screen.queryByText('Issues to resolve')).toBeNull();
+    expect(screen.queryByText('Open issues')).toBeNull();
     cleanup();
     s.overview = { ...base, role: 'OPS_MEMBER', issuesToResolve: [{ issueId: 'i1', projectId: 'p1', title: 'Wrong logo', client: 'Acme', orderNumber: '1001', at: '2026-12-01' }] };
     wrap(<OpsMemberDashboard />);
-    expect(await screen.findByText('Issues to resolve')).toBeTruthy();
+    expect(await screen.findByText('Open issues')).toBeTruthy();
+    expect(screen.queryByText('Issues to resolve')).toBeNull();
   });
 });
 

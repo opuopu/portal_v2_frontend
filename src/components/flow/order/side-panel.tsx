@@ -7,6 +7,7 @@ import { MeetingRecordingPanel } from '@/components/ai/meeting-recording';
 import { Tabs } from '@/components/flow/parts';
 import { Button } from '@/components/ui/button';
 import { HolderChip } from '@/components/work/search-groups';
+import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { FullLog } from '@/components/work/work-history';
 import { OrdersSection } from '@/components/work/work-orders';
@@ -203,7 +204,10 @@ function ProjectMeetings({ projectId, notify }: { projectId: string; notify: Sid
   };
   const row = (m: MeetingRow, upcoming: boolean) => (
     <li key={m.id} className="border-b border-[var(--row-line)] py-3 text-sm last:border-0">
-      <p className="font-medium text-ink">{niceWhen(m.scheduledAt)}</p>
+      <p className="flex items-center gap-2 font-medium text-ink">
+        <ZoomLogo className="h-6 w-6" />
+        {niceWhen(m.scheduledAt)}
+      </p>
       {m.note && <p className="mt-0.5 [overflow-wrap:anywhere]">{m.note}</p>}
       <small className="f-small">{m.joins?.length ? `With ${m.joins.map((j) => j.fullName).join(', ')}` : `Planned by ${m.scheduledBy.fullName}`}</small>
       {upcoming && (

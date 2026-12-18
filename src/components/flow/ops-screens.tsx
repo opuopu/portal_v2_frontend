@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/ui/feedback';
 import { useGreeting } from '@/components/dashboard/greeting';
 import { useOverview, useProjectTypes } from '@/lib/flow/api';
 import { invalidateFlow } from '@/lib/flow/keys';
-import type { GroupRow, MemberRow, Overview } from '@/lib/flow/types';
+import type { GroupRow, IssueLine, MemberRow, Overview } from '@/lib/flow/types';
 import { AssignMemberJob, AssignTeamJob } from './ops/assign-cards';
 import { AwayBox } from './ops/backup-select';
 import { COUNT_HEADS, CountCells, PageLoading, errText, useToast } from './ops/shared';
@@ -110,6 +110,25 @@ const SIGN_IN = { ACTIVE: 'Active', INVITED: 'Invited', BLOCKED: 'Blocked' } as 
 
 // ───────────── Operations Leader ─────────────
 
+/** Open issues, oldest first. The Leader starts and resolves them; a member only reads them (ADR 0102 §16). */
+function IssueBox({ title, issues }: { title: string; issues: IssueLine[] }) {
+  if (issues.length === 0) return null;
+  return (
+    <Box title={title} count={issues.length}>
+      <ul className="divide-y divide-line">
+        {issues.map((i) => (
+          <li key={i.issueId} className="py-2.5">
+            <Link href={`/orders/${encodeURIComponent(i.projectId)}`} className="f-name">
+              {i.title}
+            </Link>
+            <small className="f-small">{[i.client, i.orderNumber].filter(Boolean).join(' · ')}</small>
+          </li>
+        ))}
+      </ul>
+    </Box>
+  );
+}
+
 export function OpsLeaderDashboard() {
   const { data, gate } = useOpsOverview();
   const toast = useToast();
@@ -120,6 +139,7 @@ export function OpsLeaderDashboard() {
     <>
       <PageHead title={team?.name ?? data.scope[0] ?? 'My team'} sub="My team" />
       <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
+      <IssueBox title="Issues to resolve" issues={data.issuesToResolve} />
       <Box title="Assign a member" count={data.counts.needsMember} action={<SeeAll total={data.counts.needsMember} shown={Math.min(data.assignMember.length, SHOWN)} status="needsMember" />}>
         {data.assignMember.length === 0 ? (
           <EmptyState title="Every order has a member" />
@@ -153,22 +173,7 @@ export function OpsMemberDashboard() {
   return (
     <>
       <PageHead title={hello} sub="My work" />
-      {data.issuesToResolve.length > 0 && (
-        <Box title="Issues to resolve" count={data.issuesToResolve.length}>
-          <ul className="divide-y divide-line">
-            {data.issuesToResolve.map((i) => (
-              <li key={i.issueId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <span className="min-w-0">
-                  <Link href={`/orders/${encodeURIComponent(i.projectId)}`} className="f-name">
-                    {i.title}
-                  </Link>
-                  <small className="f-small">{[i.client, i.orderNumber].filter(Boolean).join(' · ')}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Box>
-      )}
+      <IssueBox title="Open issues" issues={data.issuesToResolve} />
       <Box title="Your next steps" count={data.nextSteps.length}>
         {data.nextSteps.length === 0 ? (
           <EmptyState icon={Inbox} title="Nothing waiting for you" />

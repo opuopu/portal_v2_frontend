@@ -36,7 +36,7 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
   if (value) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-ink-2">Project</span>
+        <span className="sr-only">Project</span>
         <span className="inline-flex h-11 max-w-full items-center gap-1 rounded-md bg-paper pr-1 pl-3 text-sm text-ink shadow-card">
           <span className="truncate">{value.label}</span>
           <button type="button" aria-label="Clear project" onClick={() => onChange(null)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-subtle">
@@ -49,10 +49,10 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
   const rows = found.data ?? [];
   return (
     <div className="relative flex flex-col gap-1">
-      <label htmlFor="project-filter" className="text-xs font-medium text-ink-2">
+      <label htmlFor="project-filter" className="sr-only">
         Project
       </label>
-      <Input id="project-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID, client or profile" autoComplete="off" />
+      <Input id="project-filter" className="h-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Order ID, client or profile" autoComplete="off" />
       {term && rows.length > 0 && (
         <ul role="listbox" aria-label="Projects" className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl bg-paper p-1 shadow-md">
           {rows.map((p) => (
@@ -154,7 +154,6 @@ export function DateRangeFilter({ from, to, onChange }: { from: string; to: stri
 
   return (
     <div ref={root} className="relative flex flex-col gap-1">
-      <span className="text-xs font-medium text-ink-2">Dates</span>
       <button
         type="button"
         aria-label="Date range"

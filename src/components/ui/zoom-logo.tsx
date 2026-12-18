@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-/** The Zoom mark: a rounded square in Zoom blue with a white video camera. The colour is the --zoom token. */
+/** The Zoom mark, shown on every meeting: a rounded square in Zoom blue with a white video camera. The colour is the --zoom token. */
 export function ZoomLogo({ className }: { className?: string }) {
   return (
     <svg role="img" aria-label="Zoom" viewBox="0 0 32 32" className={cn('h-8 w-8 shrink-0', className)}>
