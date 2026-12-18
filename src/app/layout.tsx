@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Figtree, JetBrains_Mono, Lexend } from 'next/font/google';
+import { JetBrains_Mono, Noto_Sans_Bengali, Poppins } from 'next/font/google';
 import { Providers } from './providers';
 import './globals.css';
 
-const sans = Figtree({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-figtree', fallback: ['system-ui', 'sans-serif'] });
-const display = Lexend({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-lexend', fallback: ['Trebuchet MS', 'sans-serif'] });
+const sans = Poppins({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-poppins' });
+// Poppins has no Bengali letters. Loaded only when a page shows some.
+const bengali = Noto_Sans_Bengali({ subsets: ['bengali'], weight: ['400', '500', '600'], variable: '--font-bengali', preload: false });
 const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-jetbrains' });
 
 export const metadata: Metadata = {
@@ -16,11 +17,11 @@ export const metadata: Metadata = {
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 
-export const viewport: Viewport = { themeColor: '#f4f6ff' };
+export const viewport: Viewport = { themeColor: '#1b3f14' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${bengali.variable} ${mono.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

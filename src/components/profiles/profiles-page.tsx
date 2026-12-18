@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Chip, ProfileMark } from '@/components/ui/display';
 import { EmptyCard } from '@/components/ui/feedback';
-import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
+import { PageHeader } from '@/components/ui/page';
 import { FilterPick, FilterToggle } from '@/components/ui/pick-pill';
 import { SearchInput, Select } from '@/components/ui/controls';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
@@ -93,6 +93,11 @@ export function ProfilesPage() {
   const allowed = access.data?.capabilities?.canManageProfiles;
   const [draft, setDraft] = useState('');
   const [f, setF] = useState<Filters>({ teamId: '', unassigned: false, noProjects: false, q: '' });
+  // The list follows the typing, a moment after the last key.
+  useEffect(() => {
+    const t = setTimeout(() => setF((x) => (x.q === draft.trim() ? x : { ...x, q: draft.trim() })), 300);
+    return () => clearTimeout(t);
+  }, [draft]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
@@ -175,7 +180,6 @@ export function ProfilesPage() {
   return (
     <section className="space-y-5">
       <PageHeader
-        back={BACK_TO_MORE}
         title="Profiles"
         subtitle={seesFree ? 'Every Sales profile and its team. Names must match the KAM sheet.' : "Your team's Sales profiles. Names must match the KAM sheet."}
         actions={

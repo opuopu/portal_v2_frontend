@@ -25,7 +25,8 @@ export type KamNewOrder = { orderNumber: string; missing: KamMissing[] };
 /** Reply of POST /work/kam-import/order; `message` is the toast text. */
 export type KamAddOrder = { project: { id: string; name: string }; added: { id: string; orderNumber: string }[]; message: string };
 
-export type KamImportSearch = { rows: KamImportRow[] };
+/** `notHeld`: the person does not hold the profile of this client; `notHeldText` is the sentence to show. */
+export type KamImportSearch = { rows: KamImportRow[]; notHeld?: boolean; notHeldText?: string | null };
 export type KamImportCreate = { created: boolean; project: { id: string; name: string } };
 export type KamFillResult = { filled: string[]; message: string };
 export type SyncStatusNowResult = { changed: number; syncedAt: string };

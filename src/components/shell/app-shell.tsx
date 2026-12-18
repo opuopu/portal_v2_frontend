@@ -2,103 +2,54 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { KeyRound, LogOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { PushPrompt } from '@/components/notifications/push-prompt';
+import { BackupBanner } from '@/components/team/ops-backup';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Avatar } from '@/components/ui/display';
+import { useSession } from '@/lib/auth/session';
+import { ROLE_LABEL, useFlowRole } from '@/lib/flow/role';
 import { useShiftStatus } from '@/lib/shifts';
 import { cn } from '@/lib/utils';
-import { isOperationUser, seesMyDashboard, useAccess } from '@/lib/auth/access';
-import { useSession } from '@/lib/auth/session';
-import { PushPrompt } from '@/components/notifications/push-prompt';
-import { ShiftCard } from '@/components/shifts/shift-card';
-import { BackupBanner } from '@/components/team/ops-backup';
-import { maySeeProfilesBoard } from '@/components/shifts/live-profiles';
-import { homeItem } from '@/lib/work/dashboard';
-import { BAR_ITEM, Nav } from './nav';
 import { Logo } from './logo';
+import { MainMenu } from './main-menu';
+import { TopBar } from './top-bar';
 
-// Menu column: full labels or icons only (like WhatsApp Web). A per-browser convenience; with no saved choice, Chat starts as icons and other pages with labels.
-const NAV_KEY = 'portal-nav';
-const navKey = (userId?: string) => (userId ? `${NAV_KEY}:${userId}` : NAV_KEY);
-const navListeners = new Set<() => void>();
-const subscribeNav = (l: () => void) => {
-  navListeners.add(l);
-  return () => void navListeners.delete(l);
-};
-const readNav = (key: string): string => {
-  try {
-    return window.localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-};
+const iconButton = 'grid h-[34px] w-[30px] shrink-0 place-items-center rounded-md text-side-text hover:bg-side-box hover:text-side-active focus-visible:outline-[3px] focus-visible:outline-amber';
 
-const subscribeNarrow = (l: () => void) => {
-  if (typeof window.matchMedia !== 'function') return () => {};
-  const m = window.matchMedia('(max-width: 1099px)');
-  m.addEventListener('change', l);
-  return () => m.removeEventListener('change', l);
-};
-const readNarrow = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1099px)').matches;
-
-/** Header plus menu around every logged-in page. The menu is a side column on desktop and a drop-down on a phone. */
+/** ADR 0102: the menu and the top bar around every logged-in page. On a phone the menu opens as a drawer. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useSession();
+  const { role, loading } = useFlowRole();
   // Logging out ends a Sales member's shift and frees their profiles (ADR 0060), so ask first while on shift.
   const onShift = useShiftStatus() === 'on';
   const [askLogout, setAskLogout] = useState(false);
   const logOut = () => (onShift ? setAskLogout(true) : void logout());
-  const { data } = useAccess();
-  const [open, setOpen] = useState(false);
-  const menu = data?.menu ?? [];
-  // T-284, T-324: Live profiles (the Profiles board) shows for Leads and, since ADR 0067, for Sales members too.
-  const live = maySeeProfilesBoard(data);
-  // T-303, T-323: the desk entry follows the canUseOpsDesk and isOpsMember flags (the routes' own checks). For
-  // Operation people it is "My dashboard", first in the menu, and My Work reads "My tickets".
-  const desk = seesMyDashboard(data);
-  const ops = isOperationUser(data);
-  // T-322: the first menu item follows the canSeeDashboard flag (the dashboard route's own check).
-  const home = homeItem(data);
-  // Chat, My Work and a dashboard's thread page use the whole window, like WhatsApp Web. The menu column can be switched off on a desktop.
+  // The order page and chat use the whole window; they place their own edges.
   const path = usePathname() ?? '';
-  const wide = path.startsWith('/chat') || path.startsWith('/my-work') || path.startsWith('/thread');
-  const key = navKey(user?.id);
-  const pref = useSyncExternalStore(
-    subscribeNav,
-    () => readNav(key),
-    () => '',
-  );
-  const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
-  // Under 1100 px the menu shows icons only.
-  const rail = narrow || pref === 'rail' || (pref === '' && wide);
-  const toggleNav = () => {
-    try {
-      window.localStorage.setItem(key, rail ? 'full' : 'rail');
-    } catch {
-      // Not saving the choice is fine.
-    }
-    navListeners.forEach((l) => l());
-  };
+  const wide = path.startsWith('/chat') || path.startsWith('/orders/');
 
-  const toggleButton = (
-    <button
-      type="button"
-      aria-label={rail ? 'Expand menu' : 'Collapse menu'}
-      aria-pressed={rail}
-      title={rail ? 'Expand menu' : 'Collapse menu'}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-icon hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-      onClick={toggleNav}
-    >
-      {rail ? <PanelLeftOpen aria-hidden strokeWidth={1.75} className="h-[18px] w-[18px]" /> : <PanelLeftClose aria-hidden strokeWidth={1.75} className="h-[18px] w-[18px]" />}
-    </button>
-  );
+  const [open, setOpen] = useState(false);
+  const drawer = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return;
+    drawer.current?.querySelector<HTMLElement>('a, button')?.focus();
+    const opener = menuButton.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      opener?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
-  // T-320: on a desktop there is no top bar (it was mostly empty): the menu toggle sits at the top of the
-  // menu column (the menu's own Activity item is the bell), the name and Log out at its bottom. A phone has the bottom bar.
-  // --shell-top is the height that bar takes (0 on a desktop), for pages that fill the window.
-  // --shell-banner is the height of the banners above a page, so a page that fills the window still ends at its bottom edge.
+  // --shell-top is the top bar's height and --shell-banner that of the banners above a page, so a page that fills the
+  // window ends at its bottom edge: h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))].
   const banners = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = banners.current;
@@ -109,91 +60,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-screen bg-page [--shell-top:calc(4rem+env(safe-area-inset-bottom))] md:[--shell-top:0px]">
-      {/* ADR 0100: a phone has a bottom bar instead of a top bar: four places, and Menu for the rest, the shift and Log out. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
-        {open && (
-          <>
-            <button type="button" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} className="fixed inset-0 -z-10 bg-ink/30" />
-            <div id="mobile-menu" className="side-theme absolute inset-x-0 bottom-full max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-t-[20px] bg-side py-3">
-              <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} hideWork={data?.systemRole === 'SUPER_ADMIN'} onNavigate={() => setOpen(false)} />
-              <ShiftCard onNavigate={() => setOpen(false)} />
-              <div className="mt-2 flex items-center gap-2 px-3">
-                <Link href="/account" onClick={() => setOpen(false)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-sm font-semibold text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35">
-                  <Avatar name={user?.name ?? '?'} size="lg" />
-                  <span className="truncate">{user?.name}</span>
-                </Link>
-                <Button variant="outline" size="sm" onClick={logOut}>
-                  Log out
-                </Button>
-              </div>
-            </div>
-          </>
+    <div className="min-h-dvh bg-page [--shell-top:63px] min-[861px]:flex min-[861px]:[--shell-top:71px]">
+      {open && <button type="button" aria-label="Close menu" tabIndex={-1} onClick={close} className="fixed inset-0 z-30 bg-veil min-[861px]:hidden" />}
+      <aside
+        ref={drawer}
+        id="main-menu"
+        className={cn(
+          'side-theme fixed inset-y-0 left-0 z-30 flex h-dvh w-[264px] shrink-0 flex-col overflow-y-auto bg-side px-3 pt-5 pb-3.5 transition-[transform,visibility] duration-200',
+          'min-[861px]:visible min-[861px]:sticky min-[861px]:top-0 min-[861px]:z-auto min-[861px]:w-[236px] min-[861px]:translate-x-0',
+          !open && 'invisible -translate-x-full',
         )}
-        <Nav
-          menu={menu}
-          live={live}
-          desk={desk}
-          ops={ops}
-          home={home}
-          hideWork={data?.systemRole === 'SUPER_ADMIN'}
-          onNavigate={() => setOpen(false)}
-          bar={
-            <button type="button" aria-expanded={open} aria-controls="mobile-menu" onClick={() => setOpen((v) => !v)} className={cn(BAR_ITEM, open ? 'font-semibold text-link' : 'text-ink-2')}>
-              <Menu aria-hidden strokeWidth={1.75} className="h-[22px] w-[22px]" />
-              Menu
-            </button>
-          }
-        />
-      </div>
-      <div className="flex">
-        <aside
-          className={cn(
-            'side-theme sticky top-0 z-20 hidden h-dvh shrink-0 flex-col bg-side transition-[width] duration-200 ease-out md:flex',
-            rail ? 'w-[72px]' : 'w-[250px]',
-          )}
-        >
-          <div className={cn('flex shrink-0 items-center gap-2.5 px-5 pt-5 pb-3', rail && 'flex-col px-2')}>
-            <Logo />
-            {!rail && <span className="flex-1 font-display text-xl font-semibold text-ink">Portal</span>}
-            {toggleButton}
-          </div>
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-1">
-            <Nav menu={menu} live={live} desk={desk} ops={ops} home={home} hideWork={data?.systemRole === 'SUPER_ADMIN'} collapsed={rail} />
-            <ShiftCard collapsed={rail} />
-          </div>
-          <div className={cn('flex shrink-0 items-center gap-1 py-3', rail ? 'flex-col px-2' : 'px-3')}>
-            <Link
-              href="/account"
-              title={user?.name}
-              aria-label={rail ? user?.name : undefined}
-              className={cn(
-                'flex min-w-0 items-center gap-2 rounded-[14px] text-sm font-semibold text-ink hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-                rail ? 'justify-center p-1' : 'flex-1 px-2 py-1',
-              )}
-            >
-              <Avatar name={user?.name ?? '?'} size="lg" />
-              {!rail && <span className="truncate">{user?.name}</span>}
-            </Link>
-            <button
-              type="button"
-              aria-label="Log out"
-              title="Log out"
-              onClick={logOut}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-icon hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-            >
-              <LogOut aria-hidden strokeWidth={1.75} className="h-[18px] w-[18px]" />
-            </button>
-          </div>
-        </aside>
-        {/* Banners sit in the content column, so they never push the full-height sidebar (and Log out) off the screen. */}
-        <div className="flex min-w-0 flex-1 flex-col pb-[var(--shell-top)]">
-          <div ref={banners}>
-            <PushPrompt />
-            <BackupBanner name={user?.name} />
-          </div>
-          <main className={cn('min-w-0 flex-1', !wide && 'px-4 py-6 md:px-10 md:py-8')}>{children}</main>
+      >
+        <div className="flex items-center gap-2.5 px-2.5 pb-[22px] text-[17px] font-semibold text-side-active">
+          <Logo />
+          Portal
         </div>
+        {loading ? <div className="flex-1" /> : <MainMenu role={role} onNavigate={close} />}
+        <div className="mt-3.5 flex items-center gap-[7px] border-t border-side-line px-1 pt-3.5">
+          <Avatar name={user?.name ?? '?'} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13.5px] font-semibold text-side-active">{user?.name}</p>
+            {!loading && <p className="truncate text-[12px] text-side-muted">{ROLE_LABEL[role]}</p>}
+          </div>
+          <Link href="/account" aria-label="Change password" title="Change password" onClick={close} className={iconButton}>
+            <KeyRound aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px]" />
+          </Link>
+          <button type="button" aria-label="Log out" title="Log out" onClick={logOut} className={iconButton}>
+            <LogOut aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+      </aside>
+      {/* Banners sit in the content column, so they never push the full-height menu (and Log out) off the screen. */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar role={role} menuOpen={open} onMenu={() => setOpen((v) => !v)} menuButton={menuButton} />
+        <div ref={banners}>
+          <PushPrompt />
+          <BackupBanner name={user?.name} />
+        </div>
+        <main className={cn('min-w-0 flex-1', !wide && 'w-full max-w-[1280px] px-3.5 pt-[18px] pb-[60px] min-[861px]:px-8 min-[861px]:pt-[26px] min-[861px]:pb-[70px]')}>{children}</main>
       </div>
       {askLogout && (
         <Dialog title="Log out and end your shift?" onClose={() => setAskLogout(false)}>

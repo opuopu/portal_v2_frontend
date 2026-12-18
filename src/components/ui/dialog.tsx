@@ -14,7 +14,7 @@ export function Dialog({ title, subtitle, onClose, children, wide = false }: { t
   // Runs once on open: focus moves in, Escape closes, focus returns on close.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    panel.current?.querySelector<HTMLElement>('input, button, select, textarea')?.focus();
+    (panel.current?.querySelector<HTMLElement>('input, select, textarea') ?? panel.current?.querySelector<HTMLElement>('button'))?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close.current();
     };
@@ -26,8 +26,8 @@ export function Dialog({ title, subtitle, onClose, children, wide = false }: { t
   }, []);
 
   return (
-    <div className="animate-in fade-in duration-150 fixed inset-0 z-30 flex items-start justify-center bg-ink/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={`animate-in fade-in zoom-in-95 duration-150 w-full ${wide ? 'max-h-[90dvh] max-w-[720px] overflow-y-auto' : 'max-w-[520px]'} page-theme rounded-xl bg-paper p-6 shadow-md`}>
+    <div className="animate-in fade-in duration-150 fixed inset-0 z-30 flex items-start justify-center bg-veil p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={title} className={`animate-in fade-in zoom-in-95 duration-150 w-full max-h-[90dvh] overflow-y-auto ${wide ? 'max-w-[720px]' : 'max-w-[520px]'} page-theme rounded-2xl bg-paper p-6 shadow-md`}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2>{title}</h2>

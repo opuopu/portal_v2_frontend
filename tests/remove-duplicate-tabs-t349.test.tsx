@@ -33,9 +33,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('old routes redirect to the kept page', () => {
-  it('/my-tasks goes to the My dashboard list it was merged into', () => {
+  it('/my-tasks goes to the dashboard', () => {
     MyTasksPage();
-    expect(nav.redirect).toHaveBeenCalledWith('/ops-desk?tab=mine');
+    expect(nav.redirect).toHaveBeenCalledWith('/dashboard');
   });
 });
 

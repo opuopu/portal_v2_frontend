@@ -15,12 +15,13 @@ export type PickerType = 'MESSAGE' | 'CLIENT_MESSAGE' | 'CLIENT_ISSUE' | 'MEETIN
 
 /** T-326: the three choices that move the order instead of posting a message. */
 export type QcAction = { type: 'SUBMIT_QC' } | { type: 'QC_PASS'; checklist: Record<QcTick, boolean> } | { type: 'QC_FAIL'; notes: string };
-export const QC_TICKS = ['matchesInstructionSheet', 'meetingActionItemsDone', 'filesAttached'] as const;
+export const QC_TICKS = ['matchesRequest', 'linksWork', 'checkedDevices', 'messageClear'] as const;
 export type QcTick = (typeof QC_TICKS)[number];
 export const QC_TICK_LABEL: Record<QcTick, string> = {
-  matchesInstructionSheet: 'Matches the instruction sheet',
-  meetingActionItemsDone: 'Meeting action items are done',
-  filesAttached: 'Files are attached',
+  matchesRequest: 'Matches what the client asked for',
+  linksWork: 'Links and files open and work',
+  checkedDevices: 'Checked on mobile and desktop',
+  messageClear: 'Message is clear and easy to understand',
 };
 const isQcType = (t: PickerType): t is 'SUBMIT_QC' | 'QC_PASS' | 'QC_FAIL' => t === 'SUBMIT_QC' || t === 'QC_PASS' || t === 'QC_FAIL';
 
@@ -298,7 +299,7 @@ export function PostPanel({
 }) {
   const { dailyLog } = useFeatures();
   const types = pickerTypes(side, { lead, qcWaiting, dailyLog }).filter((t) => !isQcType(t) || !!onAction);
-  const [ticks, setTicks] = useState<Record<QcTick, boolean>>({ matchesInstructionSheet: false, meetingActionItemsDone: false, filesAttached: false });
+  const [ticks, setTicks] = useState<Record<QcTick, boolean>>({ matchesRequest: false, linksWork: false, checkedDevices: false, messageClear: false });
   const [text, setText] = useState(initialText);
   const [files, setFiles] = useState<File[]>(() => filterFiles(initialFiles).ok);
   const [ready, setReady] = useState(false);
@@ -413,7 +414,7 @@ export function PostPanel({
     } catch (e) {
       setSending(false);
       // The API's own 400 and 403 lines are written for people ("Only Sales can send this").
-      setError(e instanceof ApiError && (e.status === 400 || e.status === 403 || e.status === 409 || e.status === 429) && e.message ? e.message : "Couldn't save. Try again.");
+      setError(e instanceof ApiError && (e.status === 400 || e.status === 403 || e.status === 409 || e.status === 422 || e.status === 429) && e.message ? e.message : "Couldn't save. Try again.");
     }
   };
 
@@ -469,12 +470,12 @@ export function PostPanel({
       {type === 'SUBMIT_QC' && <p className="mb-2 text-sm text-ink">The order moves to QC and your Lead is asked to check it. Sales gets the delivery only after QC pass.</p>}
       {side === 'OPERATION' && (type === 'DRAFT' || type === 'DELIVERY') && (
         <p className="mb-2 text-sm text-ink">
-          {lead ? `Goes straight to ${to}.` : `Your Lead checks it first. ${to} sees it after QC pass; until then they see only "Submitted for QC".`}
+          {lead || type === 'DRAFT' ? `Goes straight to ${to}.` : `Your Lead checks it first. ${to} sees it after QC pass; until then they see only "Submitted for QC".`}
         </p>
       )}
       {type === 'QC_PASS' && (
         <fieldset className="mb-2">
-          <legend className="text-sm font-medium text-ink-2">Tick all three to pass. Sales then sees the message held for QC.</legend>
+          <legend className="text-sm font-medium text-ink-2">Tick all four to pass. Sales then sees the message held for QC.</legend>
           <div className="mt-1 flex flex-col gap-1.5">
             {QC_TICKS.map((k) => (
               <label key={k} className="flex items-center gap-2 text-sm text-ink">
@@ -563,7 +564,7 @@ export function PostPanel({
           Cancel
         </Button>
         <Button type="button" disabled={!canPost} onClick={() => void post()}>
-          {qc ? (type === 'QC_FAIL' ? 'Send back' : PICKER_LABEL[type]) : side === 'OPERATION' && !lead && (type === 'DRAFT' || type === 'DELIVERY') ? 'Send to QC' : side === 'OPERATION' ? 'Post update' : 'Post message'}
+          {qc ? (type === 'QC_FAIL' ? 'Send back' : PICKER_LABEL[type]) : side === 'OPERATION' && !lead && type === 'DELIVERY' ? 'Send to QC' : side === 'OPERATION' ? 'Post update' : 'Post message'}
         </Button>
       </div>
       {confirm && (

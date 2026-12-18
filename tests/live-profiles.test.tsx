@@ -16,7 +16,6 @@ vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: who.access,
 
 import { api, ApiError } from '../src/lib/api';
 import { LiveProfilesScreen, maySeeProfilesBoard, NobodyHoldingLines, type BoardData } from '../src/components/shifts/live-profiles';
-import { Nav } from '../src/components/shell/nav';
 import { liveError, maySeeLiveProfiles, type AllowList } from '../src/lib/shifts';
 import { useAccess } from '../src/lib/auth/access';
 
@@ -72,10 +71,6 @@ const refused = () => new ApiError(403, 'You cannot do this. Ask your Lead.', []
 const card = (name: string) => screen.getByRole('listitem', { name });
 const freeList = () => screen.getByRole('list', { name: 'Free profiles' });
 
-/** The menu as the shell renders it: the Live profiles item follows the canSeeLiveProfiles flag. */
-function Menu() {
-  return <Nav menu={['my-work', 'team']} live={maySeeLiveProfiles(useAccess().data as never)} />;
-}
 const LEAD = { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: { canSeeLiveProfiles: true, canSeeProfilesBoard: true } };
 const MEMBER = { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: { canSeeLiveProfiles: false, canSeeProfilesBoard: true, canHoldProfiles: true } };
 const OPS = { systemRole: 'USER', menu: [], toolPermissions: [], capabilities: { canSeeLiveProfiles: false, canSeeProfilesBoard: false, isOpsMember: true } };
@@ -340,14 +335,6 @@ describe('a Sales member on the board', () => {
 });
 
 describe('who sees the board', () => {
-  it('shows the menu item from the flag, without asking the server', async () => {
-    serve(liveData());
-    wrap(<Menu />);
-    expect(await screen.findByRole('link', { name: 'Live profiles' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Live profiles' }).getAttribute('href')).toBe('/live-profiles');
-    expect(request).not.toHaveBeenCalled();
-  });
-
   it('reads the flag the server sends', () => {
     expect(maySeeProfilesBoard(MEMBER as never)).toBe(true);
     expect(maySeeProfilesBoard(LEAD as never)).toBe(true);
@@ -374,14 +361,8 @@ describe('who sees the board', () => {
   it('never asks the server for a Viewer', async () => {
     who.access = { systemRole: 'VIEWER', menu: [], toolPermissions: [], capabilities: {} };
     serve(liveData());
-    wrap(
-      <>
-        <Menu />
-        <LiveProfilesScreen />
-      </>,
-    );
+    wrap(<LiveProfilesScreen />);
     expect(await screen.findByText('You cannot do this. Ask your Lead.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Live profiles' })).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
 });

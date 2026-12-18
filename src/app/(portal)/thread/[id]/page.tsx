@@ -1,20 +1,8 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { orderPath, type Query } from '@/lib/flow/old-links';
 
-import { Suspense } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
-import { ThreadScreen } from '@/components/work/thread-screen';
-
-function Thread() {
-  const { id } = useParams<{ id: string }>();
-  const params = useSearchParams();
-  return <ThreadScreen key={id} projectId={id} item={params?.get('item') ?? null} from={params?.get('from') ?? null} />;
-}
-
-/** A project's thread opened from a My dashboard tab; Back returns to that tab. */
-export default function ThreadPage() {
-  return (
-    <Suspense fallback={<p className="p-6 text-muted-foreground">Loading…</p>}>
-      <Thread />
-    </Suspense>
-  );
+// ADR 0102: a project's thread is now the order page.
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  redirect(orderPath(id, query));
 }

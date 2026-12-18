@@ -8,6 +8,7 @@ import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Td, Tr } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { errorText, type OrgMe } from '@/lib/org/org';
+import { TempPasswordDialog } from '@/components/team/team-members';
 import { ToolPermissions } from './tool-permissions';
 
 export type UserView = 'ACTIVE' | 'BLOCKED' | 'DELETED';
@@ -41,9 +42,11 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Action | null>(null);
   const [showTools, setShowTools] = useState(false);
+  const [temp, setTemp] = useState<{ temporaryPassword: string; tempPasswordExpiresAt: string } | null>(null);
   const actions = actionsFor(view, me);
 
   const items: MenuItem[] = [
+    ...(me.canBlock && view !== 'DELETED' ? [{ label: 'Reset password', onSelect: () => reset.mutate() }] : []),
     ...(me.canGrantTools && view === 'ACTIVE' ? [{ label: 'Tool permissions', onSelect: () => setShowTools((s) => !s) }] : []),
     ...actions.map((a) => ({
       label: COPY[a].label,
@@ -54,6 +57,11 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
       },
     })),
   ];
+
+  const reset = useMutation({
+    mutationFn: () => api.request<{ temporaryPassword: string; tempPasswordExpiresAt: string }>(`/users/${user.id}/reset-password`, { method: 'POST' }),
+    onSuccess: setTemp,
+  });
 
   const run = useMutation({
     mutationFn: (a: Action) =>
@@ -79,7 +87,8 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
         <Td className="text-sm text-ink-2">{[user.designation, user.teamName, user.departmentName].filter(Boolean).join(', ') || 'No team yet'}</Td>
         <Td data-end className="w-12 text-right">{!pending && items.length > 0 && <RowMenu items={items} label={`Actions for ${user.name}`} />}</Td>
       </Tr>
-      {(pending || run.isError || showTools) && (
+      {temp && <TempPasswordDialog name={user.name} employeeId={user.employeeId} result={temp} onClose={() => setTemp(null)} />}
+      {(pending || run.isError || reset.isError || showTools) && (
         <tr className="border-b border-line bg-surface">
           <td colSpan={4} className="space-y-3 px-3 py-3">
       {pending && (
@@ -100,9 +109,9 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
           </div>
         </div>
       )}
-      {run.isError && (
+      {(run.isError || reset.isError) && (
         <p role="alert" className="text-sm text-late-text">
-          {errorText(run.error)}
+          {errorText(run.error ?? reset.error)}
         </p>
       )}
       {showTools && me.canGrantTools && <ToolPermissions userId={user.id} name={user.name} />}

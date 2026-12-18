@@ -1,0 +1,193 @@
+'use client';
+
+import Link from 'next/link';
+import { Inbox } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ErrorState } from '@/components/ui/feedback';
+import { useGreeting } from '@/components/dashboard/greeting';
+import { useOverview, useProjectTypes } from '@/lib/flow/api';
+import { invalidateFlow } from '@/lib/flow/keys';
+import type { GroupRow, MemberRow, Overview } from '@/lib/flow/types';
+import { AssignMemberJob, AssignTeamJob } from './ops/assign-cards';
+import { AwayBox } from './ops/backup-select';
+import { COUNT_HEADS, CountCells, PageLoading, errText, useToast } from './ops/shared';
+import { Box, EmptyState, FlowCard, OrdersTable, PageHead } from './parts';
+
+/** The overview of the caller, or the loading and error screens. */
+function useOpsOverview() {
+  const q = useOverview();
+  const hello = useGreeting();
+  const gate = q.isError ? (
+    <ErrorState text={errText(q.error)} onRetry={() => void q.refetch()} />
+  ) : !q.data ? (
+    <PageLoading />
+  ) : null;
+  return { data: q.data as Overview | undefined, gate, hello };
+}
+
+const list = (names: string[]): string => (names.length ? names.join(', ') : 'your service lines');
+
+/** How many orders to hand out show at once; the rest are one click away. */
+const SHOWN = 5;
+function SeeAll({ total, shown, status }: { total: number; shown: number; status: 'needsTeam' | 'needsMember' }) {
+  if (total <= shown) return null;
+  return (
+    <Link href={`/orders?status=${status}`} className="f-link">
+      See all {total}
+    </Link>
+  );
+}
+
+// ───────────── Operations Manager ─────────────
+
+export function OpsManagerDashboard() {
+  const { data, gate, hello } = useOpsOverview();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const types = useProjectTypes();
+  if (gate || !data) return gate;
+  return (
+    <>
+      <PageHead title={hello} sub={`You manage ${list(data.scope)}.`} />
+      <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
+      <Box title="Assign a team" count={data.counts.needsTeam} action={<SeeAll total={data.counts.needsTeam} shown={Math.min(data.assignTeam.length, SHOWN)} status="needsTeam" />}>
+        {data.assignTeam.length === 0 ? (
+          <EmptyState title="Every order has a team" />
+        ) : (
+          data.assignTeam.slice(0, SHOWN).map((c) => (
+            <AssignTeamJob
+              key={c.orderId}
+              card={c}
+              types={types.data ?? []}
+              onDone={(t) => {
+                toast.show(t);
+                invalidateFlow(qc);
+              }}
+            />
+          ))
+        )}
+      </Box>
+      <Box title="Teams" count={data.teams.length}>
+        <PeopleTable kind="Team" rows={data.teams} filterKey="teamId" />
+      </Box>
+      {toast.node}
+    </>
+  );
+}
+
+/** The Teams table (Manager) and the Members table (Leader): one row each, every number opens its orders. */
+function PeopleTable({ kind, rows, filterKey }: { kind: 'Team' | 'Member'; rows: (GroupRow | MemberRow)[]; filterKey: 'teamId' | 'assigneeId' }) {
+  if (rows.length === 0) return <EmptyState title={kind === 'Team' ? 'No teams yet' : 'No members yet'} />;
+  const middle = kind === 'Team' ? 'Leader' : 'Sign-in';
+  return (
+    <div className="f-scroll">
+      <table aria-label={`${kind}s`} className="f-table">
+        <thead>
+          <tr>
+            {[kind, middle, ...COUNT_HEADS].map((h) => (
+              <th key={h} scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>
+                <span className="f-name">{r.name}</span>
+              </td>
+              <td>{'lead' in r ? (r.lead?.name ?? <span className="text-ink-3">No leader</span>) : SIGN_IN[r.signIn]}</td>
+              <CountCells row={r} filter={`${filterKey}=${encodeURIComponent(r.id)}`} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+const SIGN_IN = { ACTIVE: 'Active', INVITED: 'Invited', BLOCKED: 'Blocked' } as const;
+
+// ───────────── Operations Leader ─────────────
+
+export function OpsLeaderDashboard() {
+  const { data, gate } = useOpsOverview();
+  const toast = useToast();
+  const qc = useQueryClient();
+  if (gate || !data) return gate;
+  const team = data.teams[0];
+  return (
+    <>
+      <PageHead title={team?.name ?? data.scope[0] ?? 'My team'} sub="My team" />
+      <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
+      <Box title="Assign a member" count={data.counts.needsMember} action={<SeeAll total={data.counts.needsMember} shown={Math.min(data.assignMember.length, SHOWN)} status="needsMember" />}>
+        {data.assignMember.length === 0 ? (
+          <EmptyState title="Every order has a member" />
+        ) : (
+          data.assignMember.slice(0, SHOWN).map((c) => (
+            <AssignMemberJob
+              key={c.orderId}
+              card={c}
+              onDone={(t) => {
+                toast.show(t);
+                invalidateFlow(qc);
+              }}
+            />
+          ))
+        )}
+      </Box>
+      <Box title="Members" count={data.members.length}>
+        <PeopleTable kind="Member" rows={data.members} filterKey="assigneeId" />
+      </Box>
+      {team && <AwayBox teamId={team.id} members={data.members} />}
+      {toast.node}
+    </>
+  );
+}
+
+// ───────────── Operations Member ─────────────
+
+export function OpsMemberDashboard() {
+  const { data, gate, hello } = useOpsOverview();
+  if (gate || !data) return gate;
+  return (
+    <>
+      <PageHead title={hello} sub="My work" />
+      {data.issuesToResolve.length > 0 && (
+        <Box title="Issues to resolve" count={data.issuesToResolve.length}>
+          <ul className="divide-y divide-line">
+            {data.issuesToResolve.map((i) => (
+              <li key={i.issueId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="min-w-0">
+                  <Link href={`/orders/${encodeURIComponent(i.projectId)}`} className="f-name">
+                    {i.title}
+                  </Link>
+                  <small className="f-small">{[i.client, i.orderNumber].filter(Boolean).join(' · ')}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Box>
+      )}
+      <Box title="Your next steps" count={data.nextSteps.length}>
+        {data.nextSteps.length === 0 ? (
+          <EmptyState icon={Inbox} title="Nothing waiting for you" />
+        ) : (
+          <ul className="divide-y divide-line">
+            {data.nextSteps.map((s) => (
+              <li key={s.orderId} className="py-2.5">
+                <Link href={`/orders/${encodeURIComponent(s.projectId)}`} className={s.urgent ? 'f-name text-late' : 'f-name'}>
+                  {s.text}
+                </Link>
+                <small className="f-small">{[s.client, s.orderNumber].filter(Boolean).join(' · ')}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Box>
+      <Box title="My orders" count={data.myOrders.length}>
+        {data.myOrders.length === 0 ? <EmptyState title="No orders yet" text="Orders given to you show here." /> : <OrdersTable rows={data.myOrders} label="My orders" />}
+      </Box>
+    </>
+  );
+}

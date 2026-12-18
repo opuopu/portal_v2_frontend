@@ -57,9 +57,10 @@ describe('change issue status', () => {
     request.mockResolvedValue({});
     const done = vi.fn();
     wrap(<ChangeStatusDialog issue={issue} onClose={() => {}} onDone={done} />);
-    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    // Resolved is what people come here for, so it is picked first.
+    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('RESOLVED');
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'WIP' } });
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: 'Working on it' } });
     expect(save.disabled).toBe(false);
@@ -157,7 +158,7 @@ describe('meetings page', () => {
     });
     wrap(<MeetingsView />);
     expect(await screen.findByRole('tab', { name: /^Upcoming\s*2$/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^Past\s*5$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Completed\s*5$/ })).toBeTruthy();
     // T-351: the table has a View details button per row; Reschedule and Cancel meeting are in the dialog, only on a meeting the person may change.
     expect(screen.getAllByRole('button', { name: /^View details of/ })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
@@ -217,8 +218,8 @@ describe('paged lists', () => {
     // T-350: one table row (type, project, who and when); the actions sit in the details dialog.
     expect(screen.getByText('Harbor')).toBeTruthy();
     expect(screen.getByText('Nadia Rahman')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'View details' }));
-    expect(screen.getByRole('link', { name: 'Open project' }).getAttribute('href')).toBe('/my-work?project=p1');
+    fireEvent.click(screen.getByRole('button', { name: 'Issue i1' }));
+    expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe('/orders/p1');
     expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
@@ -269,7 +270,7 @@ describe('paged lists', () => {
     expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=20');
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.click(screen.getByRole('tab', { name: /^Past/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Completed/ }));
     await waitFor(() => expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=past&page=1&limit=20'));
   });
 });

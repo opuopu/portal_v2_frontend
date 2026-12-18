@@ -35,7 +35,7 @@ import {
 const linkButton = 'rounded text-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-50';
 
 /** Take over asks once: the holder is told and their open tickets on the profile move. */
-export function TakeOverDialog({ profile, pending, onConfirm, onClose }: { profile: StartProfile; pending: boolean; onConfirm: () => void; onClose: () => void }) {
+export function TakeOverDialog({ profile, pending, onConfirm, onClose }: { /** `holder` is missing for a member, who is not told who holds a profile. */ profile: { name: string; holder?: { name: string } | null }; pending: boolean; onConfirm: () => void; onClose: () => void }) {
   return (
     <Dialog title={`Take over ${profile.name}?`} onClose={onClose}>
       <p className="text-sm text-ink">{profile.holder?.name ?? 'The holder'} will be told. Their open tickets on this profile move to you.</p>
@@ -109,7 +109,7 @@ export function ShiftCardBody({ data, onNavigate, bare = false }: { data: StartD
       <section aria-label="Shift" className={frame}>
         <p className="text-sm font-medium text-ink">Not on shift</p>
         <Button asChild size="sm" className="mt-2 w-full">
-          <Link href="/start-shift" onClick={onNavigate}>
+          <Link href="/my-shift" onClick={onNavigate}>
             Start shift
           </Link>
         </Button>
@@ -251,7 +251,7 @@ const readAsked = (key: string): boolean => {
 };
 
 /**
- * Sits in the logged-in layout. After login a Sales member with no open shift lands on Start shift once;
+ * Sits in the logged-in layout. After login a Sales member with no open shift lands on My shift once;
  * the page can be left without starting. Also shows the shift notices and the auto-release notice.
  */
 export function ShiftLanding() {
@@ -271,14 +271,14 @@ export function ShiftLanding() {
     const land = shouldLandOnStartShift({ eligible: gate.eligible, onShift, path, asked: readAsked(key) });
     try {
       // Being on the page, or being sent to it, counts as asked for this login.
-      if (land || path.startsWith('/start-shift')) window.sessionStorage.setItem(key, '1');
+      if (land || path.startsWith('/my-shift')) window.sessionStorage.setItem(key, '1');
     } catch {
       // Without storage the person is simply asked again after a reload.
     }
-    if (land) router.replace('/start-shift');
+    if (land) router.replace('/my-shift');
   }, [gate.data, gate.eligible, path, key, router, user?.id]);
 
-  // Logging out forgets the answer (session logout clears it), so the next login lands on Start shift again. Not on
+  // Logging out forgets the answer (session logout clears it), so the next login lands on My shift again. Not on
   // unmount: a reload or React's dev double mount would forget it too and send the person back on every page.
 
   // The shift closed without the person ending it: the 30-minute auto release.

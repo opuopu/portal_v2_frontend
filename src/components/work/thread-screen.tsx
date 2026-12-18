@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { mergeOwn } from '@/lib/work/history';
 import { UNDO_MS, type ProjectView } from '@/lib/work/v2';
 import { backLabel, safeFrom } from '@/lib/work/thread-link';
+import type { OrderPage } from '@/lib/flow/types';
 import { ProjectPane, projectKey, type Notify } from '@/components/work/work-project';
 
 type Toast = { key: number; text: string; undoItemId?: string; error?: boolean };
@@ -20,7 +21,7 @@ const ring = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:
  * One project's thread on a page of its own, opened from a My dashboard tab. Back returns to that tab, so a
  * project that is not in the person's My Work list (no thread opened yet) still opens and leads back.
  */
-export function ThreadScreen({ projectId, item, from }: { projectId: string; item: string | null; from: string | null }) {
+export function ThreadScreen({ projectId, item, from, order }: { projectId: string; item: string | null; from: string | null; /** ADR 0102: drawn as the order page, which has its own way back. */ order?: OrderPage }) {
   const router = useRouter();
   const qc = useQueryClient();
   const back = safeFrom(from);
@@ -58,21 +59,21 @@ export function ThreadScreen({ projectId, item, from }: { projectId: string; ite
 
   return (
     <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px] flex-col">
-      <nav className="shrink-0 border-b border-line bg-paper px-4 py-2">
+      {!order && <nav className="shrink-0 border-b border-line bg-paper px-4 py-2">
         <Link href={back} className={cn('inline-flex items-center gap-1.5 rounded text-sm font-medium text-ink-2 hover:text-ink', ring)}>
           <ArrowLeft aria-hidden className="h-4 w-4" />
-          {backLabel(back)}
+          {back === '/orders' ? 'Orders' : backLabel(back)}
         </Link>
-      </nav>
+      </nav>}
       {offline && (
         <p role="status" className="shrink-0 bg-chip-warn-bg px-4 py-1 text-center text-sm text-ink">
           You&apos;re offline. Changes will send when you&apos;re back.
         </p>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        <ProjectPane projectId={projectId} focusId={item} notify={notify} offline={offline} onBack={() => router.push(back)} onClosed={() => router.push('/my-work')} />
+        <ProjectPane projectId={projectId} focusId={item} notify={notify} offline={offline} order={order} onBack={() => router.push(back)} onClosed={() => router.push('/my-work')} />
       </div>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] max-md:bottom-[148px] z-40 flex flex-col items-center gap-2">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[190px] z-40 flex flex-col items-center gap-2">
         {toasts.map((t) => (
           <div
             key={t.key}

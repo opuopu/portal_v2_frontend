@@ -1,0 +1,83 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
+import { useWorkCounts } from '@/components/notifications/unread';
+import { useOverview } from '@/lib/flow/api';
+import type { FlowRole } from '@/lib/flow/types';
+import { cn } from '@/lib/utils';
+
+type Entry = { label: string; href: string; icon: LucideIcon };
+
+const DASHBOARD: Entry = { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard };
+const ORDERS: Entry = { label: 'Orders', href: '/orders', icon: Package };
+const ISSUES: Entry = { label: 'Issues', href: '/issues', icon: CircleAlert };
+const MEETINGS: Entry = { label: 'Meetings', href: '/meetings', icon: CalendarDays };
+const PROFILES: Entry = { label: 'Profiles', href: '/profiles', icon: UserRound };
+const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', icon: ClipboardCheck };
+const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
+const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
+
+/** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
+const MENU: Record<FlowRole, Entry[]> = {
+  SUPER_ADMIN: [DASHBOARD, ORDERS, ISSUES, MEETINGS, PROFILES, SETTINGS],
+  VIEWER: [DASHBOARD, ORDERS, ISSUES, MEETINGS],
+  OPS_MANAGER: [DASHBOARD, ORDERS, ISSUES, MEETINGS],
+  OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, ISSUES, MEETINGS],
+  OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, ISSUES, MEETINGS],
+  SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, ISSUES, MEETINGS],
+  SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, ISSUES, MEETINGS, PROFILES],
+  BDT: [PROFILES],
+  NONE: [DASHBOARD],
+};
+
+/** The one menu item: white with green text when it is the current page, an amber pill for what needs you. */
+function MenuItem({ href, label, icon: Icon, active, count = 0, countLabel, onNavigate }: { href: string; label: string; icon: LucideIcon; active: boolean; count?: number; countLabel?: string; onNavigate?: () => void }) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex min-h-[42px] items-center gap-[11px] rounded-md px-3 text-sm font-medium focus-visible:outline-[3px] focus-visible:outline-amber',
+        active ? 'bg-side-active text-pine' : 'text-side-text hover:bg-side-box hover:text-side-active',
+      )}
+    >
+      <Icon aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count > 0 && (
+        <span aria-label={countLabel} className="min-w-[21px] rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: () => void }) {
+  const pathname = usePathname() ?? '';
+  const counts = useWorkCounts();
+  // The same answer the Leader's dashboard reads, so the pill and the page agree.
+  const overview = useOverview({ enabled: role === 'OPS_LEADER' });
+  const countOf: Record<string, { n: number; words: string }> = {
+    [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' },
+    // Sales counts the issues of the profiles they hold.
+    [ISSUES.href]: { n: counts?.sales ? counts.sales.clientIssues : (counts?.issues ?? 0), words: 'open' },
+    [MEETINGS.href]: { n: counts?.meetings ?? 0, words: 'upcoming' },
+  };
+  return (
+    <nav aria-label="Main" className="min-h-0 flex-1">
+      <ul className="grid content-start gap-[3px]">
+        {MENU[role].map((i) => {
+          const count = countOf[i.href];
+          return (
+            <li key={i.href}>
+              <MenuItem {...i} active={pathname === i.href || pathname.startsWith(`${i.href}/`)} count={count?.n} countLabel={count && `${count.n} ${count.words}`} onNavigate={onNavigate} />
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, SlidersHorizontal, Video } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { Dialog } from '@/components/ui/dialog';
 import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components/work/project-date-filters';
-import { FilterPills, PageHeader } from '@/components/ui/page';
+import { Tabs } from '@/components/flow/parts';
+import { PageHeader } from '@/components/ui/page';
 import { MeetingRecordingPanel, MeetingTasksList } from '@/components/ai/meeting-recording';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { TeamFilter } from '@/components/work/work-filters';
@@ -68,9 +69,27 @@ export function MeetingCard({ meeting, past, onDetails, highlight = false }: { m
         {meeting.note && <p className="line-clamp-1 text-sm text-ink">{meeting.note}</p>}
         <p className={cn('line-clamp-1 text-sm', today ? 'text-sun-ink' : 'text-ink-2')}>{joins ? `With ${joins}` : `Scheduled by ${meeting.scheduledBy.fullName}`}</p>
       </div>
-      <Button variant="outline" size="sm" onClick={() => onDetails(meeting)} aria-label={`View details of ${title}`}>
-        View details
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {!past && safeLink(meeting) && (
+          <Button asChild variant="soft" size="sm">
+            <a href={safeLink(meeting)!} target="_blank" rel="noopener noreferrer">
+              <Video aria-hidden className="h-3.5 w-3.5" />
+              Meeting link
+            </a>
+          </Button>
+        )}
+        {past && meeting.recordingLink && /^https:\/\//i.test(meeting.recordingLink) && (
+          <Button asChild variant="soft" size="sm">
+            <a href={meeting.recordingLink} target="_blank" rel="noopener noreferrer">
+              <Video aria-hidden className="h-3.5 w-3.5" />
+              Recording
+            </a>
+          </Button>
+        )}
+        <Button variant="outline" size="sm" onClick={() => onDetails(meeting)} aria-label={`View details of ${title}`}>
+          {past ? 'Summary and details' : 'View details'}
+        </Button>
+      </div>
     </li>
   );
 }
@@ -177,8 +196,10 @@ export function MeetingsView() {
   const lit = useJumpToRow(page === null ? target : null, items.map((m) => m.id), NO_MORE, f.ready);
   const pills: { value: When; label: string; count?: number }[] = [
     { value: 'upcoming', label: 'Upcoming', count: counts?.upcoming },
-    { value: 'past', label: 'Past', count: counts?.past },
+    { value: 'past', label: 'Completed', count: counts?.past },
   ];
+  const [showFilters, setShowFilters] = useState(false);
+  const activeFilters = (project ? 1 : 0) + (from || to ? 1 : 0) + (sf.on ? (sf.active ? 1 : 0) : f.teamIds.length > 0 ? 1 : 0);
   const goTo = (n: number) => {
     setPage(n);
     top.current?.scrollIntoView?.({ block: 'start' });
@@ -191,11 +212,16 @@ export function MeetingsView() {
     void qc.invalidateQueries({ queryKey: COUNTS_KEY });
   };
   return (
-    <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <PageHeader title="Meetings" subtitle={sf.on ? 'Reminders for client calls on every project. Times are Dhaka time.' : 'Reminders for client calls on your projects. Times are Dhaka time.'} />
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <FilterPills
+    <section ref={top} className="scroll-mt-4 text-ink">
+      <div className="flex w-full flex-col gap-4">
+        <PageHeader title="Meetings" subtitle="Client calls and what came of them. Times are Dhaka time." actions={
+          <Button type="button" variant="outline" size="sm" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+            <SlidersHorizontal aria-hidden className="h-4 w-4" />
+            Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
+          </Button>
+        } />
+        <div className="-mb-4">
+          <Tabs
             label="Filter"
             options={pills}
             value={when}
@@ -204,41 +230,42 @@ export function MeetingsView() {
               setPage(1);
             }}
           />
-          {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
-          {!sf.on && f.teams.length > 0 && (
-            <div className="w-full sm:w-64">
-              <TeamFilter
-                teams={f.teams}
-                selected={f.teamIds}
-                onChange={(ids) => {
-                  f.setTeamIds(ids);
+        </div>
+        {showFilters && (
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl bg-paper p-4 shadow-card" role="search" aria-label="Meeting filters">
+            {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
+            {!sf.on && f.teams.length > 0 && (
+              <div className="w-full sm:w-64">
+                <TeamFilter
+                  teams={f.teams}
+                  selected={f.teamIds}
+                  onChange={(ids) => {
+                    f.setTeamIds(ids);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            )}
+            <div className="w-full sm:w-72">
+              <ProjectFilter
+                value={project}
+                onChange={(v) => {
+                  setProject(v);
                   setPage(1);
                 }}
               />
             </div>
-          )}
-        </div>
-        {/* The same Project and From / To filters as the Issues page. */}
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3" role="search" aria-label="Meeting filters">
-          <div className="w-full sm:w-72">
-            <ProjectFilter
-              value={project}
-              onChange={(v) => {
-                setProject(v);
+            <DateRangeFilter
+              from={from}
+              to={to}
+              onChange={(a, b) => {
+                setFrom(a);
+                setTo(b);
                 setPage(1);
               }}
             />
           </div>
-          <DateRangeFilter
-            from={from}
-            to={to}
-            onChange={(a, b) => {
-              setFrom(a);
-              setTo(b);
-              setPage(1);
-            }}
-          />
-        </div>
+        )}
         {!f.ready || q.isLoading ? (
           <div className="flex flex-col gap-3" role="status" aria-label="Loading…">
             <Skeleton className="h-16 rounded-xl" />
@@ -248,7 +275,7 @@ export function MeetingsView() {
           <ErrorState text="The meetings could not be loaded." onRetry={() => void q.refetch()} />
         ) : q.data && items.length === 0 ? (
           <div className="rounded-xl bg-paper shadow-card">
-            <EmptyState text={`No ${when} meetings.`} />
+            <EmptyState text={when === 'past' ? 'No completed meetings.' : 'No upcoming meetings.'} />
           </div>
         ) : (
           <ul aria-label="Meetings" aria-busy={q.isPlaceholderData} className={cn('flex flex-col gap-3', q.isPlaceholderData && 'opacity-60')}>

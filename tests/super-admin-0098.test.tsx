@@ -11,7 +11,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authenticated', user: { id: 'u1', name: 'Admin' } }) }));
 
 import MorePage from '../src/app/(portal)/more/page';
-import { Nav } from '../src/components/shell/nav';
 import { pickedText } from '../src/components/work/side-filters';
 import { IssuesView } from '../src/components/work/issues-page';
 import { MeetingsView } from '../src/components/work/meetings-page';
@@ -78,6 +77,7 @@ describe('team groups', () => {
 describe('the two filters', () => {
   it('Issues: a sub-department ticks its teams, and both sides go to the server apart', async () => {
     wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Filters/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Operation teams' }));
     fireEvent.click(await screen.findByLabelText('Opu Department', { selector: 'input' }));
     await asked('/work/issues', 'opsTeamIds=bb,cc');
@@ -103,6 +103,7 @@ describe('the two filters', () => {
     role = 'USER';
     query = 'ops=cc';
     wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Filters/ }));
     expect(await screen.findByRole('button', { name: 'Teams' })).toBeTruthy();
     await asked('/work/issues');
     expect(screen.queryByRole('button', { name: 'Operation teams' })).toBeNull();
@@ -110,16 +111,7 @@ describe('the two filters', () => {
   });
 });
 
-describe('menu and More', () => {
-  const labels = () => within(screen.getByRole('navigation')).getAllByRole('link').map((a) => a.textContent);
-  it('hides My Work only when asked, and keeps Meetings', () => {
-    wrap(<Nav menu={['my-work', 'issues', 'projects', 'team', 'more']} hideWork />);
-    expect(labels()).toEqual(['Activity', 'Meetings', 'Issues', 'Projects', 'Team', 'More']);
-    cleanup();
-    wrap(<Nav menu={['my-work', 'issues']} />);
-    expect(labels()).toContain('My Work');
-  });
-
+describe('More', () => {
   const rows = () => screen.getAllByRole('link').map((a) => a.getAttribute('href'));
   it('More is short for the Super Admin and unchanged for others', async () => {
     wrap(<MorePage />);

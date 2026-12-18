@@ -1,74 +1,118 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* Version 2 pieces: the flow card, rail, tables, boxes. No colours there, only the tokens below. */
+@import './flow.css' layer(components);
 
-/* Design system tokens (docs/03-design/design-system.md, ADR 0100). Theme "Bright and friendly": Lexend headings, Figtree text, a soft blue page with white cards (T-380) and a slightly deeper blue menu, rounded cards with a thin line. Light theme only. Blue is for actions and the active menu item; yellow means "needs you". This is the one place colours are written; components use the tokens. */
+/* Design system tokens, version 2 (ADR 0102, docs/03-design/version-2-reference.css): Poppins, a dark green menu, a pale green-grey page, white boxes with a thin line, no shadows and no gradients. Light theme only. Green is for actions and done, amber means "now" or "needs you", red means late or wrong. This is the one place colours are written; components use the tokens. */
 :root {
   /* Client theme: surfaces */
-  --page: #ebf0ff;
+  --page: #f3f6f0;
   --card: #ffffff;
-  --line: #d8dff4;
-  --ink: #1b1f3b;
-  --muted: #545a78;
+  --line: #dde5d8;
+  --ink: #131313;
+  --muted: #5b6656;
   /* Sidebar */
-  --side: #dbe4ff;
-  --side-text: #1b1f3b;
-  --side-muted: #545a78;
+  --side: #1b3f14;
+  --side-text: #cfe3c7;
+  --side-muted: #b5cfab;
   --side-active: #ffffff;
-  --side-box: #cbd8ff;
-  --side-line: #c4d1f6;
+  --side-box: #ffffff12;
+  --side-line: #ffffff24;
   /* Actions */
-  --primary: #3450e6;
-  --primary-hover: #2a42c8;
-  --primary-pressed: #2338ad;
-  --link: #2b43c9;
+  --primary: #2f7a20;
+  --primary-hover: #245319;
+  --primary-pressed: #1b3f14;
+  --link: #2f7a20;
   /* ADR 0100: the one bold surface, "Needs you now". */
-  --sun: #ffe9a6;
-  --sun-ink: #6b4a00;
-  --logo-sun: #ffc93c;
+  --sun: #e8a33d;
+  --sun-ink: #2b1c02;
+  --logo-sun: #e8a33d;
   /* Meanings. The -text shades are for small text on the tint or on white (4.5:1 or better). */
-  --mine: #b87900;
-  --mine-text: #6b4a00;
-  --mine-tint: #ffe9a6;
-  --theirs: #1f74c4;
-  --theirs-text: #0b4f86;
-  --theirs-tint: #dff0ff;
-  --late: #d01c4b;
-  --late-text: #b0123d;
-  --late-tint: #ffe1e7;
-  --done: #0f8a61;
-  --done-text: #0b5f44;
-  --done-tint: #d8f5e7;
-  --warn-text: #9c3810;
-  --warn-tint: #ffe6d9;
+  --mine: #e8a33d;
+  --mine-text: #664102;
+  --mine-tint: #fbe7c4;
+  --theirs: #1f5a82;
+  --theirs-text: #1b4a6b;
+  --theirs-tint: #dbe9f3;
+  --late: #b3372b;
+  --late-text: #8a2319;
+  --late-tint: #f8dad5;
+  --done: #4ca833;
+  --done-text: #1d4a12;
+  --done-tint: #d9eed0;
+  --warn-text: #664102;
+  --warn-tint: #fbe7c4;
+  /* Version 2 pieces (flow.css). */
+  --pine: #245319;
+  --leaf: #4ca833;
+  --amber: #e8a33d;
+  --amber-ink: #2b1c02;
+  --amber-halo: #e8a33d3d;
+  --wash: #f8faf6;
+  --mint: #e4f2de;
+  --row-line: #ebf0e8;
+  --track: #e1e8dc;
+  --rail-line: #dbe3d6;
+  --field-line: #c3cfbc;
+  --field-hover: #8fa585;
+  --chip-plain: #e9ede6;
+  --chip-plain-ink: #3c4638;
+  --note-amber: #fdf0d8;
+  --note-amber-ink: #553602;
+  --note-red: #fbe6e2;
+  --note-red-ink: #6f1c13;
+  --note-blue: #e5eff6;
+  --note-blue-ink: #173d58;
+  --seg-bg: #e2e9dd;
+  --seg-ink: #47523f;
+  --figure-amber: #8a5a06;
+  --empty-icon: #8ba481;
+  --nobody-line: #b9c5b2;
+  --flow-text: #e3f0dd;
+  --flow-line: #ffffff38;
+  --flow-rule: #ffffff26;
+  --flow-pill: #ffffff1a;
+  --flow-pill-hover: #ffffff30;
+  --flow-zero: #3b6a30;
+  --flow-zero-ink: #cfe3c7;
+  --flow-end: #7cc56b;
+  --flow-end-ink: #12300b;
+  --veil: #12240d80;
+  --av-0: #2f6f4f;
+  --av-1: #4a6b1f;
+  --av-2: #8a5a12;
+  --av-3: #2f5f7a;
+  --av-4: #7a3f5c;
+  --av-5: #4f4a86;
   /* Shape */
-  --radius-card: 20px;
-  --radius-row: 16px;
+  --radius-card: 10px;
+  --radius-row: 10px;
   --radius-pill: 999px;
   --shadow-card: 0 0 0 1px var(--line);
-  --shadow-side: 0 12px 36px rgba(27, 31, 59, 0.2);
+  --shadow-side: 0 0 0 1px var(--input);
 
   /* The older token names, mapped onto the theme so components need no edits. */
   --paper: var(--card);
-  --surface: #f3f6ff;
-  --surface-2: #e6ecff;
-  --subtle: #e1e7f8;
+  --surface: #f8faf6;
+  --surface-2: #e9ede6;
+  --subtle: #e9ede6;
   --ink-2: var(--muted);
-  --ink-3: #5c6280;
+  --ink-3: #626c5d;
   --muted-text: var(--muted);
   --icon: var(--muted);
   --brand: var(--primary);
   --brand-2: var(--primary-hover);
   --brand-pressed: var(--primary-pressed);
   /* The selected tint is neutral: rows and cards are never filled green. */
-  --brand-soft: #d0dcff;
+  --brand-soft: #e4f2de;
   --accent-color: var(--primary);
   /* Zoom brand blue, for the Zoom mark on meetings only */
   --zoom: #0b5cff;
-  --accent-soft: #d0dcff;
+  --accent-soft: #e4f2de;
   --dark-bg: var(--ink);
   --dark-text: #ffffff;
-  --dark-muted: #c3c8e0;
-  --dark-line: #3a3f63;
+  --dark-muted: #cfe3c7;
+  --dark-line: #245319;
   --toast-bg: var(--ink);
 
   /* Status chips: background and text */
@@ -84,31 +128,31 @@
   --chip-danger-ink: var(--late-text);
 
   /* Conversations */
-  --chat-wallpaper: #e3eaff;
+  --chat-wallpaper: #f8faf6;
   --chat-name-sales: var(--theirs-text);
   --chat-name-ops: var(--done-text);
   --chat-text: var(--ink);
   --bubble-in: var(--card);
-  --bubble-out: #cbdaff;
+  --bubble-out: #e4f2de;
   --bubble-meta: var(--muted);
   /* ADR 0059: Draft and Delivery work-update bubbles (tint, border, title). */
-  --bubble-draft: #fff4d1;
-  --bubble-draft-line: #f3d98a;
+  --bubble-draft: #fdf0d8;
+  --bubble-draft-line: #f0d7a4;
   --bubble-draft-ink: var(--mine-text);
-  --bubble-delivery: #d8f5e7;
-  --bubble-delivery-line: #a8e2c8;
+  --bubble-delivery: #e4f2de;
+  --bubble-delivery-line: #c8e2bd;
   --bubble-delivery-ink: var(--done-text);
   --tick-read: var(--theirs);
   --bubble-shadow: 0 0 0 1px var(--line);
-  --popover-shadow: 0 12px 36px rgba(27, 31, 59, 0.18), 0 0 0 1px var(--line);
+  --popover-shadow: 0 0 0 1px var(--input);
   --chat-menu-shadow: var(--popover-shadow);
   /* Sender name colours in group chats, each 4.5:1 or better on white. */
-  --chat-name-1: #1d4ed8;
+  --chat-name-1: #1d5fa8;
   --chat-name-2: #6d28d9;
-  --chat-name-3: #b45309;
+  --chat-name-3: #9a5208;
   --chat-name-4: #be185d;
   --chat-name-5: #0e7490;
-  --chat-name-6: #15803d;
+  --chat-name-6: #2f7a20;
   --chat-name-7: #92400e;
   --chat-name-8: #4338ca;
 
@@ -120,16 +164,16 @@
   /* My Work v2 (T-161) names, mapped onto the theme. */
   --mw-page: var(--page);
   --mw-history: var(--chat-wallpaper);
-  --mw-dots: #c5d1f3;
+  --mw-dots: #c3cfbc;
   --mw-panel: var(--card);
   --mw-border: var(--line);
   --mw-divider: var(--line);
   --mw-text: var(--ink);
   --mw-text-2: var(--muted);
   --mw-quiet: var(--ink-3);
-  --mw-connector: #c9cee6;
-  --mw-btn-border: #c9cee6;
-  --mw-ops-bubble: #cbdaff;
+  --mw-connector: #c3cfbc;
+  --mw-btn-border: #c9d4c3;
+  --mw-ops-bubble: #e4f2de;
   --mw-ops-ink: var(--ink);
   --mw-sales-bubble: var(--theirs-tint);
   --mw-sales-ink: var(--theirs-text);
@@ -140,21 +184,21 @@
   --mw-ack-ink: var(--theirs-text);
   --mw-done-bg: var(--done-tint);
   --mw-done-ink: var(--done-text);
-  --mw-badge: var(--mine);
+  --mw-badge: var(--figure-amber);
   --mw-badge-late: var(--late);
   --mw-wait: var(--mine-text);
   --mw-wait-late: var(--late-text);
   --mw-note-bg: var(--warn-tint);
   --mw-note-ink: var(--warn-text);
-  --mw-issue-bg: var(--late-tint);
+  --mw-issue-bg: #fbe6e2;
   --mw-issue-ink: var(--late-text);
-  --mw-issue-border: #f6b8c6;
+  --mw-issue-border: #f0c5bd;
   --mw-meeting-bg: var(--theirs-tint);
   --mw-meeting-ink: var(--theirs-text);
-  --mw-disabled: #a3a9c4;
+  --mw-disabled: #8b9586;
   --mw-drop-bg: var(--theirs-tint);
   --mw-toast: var(--ink);
-  --mw-offline: #ffe08a;
+  --mw-offline: #fbe7c4;
 
   /* shadcn/ui mapping. --card, --primary and --muted are the client's names above; the shadcn muted background is set in @theme. */
   --background: var(--card);
@@ -170,9 +214,9 @@
   --accent-foreground: var(--ink);
   --destructive: var(--late-text);
   --border: var(--line);
-  --input: #b4bad6;
+  --input: #c3cfbc;
   --ring: var(--primary);
-  --radius: 12px;
+  --radius: 8px;
 }
 
 /* The menu: the same token names resolve to the menu colours inside it, so the menu, the shift box and the account row need no colour classes of their own. */
@@ -185,9 +229,9 @@
 }
 /* A dialog opened from the menu is a normal surface again. */
 .page-theme {
-  --surface: #f3f6ff;
-  --surface-2: #e6ecff;
-  --subtle: #e1e7f8;
+  --surface: #f8faf6;
+  --surface-2: #e9ede6;
+  --subtle: #e9ede6;
   --paper: var(--card);
   color: var(--ink);
 }
@@ -200,6 +244,20 @@
   --color-side-muted: var(--side-muted);
   --color-side-active: var(--side-active);
   --color-side-box: var(--side-box);
+  --color-side-line: var(--side-line);
+  --color-pine: var(--pine);
+  --color-leaf: var(--leaf);
+  --color-amber: var(--amber);
+  --color-amber-ink: var(--amber-ink);
+  --color-wash: var(--wash);
+  --color-mint: var(--mint);
+  --color-veil: var(--veil);
+  --color-av-0: var(--av-0);
+  --color-av-1: var(--av-1);
+  --color-av-2: var(--av-2);
+  --color-av-3: var(--av-3);
+  --color-av-4: var(--av-4);
+  --color-av-5: var(--av-5);
   --color-link: var(--link);
   --color-sun: var(--sun);
   --color-sun-ink: var(--sun-ink);
@@ -283,21 +341,21 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-sans: var(--font-poppins), var(--font-bengali), system-ui, sans-serif;
   /* Headings and big numbers. The older serif utilities resolve to it too. */
-  --font-display: var(--font-lexend), 'Trebuchet MS', sans-serif;
-  --font-serif: var(--font-lexend), 'Trebuchet MS', sans-serif;
+  --font-display: var(--font-sans);
+  --font-serif: var(--font-sans);
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
-  /* ADR 0100: larger, easier text. */
-  --text-xs: 13px;
-  --text-sm: 15px;
+  --text-xs: 12.5px;
+  --text-sm: 14.5px;
+  --text-base: 15px;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: var(--radius-row);
   --radius-xl: var(--radius-card);
-  --radius-2xl: var(--radius-card);
+  --radius-2xl: 14px;
   --radius-full: var(--radius-pill);
 
   --shadow-xs: none;
@@ -325,8 +383,8 @@
   }
   body {
     @apply bg-page text-foreground font-sans;
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: 14.5px;
+    line-height: 1.55;
   }
   h1,
   h2,
@@ -334,17 +392,17 @@
     @apply font-display font-semibold;
   }
   h1 {
-    font-size: 30px;
-    line-height: 1.2;
+    font-size: 25px;
+    line-height: 1.25;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
   h2 {
-    font-size: 20px;
-    line-height: 1.3;
+    font-size: 16.5px;
+    line-height: 1.35;
   }
   h3 {
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.4;
   }
 }
@@ -410,6 +468,18 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Phones zoom in on a field with smaller text. */
+@media (max-width: 860px) {
+  h1 {
+    font-size: 22px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }
 

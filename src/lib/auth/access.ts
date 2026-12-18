@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { FlowRole } from '@/lib/flow/types';
 import { rememberViewer } from '@/lib/auth/wording';
 
 export type MenuKey = 'my-work' | 'projects' | 'issues' | 'chat' | 'team' | 'more';
@@ -32,13 +33,14 @@ export type Capabilities = Partial<
     | 'isOpsMember'
     | 'canSeeDashboard'
     | 'canSeeSalesDesk'
-    | 'isTeamLead',
+    | 'isTeamLead'
+    | 'canAddPeople',
     boolean
   >
 >;
 /** T-337: the server's feature switches. Missing means off. */
 export type Features = { clientUpdates: boolean; ai: boolean; dailyLog: boolean };
-export type Access = { systemRole: string; menu: MenuKey[]; toolPermissions: ToolPermission[]; capabilities?: Capabilities; features?: Partial<Features> };
+export type Access = { systemRole: string; flowRole?: FlowRole; menu: MenuKey[]; toolPermissions: ToolPermission[]; capabilities?: Capabilities; features?: Partial<Features> };
 
 /** In an Operation team: the server's own check for GET /work/my-tasks and GET /work/my-desk. */
 export const seesMyTasks = (access: Access | undefined): boolean => access?.capabilities?.isOpsMember === true;

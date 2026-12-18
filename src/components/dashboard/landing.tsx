@@ -6,14 +6,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Access } from '@/lib/auth/access';
 import { useSession } from '@/lib/auth/session';
-import { landingPath } from '@/lib/work/dashboard';
+import { flowRole, homePath } from '@/lib/flow/role';
 
-/**
- * T-322, T-323: where "/" goes. The Super Admin opens the company dashboard, everyone on the Operation side
- * (member, Lead, backup, Manager) My dashboard, Sales leads and managers the Sales desk, everyone else My Work
- * (which also sends a logged-out person to login). The access answer alone decides (canSeeDashboard,
- * canUseOpsDesk, isOpsMember, systemRole); the dashboard itself is not asked here.
- */
+/** Where "/" goes after login (ADR 0102): everyone's dashboard, or Profiles for BDT. A logged-out person goes on to login. */
 export function Landing() {
   const { status } = useSession();
   const router = useRouter();
@@ -21,7 +16,7 @@ export function Landing() {
   // Same key as useAccess, so the shell reuses the answer.
   const access = useQuery({ queryKey: ['access'], queryFn: () => api.request<Access>('/auth/me/access'), enabled: authed });
   const settled = status === 'anonymous' || (authed && !access.isPending);
-  const target = status === 'anonymous' ? '/my-work' : landingPath(access.data);
+  const target = status === 'anonymous' ? '/dashboard' : homePath(flowRole(access.data));
 
   useEffect(() => {
     if (settled) router.replace(target);

@@ -17,6 +17,7 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,7 +83,7 @@ export function LoginForm() {
         </label>
         <Input placeholder="Enter your password"
           id="password"
-          type="password"
+          type={show ? 'text' : 'password'}
           size="lg"
           autoComplete="current-password"
           value={password}
@@ -90,6 +91,10 @@ export function LoginForm() {
           aria-invalid={errors.password ? true : undefined}
           aria-describedby={errors.password ? 'password-error' : undefined}
         />
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-ink-2">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          Show password
+        </label>
         {errors.password && (
           <p id="password-error" role="alert" className="text-sm text-late-text">
             {errors.password}

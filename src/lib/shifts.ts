@@ -123,9 +123,9 @@ export function useShiftStatus(): 'off' | 'on' | null {
   return data.session ? 'on' : 'off';
 }
 
-/** The landing rule: after login a Sales member with no open shift goes to Start shift once. */
+/** The landing rule: after login a Sales member with no open shift goes to My shift once. */
 export const shouldLandOnStartShift = (x: { eligible: boolean; onShift: boolean; path: string; asked: boolean }): boolean =>
-  x.eligible && !x.onShift && !x.asked && !x.path.startsWith('/start-shift');
+  x.eligible && !x.onShift && !x.asked && !x.path.startsWith('/my-shift') && !x.path.startsWith('/start-shift');
 
 // ───────────── Notice (toast) ─────────────
 
@@ -246,6 +246,8 @@ export function useLiveProfiles() {
   const live = useQuery({
     queryKey: SHIFT_LIVE_KEY,
     queryFn: () => api.request<LiveData>('/shifts/live'),
+    // Starting or ending a shift without a profile sends no event, so the board also looks again by itself.
+    refetchInterval: 30_000,
     enabled: ask,
     staleTime: 0,
     refetchOnWindowFocus: true,

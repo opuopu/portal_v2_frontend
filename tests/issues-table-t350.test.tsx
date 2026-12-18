@@ -60,24 +60,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Issues table (T-350)', () => {
-  it('shows one compact row with a file count and keeps the long text out of the table', async () => {
+  it('shows one compact row and keeps the long text out of the table', async () => {
     wrap(<IssuesView />);
     expect(await screen.findByRole('table', { name: 'Issues' })).toBeTruthy();
-    for (const h of ['Type', 'Project', 'Raised by', 'Status', 'Files']) expect(screen.getByRole('columnheader', { name: h })).toBeTruthy();
+    for (const h of ['Issue', 'Client', 'Team', 'Raised by', 'Reply or age', 'Status']) expect(screen.getByRole('columnheader', { name: h })).toBeTruthy();
     expect(screen.getByText('Client unhappy')).toBeTruthy();
-    // The project cell reads "Client || profile" (ADR 0100); the order name stays in the tooltip.
-    expect(screen.getByText('Harbor')).toBeTruthy();
-    expect(screen.getByText('|| X')).toBeTruthy();
-    // The Files cell shows the count of 3 and its accessible label is "3 files".
+    // The client cell reads the client with the order number under it; the order name stays in the tooltip.
     const row = screen.getByRole('row', { name: /Client unhappy/ });
-    expect(within(row).getByLabelText('3 files')).toBeTruthy();
+    expect(within(row).getByText('Harbor')).toBeTruthy();
+    expect(within(row).getByText('ORD-1')).toBeTruthy();
     expect(screen.queryByText(/logo colours/)).toBeNull();
     expect(screen.queryByText('wrong.png')).toBeNull();
   });
 
-  it('View details opens the description, thumbnails, proof, activity and actions', async () => {
+  it('a click on the row opens the description, thumbnails, proof, activity and actions', async () => {
     wrap(<IssuesView />);
-    fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Client unhappy' }));
     const dialog = screen.getByRole('dialog', { name: 'Client unhappy' });
     expect(dialog.textContent).toContain('The client says the logo colours are wrong again.');
     expect(dialog.textContent).toContain('Attachments (2)');
@@ -85,7 +83,7 @@ describe('Issues table (T-350)', () => {
     expect(screen.getByRole('button', { name: 'Open fixed.png' })).toBeTruthy();
     expect(dialog.textContent).toContain('Raised by Nadia Rahman');
     expect(dialog.textContent).toContain('Resolved by Karim Ops');
-    expect(screen.getByRole('link', { name: 'Open project' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open conversation' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change status' }));
     expect(await screen.findByRole('dialog', { name: /status/i })).toBeTruthy();
   });
@@ -93,6 +91,8 @@ describe('Issues table (T-350)', () => {
   it('sends the date range and the picked project, and goes back to page 1', async () => {
     wrap(<IssuesView />);
     await screen.findByRole('table', { name: 'Issues' });
+    // The rarely used filters sit behind one Filters button.
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
     fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => expect(calls('/work/issues').at(-1)).toMatch(/from=\d{4}-\d{2}-\d{2}/));

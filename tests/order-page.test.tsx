@@ -1,0 +1,296 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// ADR 0102 / T-385: the order page. The real conversation runs under it; only the server is faked.
+
+const nav = vi.hoisted(() => ({ query: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/orders/p1',
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
+vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
+vi.mock('../src/lib/api', async () => {
+  const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
+  return { ApiError, api: { request: vi.fn(), requestFull: vi.fn() } };
+});
+
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me', name: 'Me', employeeId: 'E0' } }) }));
+
+import { api, ApiError } from '../src/lib/api';
+import { OrderPage } from '../src/components/flow/order-page';
+import { findRestricted, segments } from '../src/components/flow/order/restricted';
+import type { Checklist, OrderFiles, OrderPage as Order } from '../src/lib/flow/types';
+import type { Item, ProjectView, Side } from '../src/lib/work/v2';
+
+const request = api.request as unknown as ReturnType<typeof vi.fn>;
+const requestFull = api.requestFull as unknown as ReturnType<typeof vi.fn>;
+
+const item = (id: string, body: string, over: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'WORK_UPDATE',
+  fromSide: 'SALES',
+  body,
+  readyToShare: false,
+  updateType: 'UPDATE',
+  status: 'NEW',
+  statusChangedAt: null,
+  openedByReceiver: false,
+  createdAt: '2026-12-10T05:00:00.000Z',
+  createdBy: { id: 'u9', fullName: 'Nadia Karim' },
+  owner: null,
+  attachments: [],
+  mine: false,
+  canSetStatus: false,
+  canTakeOver: false,
+  canCancel: false,
+  ...over,
+});
+
+type Can = Partial<Order['can']>;
+const order = (over: Partial<Order> = {}, can: Can = {}): Order => ({
+  orderId: 'o1',
+  projectId: 'p1',
+  orderNumber: 'FO1234567890',
+  client: 'Bright Dental',
+  profile: 'WebStudio',
+  service: 'Website',
+  phase: null,
+  serviceLine: { id: 'sl', name: 'Web' },
+  team: { id: 't1', name: 'Team Alpha' },
+  assignee: { id: 'me', name: 'Rafi Islam' },
+  dueAt: '2026-12-30T17:59:00.000Z',
+  overdue: false,
+  step: 'WORK',
+  status: 'inProgress',
+  stepLabel: '0% done',
+  progress: null,
+  openIssue: false,
+  withPerson: { id: 'me', name: 'Rafi Islam' },
+  nextStep: 'Do the tasks and send the Delivery.',
+  salesPerson: 'Nadia Karim',
+  rail: [{ step: 'WORK', label: 'Work', by: 'Rafi Islam', state: 'now' }],
+  yourTurn: true,
+  openIssues: [],
+  startedAt: '2026-12-08T05:00:00.000Z',
+  siblings: [],
+  details: { service: 'Website', sheetStatus: 'WIP', instructionUrl: null, orderLink: null, lastSyncedAt: null },
+  can: { assignTeam: false, assignMember: false, confirmChecklist: false, editTasks: true, checkQc: false, addFiles: true, ...can },
+  ...over,
+});
+
+const list = (over: Partial<Checklist> = {}): Checklist => ({ confirmedAt: null, confirmedBy: null, projectType: null, tasks: [], suggested: [], canConfirm: false, canEdit: false, ...over });
+
+type World = { order: Order | ApiError; side: Side; items: Item[]; files: OrderFiles; checklist: Checklist; lead: boolean; post: (path: string, body: unknown) => unknown };
+let world: World;
+const sent: { path: string; method: string; body: unknown }[] = [];
+
+beforeEach(() => {
+  nav.query = '';
+  sent.length = 0;
+  window.localStorage.clear();
+  world = { order: order(), side: 'OPERATION', items: [item('i1', 'Please send the logo')], files: { files: [], missing: 0, canAdd: true }, checklist: list(), lead: false, post: () => ({}) };
+  request.mockReset();
+  requestFull.mockReset().mockResolvedValue({ data: { events: [], items: [] }, meta: { nextCursor: null } });
+  request.mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+    const method = opts?.method ?? 'GET';
+    if (method !== 'GET') {
+      if (path === '/notifications/read-item') return { count: 0 };
+      sent.push({ path, method, body: opts?.body });
+      return world.post(path, opts?.body);
+    }
+    if (path.startsWith('/flow/projects/p1')) {
+      if (world.order instanceof ApiError) throw world.order;
+      return world.order;
+    }
+    if (path === '/flow/orders/o1/checklist') return world.checklist;
+    if (path === '/flow/orders/o1/files') return world.files;
+    if (path === '/flow/restricted-words') return { words: ['whatsapp', 'call me'] };
+    if (path === '/work/quick-phrases') return { SALES: [], OPERATION: ['Working on it now'] };
+    if (path === '/work/projects/p1/orders') return { orders: [], totalValueCents: null };
+    if (path === '/work/projects/p1/people') return [];
+    if (path === '/work/projects/p1/work-stage') return { projectId: 'p1', workStage: null, openTickets: 0, canQc: world.lead, turn: null };
+    if (path === '/work/projects/p1' || path === '/work/projects/p1?peek=1') {
+      const view: ProjectView = {
+        project: { id: 'p1', orderNumber: 'FO1234567890', clientName: 'Bright Dental', profileName: 'WebStudio', status: 'WIP', dueAt: null, operationTeam: 'Team Alpha', salesTeam: null },
+        mySide: world.side,
+        readOnly: false,
+        issueOpen: false,
+        nextMeeting: null,
+        lastEventId: '1',
+        syncedAt: '2026-12-10T05:00:00.000Z',
+        items: world.items,
+        events: [],
+      };
+      return view;
+    }
+    if (path.startsWith('/work/projects/p1/history')) return { items: [item('i7', 'The old message')], events: [], olderCursor: null, newerCursor: null, hasOlder: false, hasNewer: false };
+    throw new ApiError(404, 'Not found');
+  });
+});
+afterEach(cleanup);
+
+const open = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <OrderPage projectId="p1" />
+    </QueryClientProvider>,
+  );
+const pills = async () => within(await screen.findByRole('group', { name: 'What to send' })).getAllByRole('button').map((b) => b.textContent);
+
+describe('order page', () => {
+  it('gives Operation its five pills and posts a Draft as a work update', async () => {
+    open();
+    expect(await pills()).toEqual(['Message', 'Draft', 'Delivery', 'Ask Sales', 'Meeting']);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Bright Dental');
+    world.post = () => ({ itemId: 'i2', reopened: false, items: [], events: [], lastEventId: '2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft' }));
+    fireEvent.change(screen.getByLabelText('Draft text'), { target: { value: 'First look at the home page' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: '/work/projects/p1/items', body: { kind: 'WORK_UPDATE', updateType: 'DRAFT', body: 'First look at the home page' } });
+  });
+
+  it('gives Sales three pills, and Issue opens its form', async () => {
+    world.side = 'SALES';
+    open();
+    expect(await pills()).toEqual(['Message', 'Issue', 'Meeting']);
+    fireEvent.click(screen.getByRole('button', { name: 'Issue' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('confirms the checklist, and refuses a date after the due date', async () => {
+    world.order = order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true });
+    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2026-12-20' }] });
+    world.post = () => list({ confirmedAt: '2026-12-10T05:00:00.000Z', tasks: [] });
+    open();
+    const form = await screen.findByRole('form', { name: 'Checklist' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add a task' }));
+    fireEvent.change(within(form).getByLabelText('Task, row 2'), { target: { value: 'Test the form' } });
+    const date = within(form).getByLabelText('Update date, row 2');
+    expect(date.getAttribute('max')).toBe('2026-12-30');
+    fireEvent.change(date, { target: { value: '2026-12-31' } });
+    fireEvent.submit(form);
+    expect((await within(form).findByRole('alert')).textContent).toContain('due date');
+    expect(sent).toHaveLength(0);
+    fireEvent.change(date, { target: { value: '2026-12-22' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      path: '/flow/orders/o1/checklist/confirm',
+      method: 'POST',
+      body: {
+        tasks: [
+          { part: 'Home', task: 'Build the page', dueDate: '2026-12-20' },
+          { part: 'Home', task: 'Test the form', dueDate: '2026-12-22' },
+        ],
+      },
+    });
+  });
+
+  it('holds a Delivery while files are missing', async () => {
+    world.files = { files: [{ label: 'Live link', file: null }], missing: 1, canAdd: true };
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delivery' }));
+    const box = await screen.findByRole('dialog', { name: 'Delivery' });
+    fireEvent.change(within(box).getByLabelText('Message for the client'), { target: { value: 'Your website is ready' } });
+    expect(await within(box).findByText('Missing')).toBeTruthy();
+    expect(within(box).getByRole('button', { name: 'Submit for QC' }).hasAttribute('disabled')).toBe(true);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('marks restricted words before a Delivery goes, and words a Lead’s button for Sales', async () => {
+    world.lead = true;
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delivery' }));
+    const box = await screen.findByRole('dialog', { name: 'Delivery' });
+    const text = within(box).getByLabelText('Message for the client');
+    fireEvent.change(text, { target: { value: 'Done. Message me on WhatsApp' } });
+    const go = await within(box).findByRole('button', { name: 'Send to Sales' });
+    await waitFor(() => expect(go.hasAttribute('disabled')).toBe(false));
+    // The server has the last word when its list has one this page did not know.
+    world.post = () => {
+      throw new ApiError(422, 'Remove these before you send it: payoneer.');
+    };
+    fireEvent.click(go);
+    expect((await within(box).findByRole('alert')).querySelector('mark')?.textContent).toBe('WhatsApp');
+    expect(sent).toHaveLength(0);
+    fireEvent.change(text, { target: { value: 'Done. Pay with Payoneer' } });
+    fireEvent.click(go);
+    await waitFor(() => expect(within(box).getByRole('alert').querySelector('mark')?.textContent).toBe('Payoneer'));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('gives Sales one set of buttons on a delivery to send, and says so once it was sent', async () => {
+    world.side = 'SALES';
+    world.order = order({ status: 'readyToSend', step: 'SEND' });
+    world.items = [
+      item('d1', 'The report is ready', { fromSide: 'OPERATION', updateType: 'DELIVERY', orderId: 'o1', qcState: 'PASSED' } as Partial<Item>),
+      item('r1', 'Passed QC. Deliver it to the client.', { fromSide: 'OPERATION', kind: 'REQUEST_DELIVERY', orderId: 'o1' } as Partial<Item>),
+    ];
+    open();
+    const box = await screen.findByRole('group', { name: 'Send this delivery' });
+    expect(within(box).getByRole('button', { name: 'Mark as sent to client' })).toBeTruthy();
+    expect(screen.queryByText('Passed QC. Deliver it to the client.')).toBeNull();
+    cleanup();
+
+    world.order = order({ status: 'readyToSend', step: 'SEND', sent: true, yourTurn: false, withPerson: null, nextStep: 'Waiting for Delivered in the KAM sheet' });
+    open();
+    const after = await screen.findByRole('group', { name: 'Send this delivery' });
+    expect(within(after).queryByRole('button', { name: 'Mark as sent to client' })).toBeNull();
+    expect(screen.getByText(/Waiting for Delivered in the KAM sheet/)).toBeTruthy();
+    expect(screen.queryByText('With nobody yet')).toBeNull();
+  });
+
+  it('closes the side panel and keeps the choice', async () => {
+    open();
+    expect(await screen.findByRole('complementary', { name: 'Order panel' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    cleanup();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show panel' }));
+    expect(screen.getByRole('complementary', { name: 'Order panel' })).toBeTruthy();
+  });
+
+  it('opens at the message in ?item=, loading it when it is not on the page', async () => {
+    nav.query = 'item=i7';
+    const scrolled: string[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    try {
+      open();
+      expect(await screen.findByText('The old message')).toBeTruthy();
+      expect(request.mock.calls.some(([path]) => path === '/work/projects/p1/history?around=i7')).toBe(true);
+      await waitFor(() => expect(scrolled).toContain('item-i7'));
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
+  it('asks for the order in ?order=, and still opens a project with no order', async () => {
+    nav.query = 'order=o1';
+    open();
+    await pills();
+    expect(request.mock.calls.some(([path]) => path === '/flow/projects/p1?orderId=o1')).toBe(true);
+    cleanup();
+    world.order = new ApiError(404, 'Order not found');
+    open();
+    expect(await screen.findByText('Please send the logo')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('href')).toBe('/orders');
+  });
+});
+
+describe('restricted words', () => {
+  it('marks words, emails and phone numbers, not prices, dates or order numbers', () => {
+    const bad = 'Call me at +8801712345678 or a@b.com';
+    const hit = findRestricted(bad, ['call me']);
+    expect(hit.found).toEqual(['call me', 'an email address', 'a phone number']);
+    expect(segments(bad, hit.marks).filter((s) => s.marked).map((s) => s.text)).toEqual(['Call me', '+8801712345678', 'a@b.com']);
+    expect(findRestricted('Order 1234567890 on 2026-12-18 costs $12,000.50, see https://x.com/1234567890123', ['email']).found).toEqual([]);
+    expect(findRestricted('Ref code 1234567890', [], ['1234567890']).found).toEqual([]);
+  });
+});

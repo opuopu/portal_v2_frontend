@@ -75,7 +75,7 @@ export function IssueFilePicker({
       >
         <span>
           {hint} Drop {imagesOnly ? 'images' : 'images or files'} here, paste a screenshot, or{' '}
-          <label className="cursor-pointer font-medium text-accent underline">
+          <label className="cursor-pointer font-medium text-link underline">
             choose files
             <input
               type="file"

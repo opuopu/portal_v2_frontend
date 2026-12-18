@@ -577,6 +577,7 @@ export type IssueRow = {
   raisedBy: Person;
   resolvedBy: Person | null;
   resolvedAt: string | null;
+  resolvedNote?: string | null;
   project: ProjectRef | null;
   canChangeStatus: boolean;
   /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */

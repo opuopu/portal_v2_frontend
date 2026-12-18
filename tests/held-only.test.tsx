@@ -2,8 +2,8 @@ import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/r
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// T-334 / ADR 0071 §6: a Sales member who does not hold the profile sees "Held by X — take the profile to open" with
-// the way to Live profiles instead of an error; /my-work?profile=<id> starts filtered to that profile.
+// T-334 / ADR 0071 §6: a Sales member who does not hold the profile sees the server's sentence (it names nobody) with
+// the way to My shift instead of an error; /my-work?profile=<id> starts filtered to that profile.
 
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
@@ -32,11 +32,15 @@ describe('T-334 · not held', () => {
     expect(isNotHeld(new Error('x'))).toBe(false);
   });
 
-  it('shows the holder line and a link to Live profiles, with no error wording', () => {
-    render(<NotHeld message="Held by Rahim — take the profile to open." />);
-    expect(screen.getByRole('status').textContent).toContain('Held by Rahim — take the profile to open.');
-    expect(screen.getByRole('link', { name: 'Go to Live profiles' }).getAttribute('href')).toBe('/live-profiles');
-    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+  it('shows the sentence of the server and the way to My shift, with no name and no error wording', () => {
+    const text = 'This client is on a profile you do not hold. Find the profile in My shift to take it.';
+    render(<NotHeld message={text} />);
+    expect(screen.getByRole('status').textContent).toContain(text);
+    expect(screen.getByRole('link', { name: 'Open My shift' }).getAttribute('href')).toBe('/my-shift');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    cleanup();
+    render(<NotHeld message="" />);
+    expect(screen.getByRole('status').textContent).toContain(text);
   });
 });
 

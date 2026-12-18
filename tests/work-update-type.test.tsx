@@ -116,13 +116,4 @@ describe('ADR 0059 point 8 · counts', () => {
       expect(count.className).not.toContain('bg-chip-danger-ink');
     }
   });
-
-  it('draws the sidebar menu badge in the yellow "needs you" colour', async () => {
-    const { NavItem } = await import('../src/components/shell/nav-item');
-    const { ClipboardList } = await import('lucide-react');
-    render(<NavItem href="/my-work" label="My Work" icon={ClipboardList} active={false} count={203} countLabel="203 open projects" />);
-    const badge = screen.getByLabelText('203 open projects');
-    expect(badge.className).toContain('bg-sun');
-    expect(badge.textContent).toBe('99+');
-  });
 });

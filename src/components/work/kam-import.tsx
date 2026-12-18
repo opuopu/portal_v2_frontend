@@ -182,6 +182,7 @@ export function KamImportDialog({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [rows, setRows] = useState<KamImportRow[] | null>(null);
+  const [notHeld, setNotHeld] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -198,8 +199,10 @@ export function KamImportDialog({
     try {
       const r = await api.request<KamImportSearch>(`/work/kam-import?${new URLSearchParams({ clientUserId: id }).toString()}`);
       setRows(r.rows);
+      setNotHeld(r.notHeldText || '');
     } catch (err) {
       setRows(null);
+      setNotHeld('');
       setSearchError(apiText(err));
     } finally {
       setSearching(false);
@@ -294,7 +297,12 @@ export function KamImportDialog({
           {searchError}
         </p>
       )}
-      {rows && rows.length === 0 && <p className="mt-3 text-sm text-ink-2">{KAM_TEXT.noMatch}</p>}
+      {notHeld && (
+        <p role="status" className="mt-3 text-sm text-ink">
+          {notHeld}
+        </p>
+      )}
+      {rows && rows.length === 0 && !notHeld && <p className="mt-3 text-sm text-ink-2">{KAM_TEXT.noMatch}</p>}
       {rows && rows.length > 0 && (
         <ul aria-label="KAM rows" className="mt-3 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
           {rows.map((r) => (

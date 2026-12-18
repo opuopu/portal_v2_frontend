@@ -1,0 +1,148 @@
+'use client';
+
+import Link from 'next/link';
+import { useSession } from '@/lib/auth/session';
+import { useOverview } from '@/lib/flow/api';
+import type { GroupRow, OrderRow } from '@/lib/flow/types';
+import { PageError, PageLoading } from './admin/states';
+import { Box, DueCell, EmptyState, FlowCard, PageHead, PersonCell, orderHref } from './parts';
+
+const hello = (now = new Date()) => (now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening');
+
+/** The orders of one service line that match one column. */
+const lineHref = (id: string, extra = ''): string => `/orders?serviceLineId=${encodeURIComponent(id)}${extra}`;
+const COLUMNS: { label: string; key: keyof GroupRow & ('open' | 'inProgress' | 'issues' | 'overdue' | 'inQc' | 'delivered'); extra: string }[] = [
+  { label: 'Open', key: 'open', extra: '' },
+  { label: 'In progress', key: 'inProgress', extra: '&status=inProgress' },
+  { label: 'Issues', key: 'issues', extra: '&tab=issues' },
+  { label: 'Overdue', key: 'overdue', extra: '&tab=overdue' },
+  { label: 'In QC', key: 'inQc', extra: '&status=inQc' },
+  { label: 'Delivered', key: 'delivered', extra: '&tab=delivered&status=delivered' },
+];
+
+function WhoHasTheWork({ rows, total }: { rows: OrderRow[]; total: number }) {
+  return (
+    <Box
+      title="Who has the work"
+      action={
+        <Link href="/orders" className="f-link">
+          See all {total}
+        </Link>
+      }
+    >
+      {rows.length === 0 ? (
+        <EmptyState title="No open orders" text="Every order is delivered." />
+      ) : (
+        <div className="f-scroll">
+          <table aria-label="Who has the work" className="f-table">
+            <thead>
+              <tr>
+                {['Order', 'With', 'Next step', 'Due'].map((h) => (
+                  <th key={h} scope="col">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((o) => (
+                <tr key={o.orderId}>
+                  <td>
+                    <Link href={orderHref(o)} className="f-name">
+                      {o.client}
+                    </Link>
+                    <small className="f-small">{o.orderNumber ?? 'No order number'}</small>
+                  </td>
+                  <td>
+                    <PersonCell person={o.withPerson} />
+                  </td>
+                  <td>{o.nextStep}</td>
+                  <td>
+                    <DueCell dueAt={o.dueAt} overdue={o.overdue} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Box>
+  );
+}
+
+function ByServiceLine({ lines }: { lines: GroupRow[] }) {
+  return (
+    <Box title="By service line">
+      {lines.length === 0 ? (
+        <EmptyState title="No service lines yet" />
+      ) : (
+        <div className="f-scroll">
+          <table aria-label="By service line" className="f-table">
+            <thead>
+              <tr>
+                <th scope="col">Service line</th>
+                <th scope="col">Manager</th>
+                {COLUMNS.map((c) => (
+                  <th key={c.key} scope="col">
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    <Link href={lineHref(l.id)} className="f-name">
+                      {l.name}
+                    </Link>
+                  </td>
+                  <td>
+                    <PersonCell person={l.lead} none="No manager" />
+                  </td>
+                  {COLUMNS.map((c) => (
+                    <td key={c.key}>
+                      {l[c.key] === 0 ? (
+                        <span className="text-ink-3">0</span>
+                      ) : (
+                        <Link href={lineHref(l.id, c.extra)} className={c.key === 'overdue' ? 'font-semibold text-late' : 'f-link'}>
+                          {l[c.key]}
+                        </Link>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Box>
+  );
+}
+
+/** /dashboard for the Super Admin and the Viewer. Read only: every number opens its orders. */
+export function AdminDashboard() {
+  const { user } = useSession();
+  const q = useOverview();
+  const first = user?.name?.trim().split(/\s+/)[0];
+  const head = <PageHead title={first ? `${hello()}, ${first}` : hello()} sub="Where every order stands right now." />;
+  if (q.isPending) return <PageLoading />;
+  if (q.isError || !q.data) {
+    return (
+      <>
+        {head}
+        <PageError text="The dashboard could not be loaded." onRetry={() => void q.refetch()} />
+      </>
+    );
+  }
+  const o = q.data;
+  return (
+    <>
+      {head}
+      <FlowCard counts={o.counts} overdue={o.overdue} dueSoon={o.dueSoon} openIssues={o.openIssues} />
+      <WhoHasTheWork rows={o.whoHasWork} total={o.openTotal} />
+      <ByServiceLine lines={o.serviceLines} />
+    </>
+  );
+}

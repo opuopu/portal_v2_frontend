@@ -3,9 +3,9 @@ import { ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const field =
-  'h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink';
+  'h-[42px] w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:bg-subtle disabled:opacity-60 aria-[invalid=true]:border-chip-danger-ink';
 
-/** Native select in the shared field style: 44px, 1px border, brand focus ring. */
+/** Native select in the shared field style: 42px, 1px border, brand focus ring. */
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...props }, ref) => (
   <div className="relative w-fit min-w-0 max-w-full has-[>select.w-full]:w-full">
     <select ref={ref} className={cn(field, 'appearance-none pr-9', className)} {...props}>

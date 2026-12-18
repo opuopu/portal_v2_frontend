@@ -19,18 +19,14 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authen
 import MyTasksPage from '../src/app/(portal)/my-tasks/page';
 import { OpsDesk } from '../src/components/ops/ops-desk';
 import { MyDashboardScreen, MyProjectsPage } from '../src/components/ops/my-dashboard';
-import { Nav } from '../src/components/shell/nav';
 import { api, ApiError } from '../src/lib/api';
-import { isOperationUser, seesMyDashboard, type Access } from '../src/lib/auth/access';
-import { homeItem } from '../src/lib/work/dashboard';
+import { type Access } from '../src/lib/auth/access';
 import type { MyProjects, RunningRow } from '../src/lib/work/my-projects';
 import { deadlineChip, meetingText, timeLeftText, type MyDesk, type MyDeskTicket, type MyTask } from '../src/lib/work/my-tasks';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 const acc = (capabilities: Access['capabilities'], systemRole = 'USER'): Access => ({ systemRole, menu: ['my-work', 'team'], toolPermissions: [], capabilities });
-const labels = () => screen.getAllByRole('link').map((a) => a.textContent);
-const Menu = ({ a }: { a: Access }) => <Nav menu={a.menu} desk={seesMyDashboard(a)} ops={isOperationUser(a)} home={homeItem(a)} />;
 
 const NOW = Date.now();
 const iso = (ms: number) => new Date(NOW + ms).toISOString();
@@ -91,31 +87,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('menu', () => {
-  it('puts My dashboard first for an Operation member, Lead and Manager, and calls My Work "My tickets"', () => {
-    for (const caps of [{ isOpsMember: true }, { isOpsMember: true, canUseOpsDesk: true, canSeeDashboard: true }, { canUseOpsDesk: true, canSeeDashboard: true }]) {
-      render(<Menu a={acc(caps)} />);
-      expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
-      expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/ops-desk');
-      expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/my-work');
-      expect(labels()).not.toContain('My tasks');
-      cleanup();
-    }
-  });
-
-  it('gives the Super Admin the Dashboard first (ADR 0098); Sales reads "Projects"', () => {
-    render(<Menu a={acc({ canUseOpsDesk: true, canSeeDashboard: true }, 'SUPER_ADMIN')} />);
-    expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk', 'Team']);
-    cleanup();
-    render(<Menu a={acc({ canSeeDashboard: true, canSeeSalesDesk: true })} />);
-    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
-    cleanup();
-    render(<Menu a={acc({})} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Team']);
-  });
-
-  it('sends /my-tasks to My dashboard', () => {
+  it('sends /my-tasks to the dashboard', () => {
     MyTasksPage();
-    expect(nav.redirect).toHaveBeenCalledWith('/ops-desk?tab=mine');
+    expect(nav.redirect).toHaveBeenCalledWith('/dashboard');
   });
 });
 

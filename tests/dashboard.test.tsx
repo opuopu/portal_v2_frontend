@@ -16,7 +16,6 @@ import { Landing } from '../src/components/dashboard/landing';
 import { TeamSummary } from '../src/components/dashboard/team-summary';
 import { OpsDeskScreen } from '../src/components/ops/ops-desk';
 import { ProjectList } from '../src/components/projects/project-list';
-import { Nav } from '../src/components/shell/nav';
 import { IssuesView } from '../src/components/work/issues-page';
 import { ApiError, type ApiClient } from '../src/lib/api';
 import { isOperationUser, seesMyDashboard, type Access } from '../src/lib/auth/access';
@@ -132,33 +131,6 @@ describe('team summary', () => {
 });
 
 describe('menu and landing', () => {
-  const labels = () => screen.getAllByRole('link').map((a) => a.textContent);
-
-  it('shows no dashboard item to someone who is not eligible, or who already has the Ops desk', () => {
-    render(<Nav menu={['my-work', 'projects']} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Projects']);
-    cleanup();
-    render(<Nav menu={['my-work']} desk home={homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true }))} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Ops desk']);
-  });
-
-  it('gives the Super Admin Dashboard first (ADR 0098) and a Sales Lead My dashboard', () => {
-    render(<Nav menu={['my-work']} desk home={homeItem(acc({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN'))} />);
-    expect(labels()).toEqual(['Dashboard', 'Activity', 'My Work', 'Meetings', 'Ops desk']);
-    cleanup();
-    render(<Nav menu={['my-work']} home={homeItem(acc({ canSeeDashboard: true, canSeeSalesDesk: true }))} />);
-    expect(labels()[0]).toBe('My dashboard');
-    expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/dashboard');
-    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
-  });
-
-  it('gives an Operation Deputy My dashboard first and no Sales desk', () => {
-    const deputy = { ...acc({ canSeeDashboard: true, isOpsMember: true }), menu: ['my-work'] } as Access;
-    render(<Nav menu={deputy.menu} desk={seesMyDashboard(deputy)} ops={isOperationUser(deputy)} home={homeItem(deputy)} />);
-    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings']);
-    expect(screen.queryByRole('link', { name: 'Sales desk' })).toBeNull();
-  });
-
   it('decides the menu item and the landing page from the access flags alone', () => {
     expect(homeItem(undefined)).toBeNull();
     expect(homeItem(acc({}))).toBeNull();
@@ -202,18 +174,18 @@ describe('menu and landing', () => {
   };
 
   it('lands each kind of person on their own page from "/", without asking the dashboard', async () => {
+    // ADR 0102: everyone lands on their dashboard, BDT on Profiles.
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/dashboard');
-    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/ops-desk');
+    expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/dashboard');
     expect(await land({ canSeeSalesDesk: true })).toBe('/dashboard');
-    expect(await land({})).toBe('/my-work');
-    expect(await land({ canUseOpsDesk: true })).toBe('/ops-desk');
-    expect(await land({ isOpsMember: true })).toBe('/ops-desk');
+    expect(await land({ isOpsMember: true })).toBe('/dashboard');
+    expect(await land({ canManageProfiles: true })).toBe('/profiles');
   });
 
-  it('asks nothing while logged out and leaves the login step to My Work', async () => {
+  it('asks nothing while logged out and leaves the login step to the dashboard', async () => {
     session.status = 'anonymous';
     wrap(<Landing />);
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/my-work'));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/dashboard'));
     expect(probe.request).not.toHaveBeenCalled();
   });
 });

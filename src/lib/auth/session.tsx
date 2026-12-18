@@ -21,6 +21,8 @@ type Session = {
   user: SafeUser | null;
   /** True while the person is on a temporary password: the app shows only the set-password screen. */
   mustChangePassword: boolean;
+  /** True after the person pressed Log out, until the next login: that login starts on the home page. */
+  loggedOut: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   setFirstPassword: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -32,6 +34,7 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
   const [status, setStatus] = useState<Status>('loading');
   const [user, setUser] = useState<SafeUser | null>(null);
   const [mustChangePassword, setMust] = useState(false);
+  const [loggedOut, setLoggedOut] = useState(false);
 
   const clear = useCallback(() => {
     client.setAccessToken(null);
@@ -71,6 +74,7 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
       });
       client.setAccessToken(data.accessToken);
       setUser(data.user);
+      setLoggedOut(false);
       setMust(data.mustChangePassword === true);
       setStatus('authenticated');
     },
@@ -98,13 +102,14 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
       } catch {
         // No storage: nothing to forget.
       }
+      setLoggedOut(true);
       clear();
     }
   }, [client, clear]);
 
   const value = useMemo<Session>(
-    () => ({ status, user, mustChangePassword, login, setFirstPassword, logout }),
-    [status, user, mustChangePassword, login, setFirstPassword, logout],
+    () => ({ status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout }),
+    [status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

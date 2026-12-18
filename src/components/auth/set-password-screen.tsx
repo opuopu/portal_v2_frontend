@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { AuthCard } from '@/components/auth/auth-card';
 import { Field } from '@/components/auth/field';
 import { ApiError } from '@/lib/api';
 import { passwordProblem } from '@/lib/auth/password';
@@ -31,7 +32,8 @@ export function SetPasswordScreen() {
   }
 
   return (
-    <main className="mx-auto max-w-sm space-y-5 p-8">
+    <AuthCard>
+      <div className="space-y-5">
       <h1>Set your new password</h1>
       <p className="text-ink-2">You are using a temporary password. Choose your own password to continue.</p>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -41,9 +43,10 @@ export function SetPasswordScreen() {
           {busy ? 'Saving…' : 'Set password'}
         </Button>
       </form>
-      <button type="button" className="text-sm underline underline-offset-4" onClick={() => void logout()}>
+      <button type="button" className="text-sm text-link underline-offset-4 hover:underline" onClick={() => void logout()}>
         Log out
       </button>
-    </main>
+      </div>
+    </AuthCard>
   );
 }

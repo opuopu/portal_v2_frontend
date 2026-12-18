@@ -11,10 +11,10 @@ export function PageHeader({ title, subtitle, actions, className, id, back }: { 
   const header = (
     <header className={cn('flex flex-wrap items-end justify-between gap-x-4 gap-y-2', className)}>
       <div className="min-w-0">
-        <h1 id={id} className="text-[26px] leading-tight [overflow-wrap:anywhere] md:text-[30px] font-semibold tracking-[-0.01em] text-ink">
+        <h1 id={id} className="text-[22px] leading-tight [overflow-wrap:anywhere] md:text-[25px] font-semibold tracking-[-0.01em] text-ink">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-base text-ink-2">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -37,7 +37,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
     </Link>
   );
 }
-export const BACK_TO_MORE = { href: '/more', label: 'Back to More' };
+export const BACK_TO_MORE = { href: '/dashboard', label: 'Back to dashboard' };
 
 /** Filter pills. A row of tabs with an optional count; the selected one is soft blue. */
 export function FilterPills<T extends string>({

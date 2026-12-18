@@ -18,8 +18,6 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authen
 import { MyDashboardScreen, MyProjectsPage, memberBoxes } from '../src/components/ops/my-dashboard';
 import { managerBoxes } from '../src/components/ops/manager-dashboard';
 import { OpsDesk } from '../src/components/ops/ops-desk';
-import { UnreadContext, UrgentContext } from '../src/components/notifications/unread';
-import { Nav } from '../src/components/shell/nav';
 import { api } from '../src/lib/api';
 import type { Access } from '../src/lib/auth/access';
 import { inFilter } from '../src/lib/notifications/live';
@@ -116,15 +114,6 @@ describe('shared rules', () => {
   it('lists urgent notices apart and counts only them on the Activity badge', () => {
     expect(inFilter('urgent', { type: 'TICKET_ESCALATED', readAt: null })).toBe(true);
     expect(inFilter('urgent', { type: 'WORK_QUICK_UPDATE', readAt: null })).toBe(false);
-    render(
-      <UnreadContext.Provider value={9}>
-        <UrgentContext.Provider value={2}>
-          <Nav menu={['my-work', 'team']} />
-        </UrgentContext.Provider>
-      </UnreadContext.Provider>,
-    );
-    expect(screen.getByLabelText('2 urgent').textContent).toBe('2');
-    expect(screen.queryByLabelText('9 unread')).toBeNull();
   });
 });
 
