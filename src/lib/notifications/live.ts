@@ -60,7 +60,7 @@ export function inFilter(filter: string, n: Pick<AppNotification, 'type' | 'read
     case 'meetings':
       return n.type.startsWith('MEETING_');
     case 'issues':
-      return n.type.startsWith('ISSUE_');
+      return n.type.startsWith('ISSUE_') || n.type === 'ISSUES_OPEN';
     default:
       return true;
   }

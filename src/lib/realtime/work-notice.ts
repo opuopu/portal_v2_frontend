@@ -22,6 +22,7 @@ export function noticeHref(n: Pick<AppNotification, 'type' | 'payload'>): string
   const issue = str(p, 'issueId');
   if (issue) return project ? `/issues?projectId=${project}&issue=${issue}` : `/issues?issue=${issue}`;
   // A new project for the team, or a person added to one, opens the Projects page: there is no thread yet on My tickets.
+  if (n.type === 'ISSUES_OPEN') return '/issues';
   if (n.type === 'PROJECT_BULK_ASSIGNED') return '/projects';
   if (project && (n.type === 'PROJECT_TEAM_CHANGED' || n.type === 'PROJECT_ASSIGNED')) return `/projects/${project}`;
   if (!project) return '/my-work';

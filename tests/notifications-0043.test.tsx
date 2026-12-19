@@ -506,6 +506,11 @@ describe('Activity rows and system notices (T-218)', () => {
       expect(line.what, type).not.toBe('');
       expect(line.what, type).not.toMatch(/_/);
     }
+    const { noticeHref } = await import('../src/lib/realtime/work-notice');
+    const open = { type: 'ISSUES_OPEN', payload: { text: "20 issues are open and 10 in WIP. Don't forget to close them." } };
+    expect(activityLine(open)).toEqual({ who: 'Portal', what: open.payload.text });
+    expect(activityKind('ISSUES_OPEN')).toBe('issue');
+    expect(noticeHref(open)).toBe('/issues');
     expect(activityLine({ type: 'PROJECT_TEAM_CHANGED', payload: {} })).toEqual({ who: 'KAM sheet', what: 'assigned a new project to your team' });
     expect(activityLine({ type: 'PROJECT_BULK_ASSIGNED', payload: { count: 7 } }).what).toBe('assigned 7 new projects to your team');
     expect(activityLine({ type: 'CHAT_MENTION', payload: { senderName: 'Nadia', preview: 'look here' } })).toEqual({ who: 'Nadia', what: 'mentioned you' });
