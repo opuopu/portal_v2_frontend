@@ -17,29 +17,34 @@ export type ProfileOptions = {
   canAddWithoutTeam: boolean;
   canSetOpsTeam: boolean;
   unassigned: { id: string; name: string; projectCount: number }[];
+  /** Names in the KAM sheet with no profile yet. */
+  newInSheet?: { name: string; orderCount: number }[];
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** What happened, in one line. A name no KAM project uses is most often a typing mistake, so it says so. */
-export function addedText(name: string, team: string | null, r: Pick<AddProfilesResult, 'added' | 'alreadyHere' | 'alreadyAssigned' | 'linkedProjects'> | null, known: boolean): string {
+/** What happened, in one line. The server takes a new name only when the KAM sheet has it. */
+export function addedText(name: string, team: string | null, r: Pick<AddProfilesResult, 'added' | 'alreadyHere' | 'alreadyAssigned' | 'linkedProjects'> | null): string {
   if (r?.alreadyAssigned.length) return `${r.alreadyAssigned[0].name} is already on ${r.alreadyAssigned[0].teamName}. Ask Super Admin or BDT to move it.`;
   if (r?.alreadyHere.length) return `${r.alreadyHere[0].name} is already on ${team}.`;
   const done = team ? `${name} added to ${team}.` : `${name} added with no team yet.`;
-  if (r?.linkedProjects) return `${done} ${plural(r.linkedProjects, 'project')} linked.`;
-  return known ? done : `${done} No KAM project uses this name yet, so check the spelling against the sheet.`;
+  return r?.linkedProjects ? `${done} ${plural(r.linkedProjects, 'project')} linked.` : done;
 }
 
 /**
  * ADR 0098: add one profile and give it a Sales team. The name must match the KAM sheet, so the names the sync found
- * with no team are offered to pick; a new name can still be typed.
+ * with no team and the sheet's names that are no profile yet are offered to pick. The server refuses a name the sheet
+ * does not have (ADR 0102).
  */
 export function AddProfileDialog({ options, onDone, onClose }: { options: ProfileOptions; onDone: (text: string) => void; onClose: () => void }) {
   const [name, setName] = useState('');
   const [teamId, setTeamId] = useState(options.teams.length === 1 ? options.teams[0].id : '');
   const typed = name.trim().replace(/\s+/g, ' ').toLowerCase();
   const known = options.unassigned.some((p) => p.name.toLowerCase() === typed);
-  const matches = known ? [] : options.unassigned.filter((p) => !typed || p.name.toLowerCase().includes(typed)).slice(0, 6);
+  const fresh = options.newInSheet ?? [];
+  const picked = known || fresh.some((p) => p.name.toLowerCase() === typed);
+  const offers = [...fresh.map((p) => ({ name: p.name, note: `New, ${plural(p.orderCount, 'order')}` })), ...options.unassigned.map((p) => ({ name: p.name, note: plural(p.projectCount, 'project') }))];
+  const matches = picked ? [] : offers.filter((p) => !typed || p.name.toLowerCase().includes(typed)).slice(0, 6);
   const team = options.teams.find((t) => t.id === teamId) ?? null;
   const save = useMutation({
     mutationFn: async () => {
@@ -49,7 +54,7 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
       }
       return api.request<AddProfilesResult>(`/teams/${team.id}/profiles`, { method: 'POST', body: { names: name.trim() } });
     },
-    onSuccess: (r) => onDone(addedText(name.trim(), team?.name ?? null, r, known)),
+    onSuccess: (r) => onDone(addedText(name.trim(), team?.name ?? null, r)),
   });
   // A name the sync already made cannot be created again without a team: it is in the list as Unassigned.
   const ready = !!typed && !name.includes(',') && (team ? true : options.canAddWithoutTeam && !known);
@@ -68,15 +73,16 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
             Profile name
           </label>
           <Input id="new-profile-name" value={name} autoFocus autoComplete="off" placeholder="As written in the KAM sheet" onChange={(e) => setName(e.target.value)} />
+          <p className="text-xs text-ink-2">The name must be in the KAM sheet.</p>
           {matches.length > 0 && (
             <div>
               <p className="mb-1 text-xs text-ink-2">From the KAM sheet, no team yet</p>
               <ul aria-label="Names from the KAM sheet" className="divide-y divide-line overflow-hidden rounded-lg border border-line">
                 {matches.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.name}>
                     <button type="button" onClick={() => setName(p.name)} className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
                       <span className="truncate">{p.name}</span>
-                      <span className="shrink-0 text-xs text-ink-2">{plural(p.projectCount, 'project')}</span>
+                      <span className="shrink-0 text-xs text-ink-2">{p.note}</span>
                     </button>
                   </li>
                 ))}

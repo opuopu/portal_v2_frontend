@@ -22,6 +22,7 @@ const ADMIN_OPTIONS = {
   canSetOpsTeam: true,
   unassigned: [{ id: 'p2', name: 'lonely fiverr', projectCount: 3 }],
 };
+let refuse = '';
 let options: typeof ADMIN_OPTIONS = ADMIN_OPTIONS;
 let added = { added: [{ id: 'p9', name: 'x' }], alreadyHere: [] as { id: string; name: string }[], alreadyAssigned: [] as { id: string; name: string; teamName: string }[], linkedProjects: 3 };
 
@@ -32,6 +33,7 @@ const ROWS = [
 
 beforeEach(() => {
   calls = [];
+  refuse = '';
   options = ADMIN_OPTIONS;
   added = { added: [{ id: 'p9', name: 'x' }], alreadyHere: [], alreadyAssigned: [], linkedProjects: 3 };
   caps = { canManageProfiles: true, canSeeNoTeamProjects: true };
@@ -44,7 +46,7 @@ beforeEach(() => {
       calls.push({ path, method, body });
       if (path === '/auth/me/access') return ok({ systemRole: 'USER', menu: [], toolPermissions: [], capabilities: caps });
       if (path === '/profiles/options') return ok(options);
-      if (/^\/teams\/[^/]+\/profiles$/.test(path)) return ok(added);
+      if (/^\/teams\/[^/]+\/profiles$/.test(path)) return refuse ? json(400, { success: false, message: refuse, errorSources: [] }) : ok(added);
       if (path.startsWith('/profiles/manage')) return ok(ROWS, { limit: 50, nextCursor: null });
       if (path.startsWith('/profiles/log')) return ok([], { limit: 20, nextCursor: null });
       if (path === '/profiles/assign') return ok({ moved: [{ id: 'p1' }, { id: 'p2' }], alreadyHere: [], linkedProjects: 3 });
@@ -86,8 +88,9 @@ describe('ADR 0098 · Add profile', () => {
     expect(await screen.findByText('lonely fiverr added to Beta. 3 projects linked.')).toBeTruthy();
   });
 
-  it('warns when no KAM project uses a new name', async () => {
-    added = { ...added, linkedProjects: 0 };
+  it('offers a sheet name that is no profile yet, and shows why a name is refused', async () => {
+    options = { ...ADMIN_OPTIONS, newInSheet: [{ name: 'brand_new', orderCount: 2 }] } as typeof ADMIN_OPTIONS;
+    refuse = 'typo_fiverr is not in the KAM sheet.';
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
     fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
@@ -95,7 +98,12 @@ describe('ADR 0098 · Add profile', () => {
     fireEvent.change(dialog.getByLabelText('Profile name'), { target: { value: 'typo_fiverr' } });
     fireEvent.change(dialog.getByLabelText('Sales team'), { target: { value: 't1' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Add profile' }));
-    expect(await screen.findByText(/No KAM project uses this name yet/)).toBeTruthy();
+    expect(await screen.findByText('typo_fiverr is not in the KAM sheet.')).toBeTruthy();
+    refuse = '';
+    fireEvent.change(dialog.getByLabelText('Profile name'), { target: { value: 'brand' } });
+    fireEvent.click(dialog.getByRole('button', { name: /brand_new.*New, 2 orders/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Add profile' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ names: 'brand_new' }));
   });
 
   it('a Lead gets the own team only: no move, no bulk assign, no Unassigned filter', async () => {

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// T-377: each Live profiles list shows 20 rows, then "Show more" adds 20 at a time until all are shown.
+// T-377: each Live profiles list shows 20 rows, with page numbers under it.
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/live-profiles', useSearchParams: () => null }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
@@ -26,25 +26,25 @@ const board = (n: number): BoardData => ({
   profiles: free(n),
 });
 const rows = () => document.querySelectorAll('[data-free]').length;
-const more = () => screen.queryByRole('button', { name: 'Show more free profiles' });
+const pages = () => screen.queryByRole('navigation', { name: 'Pages of free profiles' });
 
 afterEach(cleanup);
 
 describe('Live profiles paging (T-377)', () => {
-  it('45 free profiles: 20 rows, Show more gives 40, then all 45 and the button goes', () => {
+  it('45 free profiles: 20 rows a page, the last page has 5', () => {
     wrap(<ProfilesCover data={board(45)} />);
     expect(rows()).toBe(20);
-    expect(within(screen.getByRole('list', { name: 'Free profiles' })).getByText('20 of 45 profiles')).toBeTruthy();
-    fireEvent.click(more() as HTMLElement);
-    expect(rows()).toBe(40);
-    fireEvent.click(more() as HTMLElement);
-    expect(rows()).toBe(45);
-    expect(more()).toBeNull();
+    const nav = within(pages() as HTMLElement);
+    expect(nav.getByText('1 to 20 of 45')).toBeTruthy();
+    fireEvent.click(nav.getByRole('button', { name: 'Page 3' }));
+    expect(rows()).toBe(5);
+    expect(nav.getByRole('button', { name: 'Page 3' }).getAttribute('aria-current')).toBe('page');
+    expect((nav.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('20 or fewer free profiles have no Show more button', () => {
+  it('20 or fewer free profiles have no page buttons', () => {
     wrap(<ProfilesCover data={board(20)} />);
     expect(rows()).toBe(20);
-    expect(more()).toBeNull();
+    expect(pages()).toBeNull();
   });
 });

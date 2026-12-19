@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Paged } from '@/components/pager';
 import { useSession } from '@/lib/auth/session';
 import { useOverview } from '@/lib/flow/api';
 import type { GroupRow, OrderRow } from '@/lib/flow/types';
@@ -76,6 +77,8 @@ function ByServiceLine({ lines }: { lines: GroupRow[] }) {
       {lines.length === 0 ? (
         <EmptyState title="No service lines yet" />
       ) : (
+        <Paged rows={lines} label="Pages of service lines">
+          {(shown) => (
         <div className="f-scroll">
           <table aria-label="By service line" className="f-table">
             <thead>
@@ -90,7 +93,7 @@ function ByServiceLine({ lines }: { lines: GroupRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => (
+              {shown.map((l) => (
                 <tr key={l.id}>
                   <td>
                     <Link href={lineHref(l.id)} className="f-name">
@@ -116,6 +119,8 @@ function ByServiceLine({ lines }: { lines: GroupRow[] }) {
             </tbody>
           </table>
         </div>
+          )}
+        </Paged>
       )}
     </Box>
   );

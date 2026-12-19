@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Inbox } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Paged } from '@/components/pager';
 import { ErrorState } from '@/components/ui/feedback';
 import { useGreeting } from '@/components/dashboard/greeting';
 import { useOverview, useProjectTypes } from '@/lib/flow/api';
@@ -80,6 +81,8 @@ function PeopleTable({ kind, rows, filterKey }: { kind: 'Team' | 'Member'; rows:
   if (rows.length === 0) return <EmptyState title={kind === 'Team' ? 'No teams yet' : 'No members yet'} />;
   const middle = kind === 'Team' ? 'Leader' : 'Sign-in';
   return (
+    <Paged rows={rows} label={`Pages of ${kind.toLowerCase()}s`}>
+      {(shown) => (
     <div className="f-scroll">
       <table aria-label={`${kind}s`} className="f-table">
         <thead>
@@ -92,7 +95,7 @@ function PeopleTable({ kind, rows, filterKey }: { kind: 'Team' | 'Member'; rows:
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {shown.map((r) => (
             <tr key={r.id}>
               <td>
                 <span className="f-name">{r.name}</span>
@@ -104,6 +107,8 @@ function PeopleTable({ kind, rows, filterKey }: { kind: 'Team' | 'Member'; rows:
         </tbody>
       </table>
     </div>
+      )}
+    </Paged>
   );
 }
 const SIGN_IN = { ACTIVE: 'Active', INVITED: 'Invited', BLOCKED: 'Blocked' } as const;
@@ -115,8 +120,10 @@ function IssueBox({ title, issues }: { title: string; issues: IssueLine[] }) {
   if (issues.length === 0) return null;
   return (
     <Box title={title} count={issues.length}>
+      <Paged rows={issues} size={5} label={`Pages of ${title.toLowerCase()}`}>
+        {(shown) => (
       <ul className="divide-y divide-line">
-        {issues.map((i) => (
+        {shown.map((i) => (
           <li key={i.issueId} className="py-2.5">
             <Link href={`/orders/${encodeURIComponent(i.projectId)}`} className="f-name">
               {i.title}
@@ -125,6 +132,8 @@ function IssueBox({ title, issues }: { title: string; issues: IssueLine[] }) {
           </li>
         ))}
       </ul>
+        )}
+      </Paged>
     </Box>
   );
 }
@@ -178,8 +187,10 @@ export function OpsMemberDashboard() {
         {data.nextSteps.length === 0 ? (
           <EmptyState icon={Inbox} title="Nothing waiting for you" />
         ) : (
+          <Paged rows={data.nextSteps} label="Pages of your next steps">
+            {(shown) => (
           <ul className="divide-y divide-line">
-            {data.nextSteps.map((s) => (
+            {shown.map((s) => (
               <li key={s.orderId} className="py-2.5">
                 <Link href={`/orders/${encodeURIComponent(s.projectId)}`} className={s.urgent ? 'f-name text-late' : 'f-name'}>
                   {s.text}
@@ -188,10 +199,12 @@ export function OpsMemberDashboard() {
               </li>
             ))}
           </ul>
+            )}
+          </Paged>
         )}
       </Box>
       <Box title="My orders" count={data.myOrders.length}>
-        {data.myOrders.length === 0 ? <EmptyState title="No orders yet" text="Orders given to you show here." /> : <OrdersTable rows={data.myOrders} label="My orders" />}
+        {data.myOrders.length === 0 ? <EmptyState title="No orders yet" text="Orders given to you show here." /> : <Paged rows={data.myOrders} label="Pages of my orders">{(shown) => <OrdersTable rows={shown} label="My orders" />}</Paged>}
       </Box>
     </>
   );

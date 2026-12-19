@@ -617,6 +617,9 @@ export type WorkCounts = {
   myWork: number;
   meetings: number;
   issues: number;
+  /** ADR 0102: the menu pills. Open issues, and the meetings of today. */
+  openIssues?: number;
+  meetingsToday?: number;
   myTickets?: number | null;
   waitingOnUs?: number | null;
   waitingOnSales?: number | null;

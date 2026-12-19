@@ -62,9 +62,9 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   const overview = useOverview({ enabled: role === 'OPS_LEADER' });
   const countOf: Record<string, { n: number; words: string }> = {
     [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' },
-    // Sales counts the issues of the profiles they hold.
-    [ISSUES.href]: { n: counts?.sales ? counts.sales.clientIssues : (counts?.issues ?? 0), words: 'open' },
-    [MEETINGS.href]: { n: counts?.meetings ?? 0, words: 'upcoming' },
+    // The same numbers as the Open tab of Issues and the meetings of today.
+    [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
+    [MEETINGS.href]: { n: counts?.meetingsToday ?? 0, words: 'today' },
   };
   return (
     <nav aria-label="Main" className="min-h-0 flex-1">

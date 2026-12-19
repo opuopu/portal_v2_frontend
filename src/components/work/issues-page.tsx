@@ -34,7 +34,7 @@ type Filter = 'open' | 'resolved';
 
 const TONE: Record<string, 'danger' | 'new' | 'done' | 'neutral'> = { OPEN: 'danger', DISPUTE: 'danger', WIP: 'new', RESOLVED: 'done', CANCELLED: 'neutral' };
 
-const LIMIT = 20;
+const LIMIT = 10;
 /** A deep link looks through this many pages for its row at most. */
 const FIND_PAGES = 25;
 const NO_MORE = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => undefined };

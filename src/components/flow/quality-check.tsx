@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Paged } from '@/components/pager';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { api } from '@/lib/api';
 import { invalidateFlow } from '@/lib/flow/keys';
@@ -43,8 +44,10 @@ export function QualityCheckPage() {
           {q.data.checked.length === 0 ? (
             <EmptyState title="Nothing checked yet" />
           ) : (
+            <Paged rows={q.data.checked} label="Pages of checked">
+              {(shown) => (
             <ul className="divide-y divide-line">
-              {q.data.checked.map((c, i) => (
+              {shown.map((c, i) => (
                 <li key={`${c.projectId}-${c.at}-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <span className="min-w-0">
                     <Link href={orderPath(c.projectId, {})} className="f-name">
@@ -57,6 +60,8 @@ export function QualityCheckPage() {
                 </li>
               ))}
             </ul>
+              )}
+            </Paged>
           )}
         </Box>
       )}

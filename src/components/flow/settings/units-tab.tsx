@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
+import { Paged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
@@ -152,6 +153,8 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
       {rows.length === 0 ? (
         <EmptyState title={`No ${noun}s yet`} text={`Add the first ${noun} to start.`} />
       ) : (
+        <Paged rows={rows} label={`Pages of ${noun}s`}>
+          {(shown) => (
         <div className="f-scroll">
           <table aria-label={kind === 'lines' ? 'Service lines' : 'Teams'} className="f-table">
             <thead>
@@ -166,7 +169,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {shown.map((r) => {
                 const leads = leadersOf(r);
                 const lead = leads[0];
                 return (
@@ -202,6 +205,8 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
             </tbody>
           </table>
         </div>
+          )}
+        </Paged>
       )}
       {acting && action && (
         <Dialog title={acting.name} onClose={done}>

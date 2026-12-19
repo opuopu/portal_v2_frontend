@@ -111,13 +111,13 @@ describe('menu', () => {
     s.inQc = 4;
     s.access = ACCESS.OPS_LEADER;
     show(
-      <WorkCountsContext.Provider value={{ myWork: 0, issues: 2, meetings: 0 }}>
+      <WorkCountsContext.Provider value={{ myWork: 0, issues: 0, meetings: 5, openIssues: 2, meetingsToday: 3 }}>
         <AppShell>page</AppShell>
       </WorkCountsContext.Provider>,
     );
     expect((await screen.findByLabelText('4 waiting for you')).textContent).toBe('4');
     expect(screen.getByLabelText('2 open').textContent).toBe('2');
-    expect(screen.queryByLabelText('0 upcoming')).toBeNull();
+    expect(screen.getByLabelText('3 today').textContent).toBe('3');
   });
 });
 

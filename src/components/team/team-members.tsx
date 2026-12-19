@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Paged } from '@/components/pager';
 import { Avatar, Chip } from '@/components/ui/display';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
@@ -298,6 +299,8 @@ export function MembersTable({
     return <p className="rounded-lg bg-surface px-4 py-6 text-center text-sm text-ink-2">No one here yet.{canAdd ? ' Use Add member to start.' : ''}</p>;
   }
   return (
+    <Paged rows={members} size={20} label="Pages of members">
+      {(shown) => (
     <div className="rounded-lg border border-line max-sm:overflow-x-auto">
       <Table>
         <thead>
@@ -313,7 +316,7 @@ export function MembersTable({
           </tr>
         </thead>
         <tbody>
-          {members.map((m) => {
+          {shown.map((m) => {
             const label = statusLabel(m);
             const off = offToday?.has(m.userId) === true;
             const role = m.position === 'HEAD' ? HEAD_LABEL[unit.type] : POSITION_LABEL[m.position];
@@ -359,5 +362,7 @@ export function MembersTable({
         </tbody>
       </Table>
     </div>
+      )}
+    </Paged>
   );
 }

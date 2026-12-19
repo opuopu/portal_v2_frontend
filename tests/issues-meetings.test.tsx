@@ -214,7 +214,7 @@ describe('paged lists', () => {
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
     // The pill counts are the whole set, not the page.
     expect(screen.getByRole('tab', { name: /^Open\s*45$/ })).toBeTruthy();
-    expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=20']);
+    expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=10']);
     // T-350: one table row (type, project, who and when); the actions sit in the details dialog.
     expect(screen.getByText('Harbor')).toBeTruthy();
     expect(screen.getByText('Nadia Rahman')).toBeTruthy();
@@ -228,14 +228,14 @@ describe('paged lists', () => {
     expect(screen.queryByText('Issue i1')).toBeNull();
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
     expect(scroll).toHaveBeenCalled();
-    expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=open&page=2&limit=20');
+    expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=open&page=2&limit=10');
 
     fireEvent.click(screen.getByRole('tab', { name: /^Resolved/ }));
-    await waitFor(() => expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=resolved&page=1&limit=20'));
+    await waitFor(() => expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=resolved&page=1&limit=10'));
     expect(await screen.findByText('Page 1 of 3')).toBeTruthy();
   });
 
-  it('issues: no Pager for a single page', async () => {
+  it('issues: a single page shows the count and no page buttons', async () => {
     request.mockImplementation(async (url: string) =>
       url === '/work/me'
         ? { sides: ['SALES'], readOnly: false, teams: [], profiles: [] }
@@ -244,6 +244,7 @@ describe('paged lists', () => {
     wrap(<IssuesView />);
     await screen.findByText('Issue i1');
     expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+    expect(screen.getByText('1 to 1 of 1')).toBeTruthy();
   });
 
   it('issues: a member gets only Start work; a Leader also changes the status (ADR 0102 §16)', async () => {
@@ -290,11 +291,11 @@ describe('paged lists', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText('Client d')).toBeTruthy();
     expect(screen.queryByText('Client a')).toBeNull();
-    expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=20');
+    expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=10');
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('tab', { name: /^Completed/ }));
-    await waitFor(() => expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=past&page=1&limit=20'));
+    await waitFor(() => expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=past&page=1&limit=10'));
   });
 });
 

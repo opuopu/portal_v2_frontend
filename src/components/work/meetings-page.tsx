@@ -27,7 +27,7 @@ import { COUNTS_KEY, clock, type MeetingList, type MeetingRow } from '@/lib/work
 
 type When = 'upcoming' | 'past';
 
-const LIMIT = 20;
+const LIMIT = 10;
 /** A deep link looks through this many pages for its row at most. */
 const FIND_PAGES = 25;
 const NO_MORE = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => undefined };

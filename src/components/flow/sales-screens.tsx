@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Clock } from 'lucide-react';
+import { Paged } from '@/components/pager';
 import { useGreeting } from '@/components/dashboard/greeting';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
@@ -17,8 +18,6 @@ import { GiveProfile } from './sales/give-profile';
 // ADR 0102: the Sales dashboard, from GET /flow/sales-overview. A member sees the orders of the profiles they hold,
 // a Leader those of the team.
 
-const MY_ORDERS = 10;
-const FREE_ROWS = 10;
 
 export function SalesDashboard() {
   const { role } = useFlowRole();
@@ -71,11 +70,15 @@ function MemberView({ data, greeting }: { data: SalesOverview; greeting: string 
         {data.waitingList.length === 0 ? (
           <EmptyState title="No client is waiting" />
         ) : (
+          <Paged rows={data.waitingList} label="Pages of waiting for me">
+            {(shown) => (
           <Lines label="Waiting for me">
-            {data.waitingList.map((o) => (
+            {shown.map((o) => (
               <OrderLine key={o.orderId} order={o} text={o.preview} side={<span className="whitespace-nowrap text-ink-2">{niceWhen(o.since)}</span>} />
             ))}
           </Lines>
+            )}
+          </Paged>
         )}
       </Box>
       <Box
@@ -86,7 +89,7 @@ function MemberView({ data, greeting }: { data: SalesOverview; greeting: string 
           </Link>
         }
       >
-        {data.myOrders.length === 0 ? <EmptyState title="No open orders" /> : <OrdersTable rows={data.myOrders.slice(0, MY_ORDERS)} label="My orders" />}
+        {data.myOrders.length === 0 ? <EmptyState title="No open orders" /> : <Paged rows={data.myOrders} label="Pages of my orders">{(shown) => <OrdersTable rows={shown} label="My orders" />}</Paged>}
       </Box>
     </>
   );
@@ -94,7 +97,6 @@ function MemberView({ data, greeting }: { data: SalesOverview; greeting: string 
 
 function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string }) {
   const [giving, setGiving] = useState<{ id: string; name: string } | null>(null);
-  const [all, setAll] = useState(false);
   // The profiles with clients waiting come first.
   const free = [...data.freeProfiles].sort((a, b) => b.waiting - a.waiting);
   return (
@@ -106,6 +108,8 @@ function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string 
         {data.members.length === 0 ? (
           <EmptyState title="No members yet" />
         ) : (
+          <Paged rows={data.members} label="Pages of members">
+            {(shown) => (
           <div className="f-scroll">
             <table aria-label="Members" className="f-table">
               <thead>
@@ -118,7 +122,7 @@ function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string 
                 </tr>
               </thead>
               <tbody>
-                {data.members.map((m) => (
+                {shown.map((m) => (
                   <tr key={m.id}>
                     <td>
                       <PersonCell person={m} />
@@ -133,15 +137,18 @@ function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string 
               </tbody>
             </table>
           </div>
+            )}
+          </Paged>
         )}
       </Box>
       <Box title="Profiles nobody holds" count={free.length}>
         {free.length === 0 ? (
           <EmptyState title="Every profile has someone" />
         ) : (
-          <>
+          <Paged rows={free} label="Pages of free profiles">
+            {(shown) => (
             <Lines label="Profiles nobody holds">
-              {(all ? free : free.slice(0, FREE_ROWS)).map((p) => (
+              {shown.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-2.5">
                   <span className="min-w-0 flex-1">
                     <b className="block font-medium [overflow-wrap:anywhere]">{p.name}</b>
@@ -153,12 +160,8 @@ function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string 
                 </li>
               ))}
             </Lines>
-            {!all && free.length > FREE_ROWS && (
-              <button type="button" className="f-link mt-2" onClick={() => setAll(true)}>
-                Show all {free.length}
-              </button>
             )}
-          </>
+          </Paged>
         )}
       </Box>
       {giving && <GiveProfile profile={giving} onClose={() => setGiving(null)} />}
@@ -183,11 +186,15 @@ function ReadyToSend({ rows }: { rows: OrderRow[] }) {
       {rows.length === 0 ? (
         <EmptyState title="Nothing to send" />
       ) : (
+        <Paged rows={rows} label="Pages of ready to send">
+          {(shown) => (
         <Lines label="Ready to send">
-          {rows.map((o) => (
+          {shown.map((o) => (
             <OrderLine key={o.orderId} order={o} text={o.service} side={<DueCell dueAt={o.dueAt} overdue={o.overdue} />} />
           ))}
         </Lines>
+          )}
+        </Paged>
       )}
     </Box>
   );
