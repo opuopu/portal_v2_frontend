@@ -87,7 +87,7 @@ export default function MorePage() {
     { title: 'Other', items: shown.filter((m) => !FOR_WORK.has(m.href)) },
   ].filter((g) => g.items.length > 0);
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col gap-7">
+    <section className="flex w-full flex-col gap-7">
       <PageHeader title="More" subtitle="Tools, logs and settings you may use." />
       {groups.map((g) => (
         <div key={g.title} className="flex flex-col gap-3">

@@ -236,7 +236,7 @@ export function NotificationsProvider({
       const name = projectNameOf(n.payload);
       const grouped = count > 1 && !!projectId && !!name;
       const line = grouped ? groupedText(count, name as string) : describeNotification(n);
-      const href = grouped ? `/my-work?project=${projectId}` : noticeHref(n);
+      const href = grouped ? `/messages?project=${projectId}` : noticeHref(n);
       toast(line, href, projectId ? `p:${projectId}` : undefined);
       // ADR 0043: quick updates and label changes (popup: false) make no sound.
       if (count === 1 && soundOn.current && isPopup(n)) sound();

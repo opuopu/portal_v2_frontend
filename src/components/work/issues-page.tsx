@@ -144,7 +144,7 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
               <Button asChild variant="soft" size="sm">
                 <Link href={orderPath(issue.project.id, {})}>
                   <ExternalLink aria-hidden className="h-3.5 w-3.5" />
-                  Open conversation
+                  Open order
                 </Link>
               </Button>
             )}

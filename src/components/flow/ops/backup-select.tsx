@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
+import { DatePicker } from '@/components/ui/date-picker';
 import { api } from '@/lib/api';
 import { BACKUP_TODAY_KEY, backupsKey, formatDay, type BackupList } from '@/lib/ops/team';
 import type { MemberRow } from '@/lib/flow/types';
@@ -37,9 +38,9 @@ export function AwayBox({ teamId, members }: { teamId: string; members: MemberRo
     onError: (e) => setError(errText(e)),
   });
   const people = members.filter((m) => !m.isLead);
-  const set = (k: keyof typeof draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const setField = (k: keyof typeof draft) => (value: string) => {
     setError(null);
-    setDraft((d) => ({ ...d, [k]: e.target.value }));
+    setDraft((d) => ({ ...d, [k]: value }));
   };
   const submit = () => {
     if (!draft.backupUserId) return setError('Pick a person first.');
@@ -83,7 +84,7 @@ export function AwayBox({ teamId, members }: { teamId: string; members: MemberRo
           <label htmlFor={`${id}-who`} className="f-small">
             Who
           </label>
-          <Select id={`${id}-who`} value={draft.backupUserId} onChange={set('backupUserId')}>
+          <Select id={`${id}-who`} value={draft.backupUserId} onChange={(e) => setField('backupUserId')(e.target.value)}>
             <option value="">Pick a person</option>
             {people.map((m) => (
               <option key={m.id} value={m.id}>
@@ -93,16 +94,12 @@ export function AwayBox({ teamId, members }: { teamId: string; members: MemberRo
           </Select>
         </div>
         <div>
-          <label htmlFor={`${id}-from`} className="f-small">
-            From
-          </label>
-          <input id={`${id}-from`} type="date" value={draft.awayFrom} onChange={set('awayFrom')} className="h-10 w-full rounded-lg border border-line bg-card px-3" />
+          <p className="f-small">From</p>
+          <DatePicker label="From" value={draft.awayFrom} onChange={setField('awayFrom')} />
         </div>
         <div>
-          <label htmlFor={`${id}-to`} className="f-small">
-            To
-          </label>
-          <input id={`${id}-to`} type="date" value={draft.awayTo} onChange={set('awayTo')} className="h-10 w-full rounded-lg border border-line bg-card px-3" />
+          <p className="f-small">To</p>
+          <DatePicker label="To" value={draft.awayTo} min={draft.awayFrom || undefined} onChange={setField('awayTo')} />
         </div>
         <Button type="button" disabled={save.isPending} onClick={submit}>
           Save

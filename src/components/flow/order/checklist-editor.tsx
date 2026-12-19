@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { useChecklist, useConfirmChecklist } from '@/lib/flow/api';
 import type { TaskDraft } from '@/lib/flow/types';
@@ -58,18 +59,12 @@ function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string
       </p>
       <ul className="grid gap-2 max-[700px]:gap-4">
         {rows.map((r, i) => (
-          <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_150px_36px] items-center gap-2 max-[700px]:grid-cols-[minmax(0,1fr)_36px]">
+          <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_190px_36px] items-center gap-2 max-[700px]:grid-cols-[minmax(0,1fr)_36px]">
             <Input value={r.part} maxLength={80} placeholder="Part" aria-label={`Part, row ${i + 1}`} onChange={(e) => set(r.key, { part: e.target.value })} />
             <Input value={r.task} maxLength={200} placeholder="Task" aria-label={`Task, row ${i + 1}`} className="max-[700px]:order-3 max-[700px]:col-span-2" onChange={(e) => set(r.key, { task: e.target.value })} />
-            <Input
-              type="date"
-              value={r.dueDate ?? ''}
-              max={last || undefined}
-              aria-label={`Update date, row ${i + 1}`}
-              aria-invalid={late(r)}
-              className="max-[700px]:order-4 max-[700px]:col-span-2"
-              onChange={(e) => set(r.key, { dueDate: e.target.value || null })}
-            />
+            <div className="max-[700px]:order-4 max-[700px]:col-span-2">
+              <DatePicker label={`Update date, row ${i + 1}`} value={r.dueDate ?? ''} max={last || undefined} invalid={late(r)} onChange={(d) => set(r.key, { dueDate: d || null })} />
+            </div>
             <button
               type="button"
               aria-label={`Remove row ${i + 1}`}

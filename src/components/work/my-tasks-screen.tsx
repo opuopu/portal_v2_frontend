@@ -520,7 +520,7 @@ export function MyOrdersList() {
 
 export function MyTasksScreen() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <PageHeader title={TASKS_TEXT.title} subtitle="Orders assigned to you. Open one to go to its thread." />
       <MyOrdersList />
     </div>

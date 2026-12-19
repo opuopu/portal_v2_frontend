@@ -9,8 +9,8 @@
 .f-small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 
 /* The flow card */
-.f-flow { margin-bottom: 18px; padding: 26px 14px 16px; border-radius: 14px; background: var(--pine); color: var(--card); }
-.f-flow-steps { display: flex; align-items: flex-start; overflow-x: auto; padding-bottom: 4px; }
+.f-flow { margin-bottom: 18px; padding: 16px 14px 16px; border-radius: 14px; background: var(--pine); color: var(--card); }
+.f-flow-steps { display: flex; align-items: flex-start; overflow-x: auto; padding: 10px 0 4px; }
 .f-flow-steps li { position: relative; flex: 1 1 0; min-width: 112px; }
 .f-flow-steps li::before { content: ''; position: absolute; top: 30px; left: -50%; width: 100%; height: 3px; background: var(--flow-line); }
 .f-flow-steps li:first-child::before { display: none; }
@@ -19,6 +19,11 @@
 .f-flow-steps a:hover b { transform: scale(1.07); }
 .f-flow-steps .end b { background: var(--flow-end); color: var(--flow-end-ink); }
 .f-flow-steps .zero b { background: var(--flow-zero); color: var(--flow-zero-ink); }
+.f-flow-steps a:not(.zero) b { position: relative; }
+/* A step that holds orders has a ring that keeps spreading. Off for people who asked for less motion. */
+.f-flow-steps a:not(.zero) b::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--card); border-radius: 50%; animation: f-flow-count 2s ease-out infinite; pointer-events: none; }
+.f-flow-steps .end:not(.zero) b::after { border-color: var(--flow-end); }
+@keyframes f-flow-count { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.4); } }
 .f-flow-steps span { font-size: 13px; color: var(--flow-text); }
 .f-flow-pills { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 12px 10px 0; padding-top: 14px; border-top: 1px solid var(--flow-rule); }
 .f-flow-pills a { padding: 5px 14px; border-radius: 20px; background: var(--flow-pill); font-size: 13.5px; }
@@ -30,7 +35,7 @@
 .f-flow a:focus-visible { outline: 3px solid var(--amber); outline-offset: -1px; }
 
 /* The handoff line */
-.f-rail { display: flex; overflow-x: auto; padding: 5px 0 2px; }
+.f-rail { display: flex; overflow-x: auto; padding: 12px 0 2px; }
 .f-rail li { position: relative; flex: 1 1 0; min-width: 88px; padding: 0 5px; text-align: center; font-size: 13px; }
 .f-rail li::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 3px; background: var(--rail-line); }
 .f-rail li:first-child::before { display: none; }
@@ -44,15 +49,20 @@
 .f-rail .now b { font-weight: 600; }
 .f-rail small { display: block; overflow-wrap: anywhere; font-size: 12.5px; color: var(--muted); }
 /* One slim row: a small dot with the step's name beside it. */
-.f-rail.slim { align-items: center; padding: 3px; }
+.f-rail.slim { align-items: center; padding: 10px; margin: -6px -10px -4px; }
 .f-rail.slim li { display: flex; flex: 1 0 auto; align-items: center; gap: 6px; min-width: 0; padding: 0 8px 0 0; text-align: left; font-size: 12.5px; white-space: nowrap; }
 .f-rail.slim li::before { display: none; }
 .f-rail.slim li:not(:last-child)::after { content: ''; flex: 1 1 10px; min-width: 10px; height: 3px; border-radius: 2px; background: var(--rail-line); }
 .f-rail.slim li:last-child { flex: none; padding-right: 0; }
-.f-rail.slim .done::after { background: var(--leaf); }
+.f-rail.slim li.done:not(:last-child)::after { background: var(--leaf); }
 .f-rail.slim .f-dot { width: 20px; height: 20px; margin: 0; border-width: 2px; font-size: 10.5px; }
 .f-rail.slim .f-dot svg { width: 11px; height: 11px; }
 .f-rail.slim .now .f-dot { box-shadow: 0 0 0 3px var(--amber-halo); }
+/* The step the order is at now: a ring that keeps spreading. Off for people who asked for less motion. */
+.f-rail .now .f-dot { position: relative; }
+.f-rail .now .f-dot::after { content: ''; position: absolute; inset: -2px; border: 2px solid var(--amber); border-radius: 50%; animation: f-step-now 1.8s ease-out infinite; pointer-events: none; }
+@keyframes f-step-now { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@media (prefers-reduced-motion: reduce) { .f-rail .now .f-dot::after, .f-flow-steps a:not(.zero) b::after { display: none; } }
 
 /* Eight small bars */
 .f-mini { display: flex; gap: 3px; width: 118px; margin: 4px 0 5px; }

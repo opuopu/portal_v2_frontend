@@ -25,10 +25,24 @@ function ShiftPill() {
   );
 }
 
+/** The notifications, with how many are unread. */
+export function BellLink() {
+  const unread = useUnreadCount();
+  return (
+    <Link href="/activity" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} className={`relative grid h-[42px] w-[42px] shrink-0 place-items-center rounded-md hover:bg-subtle ${focus}`}>
+      <Bell aria-hidden strokeWidth={1.8} className="h-5 w-5" />
+      {unread > 0 && (
+        <span aria-hidden className="absolute top-0.5 right-0 min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 /** Order search, the shift (Sales) and the bell. On a phone also the button that opens the menu. */
 export function TopBar({ role, menuOpen, onMenu, menuButton }: { role: FlowRole; menuOpen: boolean; onMenu: () => void; menuButton: Ref<HTMLButtonElement> }) {
   const router = useRouter();
-  const unread = useUnreadCount();
   const [q, setQ] = useState('');
   const searches = role !== 'BDT' && role !== 'NONE';
   return (
@@ -60,14 +74,7 @@ export function TopBar({ role, menuOpen, onMenu, menuButton }: { role: FlowRole;
       )}
       <div className="ml-auto flex items-center gap-2">
         {isSales(role) && <ShiftPill />}
-        <Link href="/activity" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} className={`relative grid h-[42px] w-[42px] shrink-0 place-items-center rounded-md hover:bg-subtle ${focus}`}>
-          <Bell aria-hidden strokeWidth={1.8} className="h-5 w-5" />
-          {unread > 0 && (
-            <span aria-hidden className="absolute top-0.5 right-0 min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
-              {unread > 99 ? '99+' : unread}
-            </span>
-          )}
-        </Link>
+        <BellLink />
       </div>
     </header>
   );

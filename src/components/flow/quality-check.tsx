@@ -36,7 +36,9 @@ export function QualityCheckPage() {
         ) : q.data.orders.length === 0 ? (
           <EmptyState title="Nothing is waiting for you" />
         ) : (
-          q.data.orders.map((o) => <QcCard key={o.orderId} order={o} checks={q.data.checklist} onDone={done} />)
+          <Paged rows={q.data.orders} size={5} label="Pages of waiting">
+            {(shown) => shown.map((o) => <QcCard key={o.orderId} order={o} checks={q.data.checklist} onDone={done} />)}
+          </Paged>
         )}
       </Box>
       {q.data?.checked && (

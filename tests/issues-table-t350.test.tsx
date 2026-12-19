@@ -83,7 +83,7 @@ describe('Issues table (T-350)', () => {
     expect(screen.getByRole('button', { name: 'Open fixed.png' })).toBeTruthy();
     expect(dialog.textContent).toContain('Raised by Nadia Rahman');
     expect(dialog.textContent).toContain('Resolved by Karim Ops');
-    expect(screen.getByRole('link', { name: 'Open conversation' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open order' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change status' }));
     expect(await screen.findByRole('dialog', { name: /status/i })).toBeTruthy();
   });

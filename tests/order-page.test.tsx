@@ -1,3 +1,4 @@
+import { pickDate } from './helpers-date';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,7 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me
 
 import { api, ApiError } from '../src/lib/api';
 import { OrderPage } from '../src/components/flow/order-page';
+import { InboxContext } from '../src/components/flow/order/inbox';
 import { findRestricted, segments } from '../src/components/flow/order/restricted';
 import type { Checklist, OrderFiles, OrderPage as Order } from '../src/lib/flow/types';
 import type { Item, ProjectView, Side } from '../src/lib/work/v2';
@@ -131,12 +133,18 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const open = () =>
+const draw = (chat: boolean) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OrderPage projectId="p1" />
+      <InboxContext.Provider value={chat}>
+        <OrderPage projectId="p1" />
+      </InboxContext.Provider>
     </QueryClientProvider>,
   );
+/** The conversation, as the Messages page draws it. */
+const open = () => draw(true);
+/** The order page. */
+const openOrder = () => draw(false);
 const pills = async () => within(await screen.findByRole('group', { name: 'What to send' })).getAllByRole('button').map((b) => b.textContent);
 
 describe('order page', () => {
@@ -146,8 +154,10 @@ describe('order page', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Bright Dental');
     world.post = () => ({ itemId: 'i2', reopened: false, items: [], events: [], lastEventId: '2' });
     fireEvent.click(screen.getByRole('button', { name: 'Draft' }));
-    fireEvent.change(screen.getByLabelText('Draft text'), { target: { value: 'First look at the home page' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const box = await screen.findByRole('dialog', { name: 'Draft' });
+    expect(within(box).queryByText('Required files')).toBeNull();
+    fireEvent.change(within(box).getByLabelText('Message for the client'), { target: { value: 'First look at the home page' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Send to Sales' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ path: '/work/projects/p1/items', body: { kind: 'WORK_UPDATE', updateType: 'DRAFT', body: 'First look at the home page' } });
   });
@@ -160,21 +170,67 @@ describe('order page', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
+  it('in the chat shows only the messages and the reply box, and opens the order', async () => {
+    world.order = order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true });
+    open();
+    expect(await pills()).toContain('Message');
+    expect(screen.getByText('Please send the logo')).toBeTruthy();
+    expect(screen.queryByText('Confirm the checklist to start work')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open order' }).getAttribute('href')).toBe('/orders/p1?order=o1');
+    expect(request.mock.calls.some(([path]) => path === '/work/projects/p1')).toBe(true);
+    expect(screen.queryByText('Ready to start')).toBeNull();
+  });
+
+  it('the order page has no messages: Send message opens the chat, and looking does not mark it read', async () => {
+    openOrder();
+    expect((await screen.findByRole('link', { name: 'Send message' })).getAttribute('href')).toBe('/messages?project=p1&order=o1');
+    expect(screen.getByRole('complementary', { name: 'Order panel' })).toBeTruthy();
+    expect(screen.queryByText('Please send the logo')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'What to send' })).toBeNull();
+    const asked = request.mock.calls.map(([path]) => path);
+    expect(asked).toContain('/work/projects/p1?peek=1');
+    expect(asked).not.toContain('/work/projects/p1');
+  });
+
+  it('ticks a task, and shows only a date that is not the order\u2019s own', async () => {
+    const task = (id: string, name: string, dueDate: string) => ({ id, part: 'Home', task: name, dueDate, doneAt: null, doneBy: null });
+    world.checklist = list({ confirmedAt: '2026-12-10T05:00:00.000Z', canEdit: true, tasks: [task('t1', 'Header', '2026-12-30'), task('t2', 'Footer', '2026-12-28')] as Checklist['tasks'] });
+    openOrder();
+    const header = await screen.findByRole('checkbox', { name: 'Header' });
+    expect(screen.getByText('0 of 2 done')).toBeTruthy();
+    expect(header.textContent).toBe('Header');
+    expect(screen.getByRole('checkbox', { name: 'Footer' }).textContent).toContain('28 Dec');
+    world.post = () => world.checklist;
+    fireEvent.click(header);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: '/flow/orders/o1/tasks/t1/done', body: { done: true } });
+  });
+
+  it('lists the other running orders of the client, not the delivered ones', async () => {
+    const other = (orderId: string, status: string) => ({ orderId, orderNumber: orderId, label: `Order ${orderId}`, status });
+    world.order = { ...order(), siblings: [other('o1', 'inProgress'), other('o2', 'delivered'), other('o3', 'needsMember')] } as typeof world.order;
+    openOrder();
+    const box = within(await screen.findByRole('region', { name: 'Orders from this client' }));
+    expect(box.getAllByRole('link').map((a) => a.getAttribute('href')?.includes('o2'))).toEqual([false, false]);
+  });
+
   it('confirms the checklist, and refuses a date after the due date', async () => {
     world.order = order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true });
-    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2026-12-20' }] });
+    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2026-12-31' }] });
     world.post = () => list({ confirmedAt: '2026-12-10T05:00:00.000Z', tasks: [] });
-    open();
+    openOrder();
     const form = await screen.findByRole('form', { name: 'Checklist' });
     fireEvent.click(within(form).getByRole('button', { name: 'Add a task' }));
     fireEvent.change(within(form).getByLabelText('Task, row 2'), { target: { value: 'Test the form' } });
-    const date = within(form).getByLabelText('Update date, row 2');
-    expect(date.getAttribute('max')).toBe('2026-12-30');
-    fireEvent.change(date, { target: { value: '2026-12-31' } });
     fireEvent.submit(form);
     expect((await within(form).findByRole('alert')).textContent).toContain('due date');
     expect(sent).toHaveLength(0);
-    fireEvent.change(date, { target: { value: '2026-12-22' } });
+    pickDate('Update date, row 1', 20);
+    fireEvent.click(within(form).getByRole('button', { name: 'Update date, row 2' }));
+    expect((screen.getByRole('dialog', { name: 'Choose: Update date, row 2' }).querySelector('[data-day="2026-12-31"] button') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(form).getByRole('button', { name: 'Update date, row 2' }));
+    pickDate('Update date, row 2', 22);
     fireEvent.submit(form);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
@@ -236,22 +292,11 @@ describe('order page', () => {
     cleanup();
 
     world.order = order({ status: 'readyToSend', step: 'SEND', sent: true, yourTurn: false, withPerson: null, nextStep: 'Waiting for Delivered in the KAM sheet' });
-    open();
+    openOrder();
     const after = await screen.findByRole('group', { name: 'Send this delivery' });
     expect(within(after).queryByRole('button', { name: 'Mark as sent to client' })).toBeNull();
     expect(screen.getByText(/Waiting for Delivered in the KAM sheet/)).toBeTruthy();
     expect(screen.queryByText('With nobody yet')).toBeNull();
-  });
-
-  it('closes the side panel and keeps the choice', async () => {
-    open();
-    expect(await screen.findByRole('complementary', { name: 'Order panel' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
-    expect(screen.queryByRole('complementary')).toBeNull();
-    cleanup();
-    open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Show panel' }));
-    expect(screen.getByRole('complementary', { name: 'Order panel' })).toBeTruthy();
   });
 
   it('opens at the message in ?item=, loading it when it is not on the page', async () => {

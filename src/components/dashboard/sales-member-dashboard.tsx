@@ -51,7 +51,7 @@ export function SalesMemberDashboard({ box = null }: { /** `?box=`: the list thi
   if (refused) return <p className="text-sm text-ink-2">Going to My Work…</p>;
   if (gate.loading) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4" aria-busy="true">
+      <div className="flex w-full flex-col gap-4" aria-busy="true">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
@@ -59,7 +59,7 @@ export function SalesMemberDashboard({ box = null }: { /** `?box=`: the list thi
   }
   if (offShift && gate.data) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6" data-shift="off">
+      <div className="flex w-full flex-col gap-6" data-shift="off">
         <PageHeader title={greeting} subtitle="Start your shift to see your work." />
         <StartShiftCard data={gate.data} onStarted={setReport} />
       </div>

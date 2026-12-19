@@ -219,7 +219,7 @@ describe('paged lists', () => {
     expect(screen.getByText('Harbor')).toBeTruthy();
     expect(screen.getByText('Nadia Rahman')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Issue i1' }));
-    expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe('/orders/p1');
+    expect(screen.getByRole('link', { name: 'Open order' }).getAttribute('href')).toBe('/orders/p1');
     expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 

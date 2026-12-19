@@ -121,6 +121,8 @@ export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
   readOnly: boolean;
+  /** ADR 0085: this person archived the thread for themselves. `archived` is the read-only lock. */
+  archivedForMe?: boolean;
   /** ADR 0096: the caller kept this thread after the project changed team, so Leave thread shows. */
   canLeave?: boolean;
   /** ADR 0097 §12: the project team's Lead sees who kept the thread from the old team and may remove them. */
@@ -620,7 +622,7 @@ export type WorkCounts = {
   /** ADR 0102: the menu pills. Open issues, and the meetings of today. */
   openIssues?: number;
   meetingsToday?: number;
-  /** Conversations with unread messages; null for a Super Admin or Viewer. */
+  /** All unread messages; null for a Super Admin or Viewer. */
   unreadMessages?: number | null;
   myTickets?: number | null;
   waitingOnUs?: number | null;
@@ -648,6 +650,9 @@ export const dhakaToday = (now = Date.now()) => ymd(new Date(now));
 
 /** A date and a time typed as Dhaka local time, as an ISO instant. Dhaka has no daylight saving (UTC+6). */
 export const dhakaToIso = (date: string, time: string) => new Date(`${date}T${time}:00+06:00`).toISOString();
+
+/** This moment in Dhaka as YYYY-MM-DDTHH:mm. */
+export const dhakaNow = (now = Date.now()) => new Date(now + 6 * 3_600_000).toISOString().slice(0, 16);
 
 /** Whole Dhaka calendar days from today to the instant (negative for the past). */
 export const daysAway = (iso: string, now = Date.now()): number => {

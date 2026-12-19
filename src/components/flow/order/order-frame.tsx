@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, BellOff, ChevronDown, PanelRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, BellOff, ChevronDown, MessageSquare } from 'lucide-react';
 import { IssueLineBox, NowLine, StatusChip, StepRail } from '@/components/flow/parts';
 import { AssignDialog, HelperDialog } from '@/components/ops/ops-desk-dialogs';
 import { Button } from '@/components/ui/button';
@@ -13,6 +15,8 @@ import type { PickerType, QcAction } from '@/components/work/work-composer';
 import { TurnSlot } from '@/components/work/work-history';
 import { api } from '@/lib/api';
 import { useFeatures } from '@/lib/auth/features';
+import { MESSAGES_KEY } from '@/lib/flow/keys';
+import { chatPath, orderPath } from '@/lib/flow/old-links';
 import type { OrderPage } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
@@ -22,12 +26,14 @@ import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2';
 import { ChecklistEditor } from './checklist-editor';
 import { DeliveryBox, QcDialog, TeamDialog } from './dialogs';
+import { InboxContext } from './inbox';
 import { OrderComposer } from './order-composer';
 import { sayError } from './order-files';
-import { SidePanel, useSidePanel } from './side-panel';
+import { SidePanel } from './side-panel';
 
 // ADR 0102: the look of the order page. ProjectPane owns the data, the live updates and every action, and draws the
-// conversation; this puts the header, the composer, the side panel and the ⋯ menu around it.
+// conversation; this puts the header, the composer, the panel and the ⋯ menu around it. It draws one of two pages: the
+// order page (steps, checklist, tracker, files; Send message opens the chat) or, inside InboxContext, only the chat.
 
 export type OrderFrameProps = {
   order: OrderPage;
@@ -52,6 +58,7 @@ export type OrderFrameProps = {
   onQc: (a: QcAction) => Promise<void>;
   onAskUpdate: () => void;
   onIssue: () => void;
+  onMeeting: () => void;
   onTeam: () => void;
   onCopyForClient: (item: Item) => void;
   onTurn: () => void;
@@ -72,9 +79,12 @@ export function OrderFrame(p: OrderFrameProps) {
   const projectId = order.projectId;
   const side = view.mySide;
   const { dailyLog } = useFeatures();
-  const panel = useSidePanel();
+  const inbox = useContext(InboxContext);
+  const router = useRouter();
   const [dialog, setDialog] = useState<'member' | 'team' | 'helpers' | 'qc' | null>(null);
-  const [archived, setArchived] = useState(false);
+  const [archivedNow, setArchived] = useState<boolean | null>(null);
+  const archived = archivedNow ?? view.archivedForMe ?? false;
+  const qc = useQueryClient();
   const [checklistOpen, setChecklistOpen] = useState(true);
 
   const turn = stage?.turn ?? null;
@@ -119,6 +129,7 @@ export function OrderFrame(p: OrderFrameProps) {
     void setThreadArchived(projectId, !archived).then(
       () => {
         setArchived(!archived);
+        void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
         notify({ text: archived ? 'Back in your list' : 'Archived for you' });
       },
       (e: unknown) => notify({ text: sayError(e), error: true }),
@@ -135,17 +146,21 @@ export function OrderFrame(p: OrderFrameProps) {
         ? [{ label: 'Change team', onSelect: p.onTeam }]
         : []),
     ...(order.can.assignMember ? [{ label: 'Helpers', onSelect: () => setDialog('helpers') }] : []),
+    ...(writes ? [{ label: 'Schedule a meeting', onSelect: p.onMeeting }] : []),
     ...(writes && side === 'SALES'
       ? [
-          { label: 'Add a client message', onSelect: () => p.onSeed('CLIENT_MESSAGE', '') },
+          { label: 'Raise an issue', onSelect: p.onIssue },
+          // These two open in the message box, which only the chat has.
+          ...(inbox ? [{ label: 'Add a client message', onSelect: () => p.onSeed('CLIENT_MESSAGE', '') }] : []),
           { label: 'Client wants an update', onSelect: () => void (p.busy || p.onAskUpdate()) },
         ]
       : []),
-    ...(writes && side === 'OPERATION' && dailyLog ? [{ label: 'Add a daily log', onSelect: () => p.onSeed('DAILY_LOG', '') }] : []),
+    ...(inbox && writes && side === 'OPERATION' && dailyLog ? [{ label: 'Add a daily log', onSelect: () => p.onSeed('DAILY_LOG', '') }] : []),
     ...(sheetUrl && /^https?:\/\//i.test(sheetUrl) ? [{ label: 'Instruction sheet', onSelect: () => void window.open(sheetUrl, '_blank', 'noopener') }] : []),
-    { label: log ? 'Back to messages' : 'Full log', onSelect: () => p.onLog(!log) },
+    // The order page has the log under Activity.
+    ...(inbox ? [{ label: log ? 'Back to messages' : 'Full log', onSelect: () => p.onLog(!log) }] : []),
     ...p.menu,
-    ...(side ? [{ label: archived ? 'Take out of archive' : 'Archive for me', onSelect: archive }] : []),
+    { label: archived ? 'Take out of archive' : 'Archive for me', onSelect: archive },
     ...(order.can.assignMember && !closed
       ? [
           { label: 'Escalate to Sales Lead', onSelect: () => call('escalate-sales', 'Sent to the Sales Lead.') },
@@ -165,18 +180,21 @@ export function OrderFrame(p: OrderFrameProps) {
     p.onTurn();
   };
 
+  /** Something to do on the order page itself; without it the tracker and files take the whole width. */
+  const hasWork = !!pending || !!toSend || order.can.confirmChecklist;
+
   return (
     <>
       <header data-order-header className="shrink-0 border-b border-line bg-paper px-5 py-2.5 max-[700px]:px-4">
         <div className="flex items-center gap-x-3">
-          <Link href="/orders" className={cn(HEAD_BTN, '-ml-2 shrink-0 text-link')}>
+          <Link href={inbox ? '/messages' : '/orders'} className={cn(HEAD_BTN, '-ml-2 shrink-0 text-link', inbox && 'min-[1100px]:hidden')}>
             <ArrowLeft aria-hidden className="h-4 w-4" />
-            <span className="max-[700px]:sr-only">Orders</span>
+            <span className="max-[700px]:sr-only">{inbox ? 'Chats' : 'Orders'}</span>
           </Link>
           <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
             {order.client}
           </h1>
-          <StatusChip status={order.status} sent={order.sent} />
+          {inbox ? order.orderNumber && order.orderNumber !== order.client && <small className="f-small truncate max-[700px]:hidden">{order.orderNumber}</small> : <StatusChip status={order.status} sent={order.sent} />}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {log && (
@@ -184,21 +202,29 @@ export function OrderFrame(p: OrderFrameProps) {
                 Back to messages
               </button>
             )}
-            <button type="button" aria-expanded={panel.open} className={HEAD_BTN} onClick={() => panel.set(!panel.open)}>
-              <PanelRight aria-hidden className="h-4 w-4" />
-              <span className="max-[700px]:sr-only">{panel.open ? 'Hide panel' : 'Show panel'}</span>
-            </button>
+            {inbox ? (
+              <Link href={orderPath(projectId, { order: order.orderId })} className={cn(HEAD_BTN, 'text-link')}>
+                Open order
+              </Link>
+            ) : (
+              <Button asChild size="sm">
+                <Link href={chatPath(projectId, { order: order.orderId })}>
+                  <MessageSquare aria-hidden className="h-4 w-4" />
+                  <span className="max-[700px]:sr-only">{writes ? 'Send message' : 'Messages'}</span>
+                </Link>
+              </Button>
+            )}
             <RowMenu label="More actions" items={menu} />
           </div>
         </div>
-        <p className="mb-1.5 truncate text-[13px] text-ink-2 max-[700px]:whitespace-normal">
+        {!inbox && <p className="mb-1.5 truncate text-[13px] text-ink-2 max-[700px]:whitespace-normal">
           <span className={cn(order.overdue && 'font-semibold text-late')}>{order.dueAt ? `Due ${niceDay(order.dueAt)}${order.overdue ? ', overdue' : ''}` : 'No due date'}</span>
           {facts.map((f, i) => (
             <span key={i}> · {f}</span>
           ))}
-        </p>
-        <StepRail rail={order.rail} compact />
-        <div className="flex flex-wrap gap-x-2 [&_.f-now]:mt-1.5 [&_.f-now]:min-w-[min(260px,100%)] [&_.f-now]:flex-1 [&_.f-now]:py-1.5 [&_.f-now]:text-sm">
+        </p>}
+        {!inbox && <StepRail rail={order.rail} compact />}
+        {!inbox && <div className="flex flex-wrap gap-x-2 [&_.f-now]:mt-1.5 [&_.f-now]:min-w-[min(260px,100%)] [&_.f-now]:flex-1 [&_.f-now]:py-1.5 [&_.f-now]:text-sm">
           {!closed && <NowLine person={order.withPerson} next={order.nextStep} yourTurn={order.yourTurn} sent={order.sent} />}
           {issue && issueHref && (
             <IssueLineBox>
@@ -213,25 +239,13 @@ export function OrderFrame(p: OrderFrameProps) {
               </div>
             </IssueLineBox>
           )}
-        </div>
-        {side && <ThreadTurnLine projectId={projectId} onJump={p.onJump} />}
+        </div>}
+        {side && !inbox && <ThreadTurnLine projectId={projectId} onJump={(id) => router.push(chatPath(projectId, id ? { item: id } : {}))} />}
       </header>
       {side === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          {order.can.confirmChecklist && (
-            <section aria-label="Checklist to confirm" className="shrink-0 border-b border-line bg-paper px-5 py-3 max-[700px]:px-4">
-              <button type="button" aria-expanded={checklistOpen} onClick={() => setChecklistOpen(!checklistOpen)} className="flex w-full items-center justify-between gap-3 text-left font-semibold">
-                Confirm the checklist to start work
-                <ChevronDown aria-hidden className={cn('h-4 w-4 text-ink-2', checklistOpen && 'rotate-180')} />
-              </button>
-              {/* Hidden, not removed: rows already changed stay as they are. */}
-              <div hidden={!checklistOpen} className="mt-2 max-h-[38vh] overflow-y-auto p-[3px]">
-                <ChecklistEditor orderId={order.orderId} dueAt={order.dueAt} onDone={() => saved('Checklist confirmed. Work has started.')} />
-              </div>
-            </section>
-          )}
+      {inbox ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <TurnSlot.Provider value={slots}>{p.conversation}</TurnSlot.Provider>
           {side && view.archived && (
             <p role="status" className="shrink-0 border-t border-line bg-paper px-4 py-3 text-center text-sm text-ink-2">
@@ -260,8 +274,41 @@ export function OrderFrame(p: OrderFrameProps) {
             </div>
           )}
         </div>
-        {panel.open && <SidePanel sheet={panel.sheet} onClose={() => panel.set(false)} order={order} view={view} orders={p.orders} stage={stage} syncNote={p.syncNote} notify={notify} />}
-      </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 max-[1080px]:flex-col max-[1080px]:overflow-y-auto">
+          {hasWork && (
+            <div className="min-w-0 flex-1 bg-paper px-5 py-4 max-[1080px]:flex-none max-[700px]:px-4 min-[1081px]:overflow-y-auto">
+              {pending && (
+                <section aria-label="Delivery to check" className="mb-4 rounded-lg border border-line p-3">
+                  <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.body}</p>
+                  <Button type="button" size="sm" onClick={() => setDialog('qc')}>
+                    Check this delivery
+                  </Button>
+                </section>
+              )}
+              {toSend && (
+                <section aria-label="Delivery to send" className="mb-4">
+                  <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{toSend.body}</p>
+                  <DeliveryBox key={toSend.id} order={order} item={toSend} canMark={!view.archived} onCopy={copy} onDone={p.onTurn} />
+                </section>
+              )}
+              {order.can.confirmChecklist && (
+                <section aria-label="Checklist to confirm">
+                  <button type="button" aria-expanded={checklistOpen} onClick={() => setChecklistOpen(!checklistOpen)} className="flex w-full items-center justify-between gap-3 text-left font-semibold">
+                    Confirm the checklist to start work
+                    <ChevronDown aria-hidden className={cn('h-4 w-4 text-ink-2', checklistOpen && 'rotate-180')} />
+                  </button>
+                  {/* Hidden, not removed: rows already changed stay as they are. */}
+                  <div hidden={!checklistOpen} className="mt-2 p-[3px]">
+                    <ChecklistEditor orderId={order.orderId} dueAt={order.dueAt} onDone={() => saved('Checklist confirmed. Work has started.')} />
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+          <SidePanel fill={!hasWork} order={order} view={view} orders={p.orders} stage={stage} syncNote={p.syncNote} notify={notify} />
+        </div>
+      )}
 
       {dialog === 'member' && (
         <AssignDialog
