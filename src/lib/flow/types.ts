@@ -1,0 +1,133 @@
+// Version 2 API contract (ADR 0102). The backend answers these shapes inside the usual { success, message, data, meta } envelope.
+// Dates are ISO strings; a "date" is YYYY-MM-DD.
+
+export type Step = 'RECEIVED' | 'TEAM' | 'MEMBER' | 'CHECKLIST' | 'WORK' | 'QC' | 'SEND' | 'DELIVERED';
+/** The seven counts of the flow card. One open order is in exactly one; delivered is this month's. */
+export type FlowCounts = { needsTeam: number; needsMember: number; readyToStart: number; inProgress: number; inQc: number; readyToSend: number; delivered: number };
+export type StatusKey = keyof FlowCounts | 'cancelled';
+export type FlowRole = 'SUPER_ADMIN' | 'VIEWER' | 'OPS_MANAGER' | 'OPS_LEADER' | 'OPS_MEMBER' | 'SALES_LEADER' | 'SALES_MEMBER' | 'BDT' | 'NONE';
+export type Person = { id: string; name: string };
+export type Unit = { id: string; name: string };
+
+/** One order in any list. */
+export type OrderRow = {
+  orderId: string;
+  projectId: string;
+  orderNumber: string | null;
+  client: string;
+  profile: string;
+  service: string;
+  /** "Order 2 of 3"; null when the project has one order. */
+  phase: string | null;
+  serviceLine: Unit | null;
+  team: Unit | null;
+  assignee: Person | null;
+  dueAt: string | null;
+  overdue: boolean;
+  step: Step;
+  status: StatusKey;
+  /** Ready to send, and Sales already marked it as sent to the client. */
+  sent?: boolean;
+  /** Short words under the handoff bars: "Checklist", "43% done". */
+  stepLabel: string;
+  progress: { done: number; total: number } | null;
+  openIssue: boolean;
+  /** Who has the order now, and what they do next. */
+  withPerson: Person | null;
+  nextStep: string;
+};
+
+/** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */
+export type OrdersTab = 'open' | 'overdue' | 'soon' | 'issues' | 'delivered' | 'all';
+export type MessagesTab = 'unread' | 'all';
+/** GET /work/messages: one conversation, with its last message. */
+export type ConversationRow = {
+  projectId: string;
+  clientName: string;
+  name: string;
+  orderNumber: string;
+  unread: number;
+  last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string };
+};
+export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<MessagesTab, number> };
+export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<OrdersTab, number> };
+
+export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
+export type MemberRow = { id: string; name: string; isLead: boolean; signIn: 'ACTIVE' | 'INVITED' | 'BLOCKED'; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
+export type AssignTeamCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; projectTypeId: string | null };
+export type AssignMemberCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; members: (Person & { inProgress: number })[] };
+
+/** GET /flow/overview: Super Admin, Viewer, Operation roles. A part the role does not have is an empty list. */
+export type Overview = {
+  role: FlowRole;
+  /** Service lines or team names the caller works in; empty for the whole company. */
+  scope: string[];
+  counts: FlowCounts;
+  overdue: number;
+  dueSoon: number;
+  openIssues: number;
+  /** Open orders, soonest due first, at most 10. In-progress orders included. */
+  whoHasWork: OrderRow[];
+  openTotal: number;
+  serviceLines: GroupRow[];
+  teams: GroupRow[];
+  members: MemberRow[];
+  assignTeam: AssignTeamCard[];
+  assignMember: AssignMemberCard[];
+  /** The caller's own work (member). */
+  issuesToResolve: IssueLine[];
+  nextSteps: NextStep[];
+  myOrders: OrderRow[];
+};
+export type IssueLine = { issueId: string; projectId: string; title: string; client: string; orderNumber: string; at: string };
+export type NextStep = { orderId: string; projectId: string; client: string; orderNumber: string | null; text: string; urgent: boolean };
+
+export type SalesOverview = {
+  role: 'SALES_MEMBER' | 'SALES_LEADER';
+  shift: { name: string; endsAt: string } | null;
+  profilesHeld: number;
+  openIssues: number;
+  waitingForMe: number;
+  readyToSend: number;
+  meetingsToday: number;
+  readyToSendList: OrderRow[];
+  waitingList: (OrderRow & { since: string; preview: string })[];
+  myOrders: OrderRow[];
+  /** Sales Leader only. */
+  members: { id: string; name: string; onShift: string | null; profiles: number; waiting: number; readyToSend: number; openIssues: number }[];
+  freeProfiles: { id: string; name: string; waiting: number }[];
+};
+
+export type RailStep = { step: Step; label: string; by: string | null; state: 'done' | 'now' | 'todo' };
+/** GET /flow/projects/:projectId?orderId= : the order page's header, for anyone who may open the project. */
+export type OrderPage = OrderRow & {
+  salesPerson: string | null;
+  team: Unit | null;
+  rail: RailStep[];
+  yourTurn: boolean;
+  openIssues: { issueId: string; title: string }[];
+  startedAt: string | null;
+  siblings: { orderId: string; orderNumber: string | null; label: string; status: StatusKey }[];
+  details: { service: string; sheetStatus: string; instructionUrl: string | null; orderLink: string | null; lastSyncedAt: string | null };
+  can: { assignTeam: boolean; assignMember: boolean; confirmChecklist: boolean; editTasks: boolean; checkQc: boolean; addFiles: boolean };
+};
+
+export type TaskDraft = { part: string; task: string; dueDate: string | null };
+export type OrderTask = TaskDraft & { id: string; doneAt: string | null; doneBy: string | null };
+/** GET /flow/orders/:orderId/checklist. Before it is confirmed `tasks` is empty and `suggested` is filled. */
+export type Checklist = { confirmedAt: string | null; confirmedBy: string | null; projectType: Unit | null; tasks: OrderTask[]; suggested: TaskDraft[]; canConfirm: boolean; canEdit: boolean };
+/** POST /flow/orders/:orderId/checklist/confirm { tasks: TaskDraft[] } ; POST …/tasks TaskDraft ; DELETE …/tasks/:taskId ; POST …/tasks/:taskId/done { done: boolean }. Each answers Checklist. */
+
+/** GET /flow/orders/:orderId/files ; PUT …/files { label, url } or { label, key, name, contentType, size } ; DELETE …/files/:id. Each answers OrderFiles. */
+export type OrderFileRow = { label: string; file: { id: string; url: string | null; key: string | null; name: string | null; addedBy: string; addedAt: string } | null };
+export type OrderFiles = { files: OrderFileRow[]; missing: number; canAdd: boolean };
+
+/** GET /flow/project-types ; Super Admin: POST, PATCH /:id, DELETE /:id (switches it off). */
+export type ProjectType = { id: string; name: string; matchWords: string[]; tasks: { part: string; task: string }[]; requiredFiles: string[]; isCommon: boolean };
+/** GET /flow/restricted-words (any active user) ; PUT { words: string[] } (Super Admin). */
+export type RestrictedWords = { words: string[] };
+
+/** POST /flow/orders/:orderId/team { teamId, projectTypeId? } : Operations Manager of the service line or Super Admin. GET /flow/team-choices?orderId= answers Unit[]. Giving a member: POST /work/orders/:id/assign (as today). */
+
+/** GET /shifts/profile-search?q= (at least 5 letters, at most 5 answers). Only profiles the caller may take. */
+export type ProfileHit = { id: string; name: string; state: 'FREE' | 'MINE' | 'TAKEN' };

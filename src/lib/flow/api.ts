@@ -1,0 +1,217 @@
+'use client';
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { SHIFT_KEY } from '@/lib/shifts';
+import { FLOW_KEY, MESSAGES_KEY, invalidateFlow } from './keys';
+import type {
+  Checklist,
+  ConversationRow,
+  MessagesMeta,
+  MessagesTab,
+  OrderFiles,
+  OrderPage,
+  OrderRow,
+  OrdersMeta,
+  OrdersTab,
+  Overview,
+  ProfileHit,
+  ProjectType,
+  RestrictedWords,
+  SalesOverview,
+  StatusKey,
+  TaskDraft,
+  Unit,
+} from './types';
+
+// ADR 0102: every call of the version 2 screens. Live events reload them through invalidateFlow
+// (lib/realtime/holder-events.ts and the notifications provider).
+
+const enc = encodeURIComponent;
+const queryOf = (o: object): string => {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+};
+type On = { enabled?: boolean };
+
+// ───────────── Dashboards and orders ─────────────
+
+export const useOverview = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: [...FLOW_KEY, 'overview'], queryFn: () => api.request<Overview>('/flow/overview'), enabled });
+
+export const useSalesOverview = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: [...FLOW_KEY, 'sales-overview'], queryFn: () => api.request<SalesOverview>('/flow/sales-overview'), enabled });
+
+export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; q?: string; page?: number; limit?: number };
+
+/** One page of orders. The last page stays on screen while the next one loads. */
+export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) =>
+  useQuery({
+    queryKey: [...FLOW_KEY, 'orders', query],
+    queryFn: async () => {
+      const r = await api.requestFull<OrderRow[], OrdersMeta>(`/flow/orders${queryOf(query)}`);
+      return { rows: r.data, meta: r.meta };
+    },
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+
+/** The conversations of the Messages page, the newest message first. */
+export const useConversations = (query: { tab: MessagesTab; q?: string; page: number; limit: number }) =>
+  useQuery({
+    queryKey: [...MESSAGES_KEY, query],
+    queryFn: async () => {
+      const r = await api.requestFull<ConversationRow[], MessagesMeta>(`/work/messages${queryOf(query)}`);
+      return { rows: r.data, meta: r.meta };
+    },
+    placeholderData: keepPreviousData,
+  });
+
+/** The order page's header. `orderId` picks one order of a project that has several. */
+export const useOrderPage = (projectId: string, orderId?: string | null) =>
+  useQuery({
+    queryKey: [...FLOW_KEY, 'project', projectId, orderId ?? null],
+    queryFn: () => api.request<OrderPage>(`/flow/projects/${enc(projectId)}${queryOf({ orderId })}`),
+  });
+
+// ───────────── Giving an order ─────────────
+
+export const useTeamChoices = (orderId: string | null) =>
+  useQuery({
+    queryKey: [...FLOW_KEY, 'team-choices', orderId],
+    queryFn: () => api.request<Unit[]>(`/flow/team-choices${queryOf({ orderId })}`),
+    enabled: !!orderId,
+  });
+
+export function useAssignTeam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, ...body }: { orderId: string; teamId: string; projectTypeId?: string }) =>
+      api.request<unknown>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
+  });
+}
+
+export function useAssignMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, assigneeId }: { orderId: string; assigneeId: string }) =>
+      api.request<{ message?: string }>(`/work/orders/${enc(orderId)}/assign`, { method: 'POST', body: { assigneeId } }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
+  });
+}
+
+// ───────────── Checklist ─────────────
+
+const checklistKey = (orderId: string) => [...FLOW_KEY, 'checklist', orderId];
+
+export const useChecklist = (orderId: string | null) =>
+  useQuery({
+    queryKey: checklistKey(orderId ?? ''),
+    queryFn: () => api.request<Checklist>(`/flow/orders/${enc(orderId ?? '')}/checklist`),
+    enabled: !!orderId,
+  });
+
+/** Every change answers the whole checklist, which is shown at once; the counts and the rail load again. */
+function useChecklistChange<T>(orderId: string, send: (input: T) => { path: string; method: 'POST' | 'DELETE'; body?: unknown }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: T) => {
+      const { path, ...opts } = send(input);
+      return api.request<Checklist>(`/flow/orders/${enc(orderId)}${path}`, opts);
+    },
+    onSuccess: (list) => qc.setQueryData(checklistKey(orderId), list),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
+  });
+}
+export const useConfirmChecklist = (orderId: string) =>
+  useChecklistChange<TaskDraft[]>(orderId, (tasks) => ({ path: '/checklist/confirm', method: 'POST', body: { tasks } }));
+export const useAddTask = (orderId: string) => useChecklistChange<TaskDraft>(orderId, (body) => ({ path: '/tasks', method: 'POST', body }));
+export const useRemoveTask = (orderId: string) => useChecklistChange<string>(orderId, (taskId) => ({ path: `/tasks/${enc(taskId)}`, method: 'DELETE' }));
+export const useTaskDone = (orderId: string) =>
+  useChecklistChange<{ taskId: string; done: boolean }>(orderId, ({ taskId, done }) => ({ path: `/tasks/${enc(taskId)}/done`, method: 'POST', body: { done } }));
+
+// ───────────── Order files ─────────────
+
+const filesKey = (orderId: string) => [...FLOW_KEY, 'files', orderId];
+
+export const useOrderFiles = (orderId: string | null) =>
+  useQuery({
+    queryKey: filesKey(orderId ?? ''),
+    queryFn: () => api.request<OrderFiles>(`/flow/orders/${enc(orderId ?? '')}/files`),
+    enabled: !!orderId,
+  });
+
+/** A link, or a file already uploaded through a presigned address. */
+export type OrderFileInput = { label: string; url: string } | { label: string; key: string; name: string; contentType: string; size: number };
+
+function useFilesChange<T>(orderId: string, send: (input: T) => { path: string; method: 'PUT' | 'DELETE'; body?: unknown }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: T) => {
+      const { path, ...opts } = send(input);
+      return api.request<OrderFiles>(`/flow/orders/${enc(orderId)}/files${path}`, opts);
+    },
+    onSuccess: (files) => qc.setQueryData(filesKey(orderId), files),
+    onSettled: () => invalidateFlow(qc),
+  });
+}
+export const useSaveOrderFile = (orderId: string) => useFilesChange<OrderFileInput>(orderId, (body) => ({ path: '', method: 'PUT', body }));
+export const useRemoveOrderFile = (orderId: string) => useFilesChange<string>(orderId, (fileId) => ({ path: `/${enc(fileId)}`, method: 'DELETE' }));
+
+// ───────────── Settings lists. Outside FLOW_KEY: live events never change them. ─────────────
+
+const TYPES_KEY = ['flow-settings', 'project-types'] as const;
+const WORDS_KEY = ['flow-settings', 'restricted-words'] as const;
+
+export const useProjectTypes = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: TYPES_KEY, queryFn: () => api.request<ProjectType[]>('/flow/project-types'), enabled });
+
+export type ProjectTypeInput = Partial<Pick<ProjectType, 'name' | 'matchWords' | 'tasks' | 'requiredFiles'>>;
+
+function useTypeChange<T>(send: (input: T) => { path: string; method: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: T) => {
+      const { path, ...opts } = send(input);
+      return api.request<unknown>(`/flow/project-types${path}`, opts);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: TYPES_KEY });
+      invalidateFlow(qc);
+    },
+  });
+}
+export const useAddProjectType = () => useTypeChange<ProjectTypeInput & { name: string }>((body) => ({ path: '', method: 'POST', body }));
+export const useEditProjectType = () => useTypeChange<ProjectTypeInput & { id: string }>(({ id, ...body }) => ({ path: `/${enc(id)}`, method: 'PATCH', body }));
+/** Switches the type off. */
+export const useRemoveProjectType = () => useTypeChange<string>((id) => ({ path: `/${enc(id)}`, method: 'DELETE' }));
+
+export const useRestrictedWords = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: WORDS_KEY, queryFn: () => api.request<RestrictedWords>('/flow/restricted-words'), enabled });
+
+export function useSaveRestrictedWords() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (words: string[]) => api.request<RestrictedWords>('/flow/restricted-words', { method: 'PUT', body: { words } }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: WORDS_KEY }),
+  });
+}
+
+// ───────────── Finding a profile to take ─────────────
+
+export const PROFILE_SEARCH_MIN = 5;
+
+/** Asks only from 5 letters on. Under the shift key, so taking or removing a profile refreshes the answer. */
+export function useProfileSearch(q: string) {
+  const term = q.trim();
+  return useQuery({
+    queryKey: [...SHIFT_KEY, 'profile-search', term],
+    queryFn: ({ signal }) => api.request<ProfileHit[]>(`/shifts/profile-search${queryOf({ q: term })}`, { signal }),
+    enabled: term.length >= PROFILE_SEARCH_MIN,
+    staleTime: 0,
+    retry: false,
+  });
+}

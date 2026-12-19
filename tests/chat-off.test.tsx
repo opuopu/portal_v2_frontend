@@ -33,11 +33,10 @@ afterEach(() => {
 const withChat = async (on: boolean) => {
   vi.stubEnv('NEXT_PUBLIC_CHAT_ENABLED', on ? 'true' : 'false');
   vi.resetModules();
-  const { Nav } = await import('../src/components/shell/nav');
   const { NotificationsProvider } = await import('../src/components/notifications/notifications-provider');
   const { useChatUnread } = await import('../src/lib/realtime/chat-events');
   const { default: ChatLayout } = await import('../src/app/(portal)/chat/layout');
-  return { Nav, NotificationsProvider, useChatUnread, ChatLayout };
+  return { NotificationsProvider, useChatUnread, ChatLayout };
 };
 
 const mount = async (on: boolean) => {
@@ -57,7 +56,6 @@ const mount = async (on: boolean) => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <m.NotificationsProvider createClient={(getToken) => (void getToken(), client as never)}>
-        <m.Nav menu={['my-work', 'chat', 'team']} />
         <Probe />
       </m.NotificationsProvider>
     </QueryClientProvider>,
@@ -66,11 +64,9 @@ const mount = async (on: boolean) => {
 };
 
 describe('chat off', () => {
-  it('shows no Chat menu entry, asks for no chat unread or last seen, and still gets a live token', async () => {
+  it('asks for no chat unread or last seen, and still gets a live token', async () => {
     const m = await mount(false);
     m.connect();
-    expect(screen.queryByRole('link', { name: /Chat/ })).toBeNull();
-    expect(screen.getByRole('link', { name: /My Work/ })).toBeTruthy();
     await waitFor(() => expect(calls).toContain('/chat/token'));
     expect(calls).not.toContain('/chat/unread');
     expect(calls).not.toContain('/chat/seen');
@@ -88,11 +84,10 @@ describe('chat off', () => {
 });
 
 describe('chat on', () => {
-  it('shows Chat with its unread count and does not redirect', async () => {
+  it('counts the chat unread and does not redirect', async () => {
     const m = await mount(true);
     m.connect();
     await waitFor(() => expect(screen.getByTestId('chat-unread').textContent).toBe('3'));
-    expect(screen.getByRole('link', { name: /Chat/ })).toBeTruthy();
     expect(calls).toContain('/chat/seen');
     render(<>{m.ChatLayout({ children: <span>inside</span> })}</>);
     expect(redirect).not.toHaveBeenCalled();

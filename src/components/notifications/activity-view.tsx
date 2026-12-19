@@ -97,7 +97,7 @@ export function ActivityView() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <PageHeader
         title="Activity"
         subtitle="Messages, meetings and issues on your projects."

@@ -96,7 +96,7 @@ describe('work filters', () => {
     serve({ teams: [team('t1', 'Ops A'), team('t2', 'Ops B')] });
     wrap(<MeetingsView />);
     await waitFor(() => expect(calls('/work/meetings')).toHaveLength(1));
-    expect(calls('/work/meetings')[0]).toBe('/work/meetings?when=upcoming&page=1&limit=20');
+    expect(calls('/work/meetings')[0]).toBe('/work/meetings?when=upcoming&page=1&limit=10');
   });
 
   it('shows the Operation team on every row and the Sort menu only when more than one team is in view', async () => {

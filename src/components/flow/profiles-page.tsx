@@ -1,0 +1,45 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { ProfilesPage } from '@/components/profiles/profiles-page';
+import { LiveProfilesScreen } from '@/components/shifts/live-profiles';
+import { Skeleton } from '@/components/ui/feedback';
+import { homePath, useFlowRole } from '@/lib/flow/role';
+import { Tabs } from './parts';
+
+/** /profiles: Super Admin and BDT manage every profile; a Sales Leader has the live board and the manage page. Nobody else has this page. */
+export function FlowProfilesPage() {
+  const { role, loading } = useFlowRole();
+  const router = useRouter();
+  const [tab, setTab] = useState<'board' | 'manage'>('board');
+  const manages = role === 'SUPER_ADMIN' || role === 'BDT';
+  const leader = role === 'SALES_LEADER';
+  useEffect(() => {
+    if (!loading && !manages && !leader) router.replace(homePath(role));
+  }, [loading, manages, leader, role, router]);
+
+  if (!loading && manages) return <ProfilesPage />;
+  if (!loading && leader) {
+    return (
+      <>
+        <Tabs
+          label="Profiles"
+          options={[
+            { value: 'board', label: 'Board' },
+            { value: 'manage', label: 'Manage' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+        {tab === 'board' ? <LiveProfilesScreen /> : <ProfilesPage />}
+      </>
+    );
+  }
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-64 w-full" />
+    </div>
+  );
+}

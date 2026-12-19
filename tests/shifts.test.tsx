@@ -79,7 +79,7 @@ beforeEach(() => {
 });
 
 describe('landing rule', () => {
-  it('sends a Sales member with no open shift to Start shift, once', () => {
+  it('sends a Sales member with no open shift to My shift, once', () => {
     const base = { eligible: true, onShift: false, path: '/my-work', asked: false };
     expect(shouldLandOnStartShift(base)).toBe(true);
     expect(shouldLandOnStartShift({ ...base, onShift: true })).toBe(false);
@@ -91,7 +91,7 @@ describe('landing rule', () => {
   it('redirects after login and not again once the page was left', async () => {
     serve(startData());
     const first = wrap(<ShiftLanding />);
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/start-shift'));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/my-shift'));
     first.unmount();
     // Same login, page left without starting: a reload (unmount, mount) keeps the answer; only logout forgets it.
     expect(window.sessionStorage.getItem('portal-shift-asked:u1')).toBe('1');
@@ -318,7 +318,7 @@ describe('shift card', () => {
     serve(startData());
     wrap(<ShiftCard />);
     expect(await screen.findByText('Not on shift')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Start shift' }).getAttribute('href')).toBe('/start-shift');
+    expect(screen.getByRole('link', { name: 'Start shift' }).getAttribute('href')).toBe('/my-shift');
   });
 
   it('on shift: heading, held profiles, the temporary mark, release and add', async () => {

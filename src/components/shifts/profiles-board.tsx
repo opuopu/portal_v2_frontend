@@ -228,6 +228,8 @@ export function useProfilesBoard() {
   const live = useQuery({
     queryKey: SHIFT_LIVE_KEY,
     queryFn: () => api.request<BoardData>('/shifts/live'),
+    // Starting or ending a shift without a profile sends no event, so the board also looks again by itself.
+    refetchInterval: 30_000,
     enabled: ask,
     staleTime: 0,
     refetchOnWindowFocus: true,

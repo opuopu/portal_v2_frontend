@@ -24,8 +24,6 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: str
 
 import { ApiError } from '../src/lib/api';
 import { DashboardHome, SalesDashboardScreen } from '../src/components/dashboard/sales-dashboard';
-import { Nav } from '../src/components/shell/nav';
-import { WorkCountsContext } from '../src/components/notifications/unread';
 import { WorkStageSection } from '../src/components/work/sales-desk';
 import type { Access } from '../src/lib/auth/access';
 import { boxHref, homeItem, landingPath } from '../src/lib/work/dashboard';
@@ -313,29 +311,6 @@ describe('T-330 · one timer per row, no repeated profile name, badges = boxes',
     expect(deskTimer({ type: 'REQUEST_INFO', openedAt: at(-1), dueAt: at(0.5) }, now)).toEqual({ text: 'Reply due in 30 min', late: false });
     expect(deskTimer({ type: 'CLIENT_ISSUE', openedAt: at(-3), dueAt: null }, now)).toEqual({ text: 'Open 3 h', late: false });
   });
-
-  it('the Sales menu badges read the Sales count: My tickets (T-333) = Waiting on me (requestsFromOps), Issues = Client issues', () => {
-    const counts = { myWork: 9, meetings: 0, issues: 4, myTickets: null, sales: { requestsFromOps: 2, clientUpdatesDue: 5, readyToDeliver: 1, clientIssues: 1 } };
-    const zero = { myWork: 0, meetings: 0, issues: 0, myTickets: null, sales: { requestsFromOps: 0, clientUpdatesDue: 0, readyToDeliver: 0, clientIssues: 0 } };
-    const badge = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name}`) }).textContent;
-    wrap(
-      <WorkCountsContext.Provider value={counts}>
-        <Nav menu={['my-work', 'issues']} />
-      </WorkCountsContext.Provider>,
-    );
-    expect(badge('Projects')).toContain('2');
-    expect(badge('Projects')).not.toContain('9');
-    expect(badge('Issues')).toContain('1');
-    expect(badge('Issues')).not.toContain('4');
-    cleanup();
-    wrap(
-      <WorkCountsContext.Provider value={zero}>
-        <Nav menu={['my-work', 'issues']} />
-      </WorkCountsContext.Provider>,
-    );
-    expect(badge('Projects')).not.toMatch(/\d/);
-    expect(badge('Issues')).not.toMatch(/\d/);
-  });
 });
 
 describe('Sales My dashboard: /dashboard by role, the menu and the landing page', () => {
@@ -360,10 +335,6 @@ describe('Sales My dashboard: /dashboard by role, the menu and the landing page'
       expect(homeItem(a)).toBe('mine');
       expect(landingPath(a)).toBe('/dashboard');
     }
-    wrap(<Nav menu={['my-work']} home={homeItem(member)} />);
-    const labels = Array.from(document.querySelectorAll('nav a')).map((x) => x.textContent?.trim());
-    expect(labels.slice(0, 3)).toEqual(['My dashboard', 'Activity', 'Projects']);
-    expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/dashboard');
     // Operation people keep their own My dashboard; the Super Admin keeps the company Dashboard.
     expect(homeItem(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBeNull();
     expect(landingPath(acc({ canSeeSalesDesk: true, isOpsMember: true }))).toBe('/ops-desk');

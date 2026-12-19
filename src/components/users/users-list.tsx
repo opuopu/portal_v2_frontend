@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Search, Users } from 'lucide-react';
 import { Table, Th } from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
+import { Pager } from '@/components/pager';
 import { Input } from '@/components/ui/input';
 import { FilterPick } from '@/components/ui/pick-pill';
 import { EmptyCard } from '@/components/ui/feedback';
 import { FilterPills } from '@/components/ui/page';
 import { api } from '@/lib/api';
+import type { PageMeta } from '@/lib/ops/types';
 import { errorText, type OrgMe, type OrgUnitNode } from '@/lib/org/org';
 import { UserRow, type ListedUser, type UserView } from './user-row';
 
@@ -21,22 +22,25 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
   const [unit, setUnit] = useState('');
   const search = q.trim();
 
-  const list = useInfiniteQuery({
-    queryKey: ['users', view, search, unit],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams({ page: String(pageParam), limit: String(LIMIT) });
+  // Another filter starts again on page 1.
+  const filter = [view, search, unit].join('|');
+  const [at, setAt] = useState({ filter, page: 1 });
+  const page = at.filter === filter ? at.page : 1;
+
+  const list = useQuery({
+    queryKey: ['users', view, search, unit, page],
+    placeholderData: keepPreviousData,
+    queryFn: () => {
+      const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
       if (search) p.set('q', search);
       if (unit) p.set('unitId', unit);
       if (view === 'DELETED') p.set('deleted', 'true');
       else p.set('status', view);
-      return api.request<ListedUser[]>(`/users?${p.toString()}`);
+      return api.requestFull<ListedUser[], PageMeta>(`/users?${p.toString()}`);
     },
-    // The envelope meta is not passed through, so a full page means there may be another.
-    getNextPageParam: (last, all) => (last.length === LIMIT ? all.length + 1 : undefined),
   });
 
-  const rows = list.data?.pages.flat() ?? [];
+  const rows = list.data?.data ?? [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -87,11 +91,7 @@ export function UsersList({ me, units, initialQuery = '' }: { me: OrgMe; units: 
           </Table>
         </div>
       )}
-      {list.hasNextPage && (
-        <Button variant="outline" className="self-start" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-          {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
-        </Button>
-      )}
+      <Pager label="Pages of people" meta={list.data?.meta} onPage={(n) => setAt({ filter, page: n })} />
     </div>
   );
 }

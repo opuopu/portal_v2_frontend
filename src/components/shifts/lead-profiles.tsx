@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, CircleCheck, Clock, UserCheck, Users } from 'lucide-react';
 import { STAT_TINT, StatBoxes, type StatBox } from '@/components/dashboard/team-summary';
+import { Pager } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/controls';
 import { avatarTint, initialsOf } from '@/components/ui/display';
@@ -159,11 +160,23 @@ function ProfileRow({
 }
 
 const PAGE_ROWS = 20;
+const lastPage = (total: number) => Math.max(1, Math.ceil(total / PAGE_ROWS));
+/** The rows of one page; a page that is gone (a filter, a release) becomes the last one. */
+const pageOf = <T,>(rows: T[], page: number): T[] => {
+  const at = Math.min(page, lastPage(rows.length));
+  return rows.slice((at - 1) * PAGE_ROWS, at * PAGE_ROWS);
+};
 
 /** The board for both roles. The People panel and the Lead tools show only to someone who leads a team on it. */
 export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardData; /** ADR 0098: the Super Admin's Sales team filter. */ filter?: ReactNode; /** For the Super Admin, who sees every team: fold "Free, all clear" and the people who are off, and count the teams instead of naming them. */ foldFree?: boolean }) {
-  // Each list shows 20 rows and grows on request, so hundreds of profiles never make one endless page.
-  const [rows, setRows] = useState({ cover: PAGE_ROWS, held: PAGE_ROWS, free: PAGE_ROWS });
+  // Each list shows 20 rows a page, so hundreds of profiles never make one endless page.
+  const [pages, setPages] = useState({ cover: 1, held: 1, free: 1 });
+  const pagerRow = (key: 'cover' | 'held' | 'free', total: number, label: string) =>
+    total > PAGE_ROWS && (
+      <li className="px-4 py-1">
+        <Pager label={label} meta={{ page: Math.min(pages[key], lastPage(total)), limit: PAGE_ROWS, total, totalPage: lastPage(total) }} onPage={(n) => setPages((s) => ({ ...s, [key]: n }))} />
+      </li>
+    );
   const [freeOpen, setFreeOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [open, setOpen] = useState<Open>(null);
@@ -357,7 +370,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
             {showCover && (
               <Group id="board-cover" section="cover" title={COVER_TEXT.cover} hint={COVER_TEXT.coverHint} count={cover.length} tone="danger">
                 <ul aria-label={COVER_TEXT.cover} className="bg-sun pb-0.5">
-                  {cover.slice(0, rows.cover).map((row) => {
+                  {pageOf(cover, pages.cover).map((row) => {
                     const can = row.can ?? NO_ACTIONS;
                     const items: MenuItem[] = can.temporary ? [{ label: 'Temporary access', onSelect: () => setOpen({ kind: 'temporary', row }) }] : [];
                     return (
@@ -395,16 +408,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
                       />
                     );
                   })}
-                {cover.length > rows.cover && (
-                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
-                      <span>
-                        {rows.cover} of {cover.length} profiles
-                      </span>
-                      <Button type="button" variant="outline" size="sm" aria-label="Show more profiles that need someone" onClick={() => setRows((r) => ({ ...r, cover: r.cover + PAGE_ROWS }))}>
-                        Show more
-                      </Button>
-                    </li>
-                  )}
+                  {pagerRow('cover', cover.length, 'Pages of profiles that need someone')}
                 </ul>
               </Group>
             )}
@@ -415,7 +419,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
                   <p className="px-4 pb-3 text-sm text-ink-2">{COVER_TEXT.nobodyHolds}</p>
                 ) : (
                   <ul aria-label={COVER_TEXT.held} className="divide-y divide-line/70">
-                    {held.slice(0, rows.held).map((row) => {
+                    {pageOf(held, pages.held).map((row) => {
                       const can = row.can ?? NO_ACTIONS;
                       const own = !!me && row.holder?.userId === me;
                       const items: MenuItem[] = [];
@@ -460,16 +464,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
                         />
                       );
                     })}
-                  {held.length > rows.held && (
-                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
-                      <span>
-                        {rows.held} of {held.length} profiles
-                      </span>
-                      <Button type="button" variant="outline" size="sm" aria-label="Show more held profiles" onClick={() => setRows((r) => ({ ...r, held: r.held + PAGE_ROWS }))}>
-                        Show more
-                      </Button>
-                    </li>
-                  )}
+                  {pagerRow('held', held.length, 'Pages of held profiles')}
                 </ul>
                 )}
               </Group>
@@ -487,7 +482,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
                   </button>
                 ) : (
                   <ul aria-label="Free profiles" className="divide-y divide-line/70">
-                    {free.slice(0, rows.free).map((row) => {
+                    {pageOf(free, pages.free).map((row) => {
                       const can = row.can ?? NO_ACTIONS;
                       const giveFirst = !can.take && can.give;
                       const items: MenuItem[] = [];
@@ -525,16 +520,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
                         />
                       );
                     })}
-                  {free.length > rows.free && (
-                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink">
-                      <span>
-                        {rows.free} of {free.length} profiles
-                      </span>
-                      <Button type="button" variant="outline" size="sm" aria-label="Show more free profiles" onClick={() => setRows((r) => ({ ...r, free: r.free + PAGE_ROWS }))}>
-                        Show more
-                      </Button>
-                    </li>
-                  )}
+                  {pagerRow('free', free.length, 'Pages of free profiles')}
                 </ul>
                 )}
               </Group>

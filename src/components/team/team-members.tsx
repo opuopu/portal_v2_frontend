@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Paged } from '@/components/pager';
 import { Avatar, Chip } from '@/components/ui/display';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
@@ -60,8 +61,9 @@ export function TempPasswordDialog({ name, employeeId, result, onClose }: { name
 }
 
 /** Add a new person to a team or any other unit (ADR 0099): name, employee ID, optional email and designation, and, where the caller may appoint one, the role. Shows the password once. */
-export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The main action of the panel: a filled button. */ primary?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function AddTeamMember({ team, primary, startOpen, onClose }: { team: OrgUnitNode; /** The main action of the panel: a filled button. */ primary?: boolean; /** Opened from another screen: the form shows at once, without the button. */ startOpen?: boolean; /** Called when the person cancels, or closes the password after adding. */ onClose?: () => void }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const cancel = () => (setOpen(false), onClose?.());
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [employeeId, setEmployeeId] = useState('');
@@ -95,11 +97,13 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   return (
     <>
-      <Button type="button" variant={primary ? 'default' : 'outline'} size="sm" onClick={() => (add.reset(), setMode('new'), setOpen(true))}>
-        Add member
-      </Button>
+      {!startOpen && (
+        <Button type="button" variant={primary ? 'default' : 'outline'} size="sm" onClick={() => (add.reset(), setMode('new'), setOpen(true))}>
+          Add member
+        </Button>
+      )}
       {open && (
-        <Dialog title={`Add member to ${team.name}`} onClose={() => setOpen(false)}>
+        <Dialog title={`Add member to ${team.name}`} onClose={cancel}>
           {/* ADR 0077: a Lead adds a new person, or someone already in the portal who is in no team yet. */}
           <FilterPills
             label="Who to add"
@@ -112,7 +116,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
             className="mb-3"
           />
           {mode === 'existing' ? (
-            <AddMember startOpen onClose={() => setOpen(false)} unitId={team.id} unitName={team.name} headLabel={team.type !== 'DEPARTMENT' ? (leaderLabel ?? undefined) : undefined} />
+            <AddMember startOpen onClose={cancel} unitId={team.id} unitName={team.name} headLabel={team.type !== 'DEPARTMENT' ? (leaderLabel ?? undefined) : undefined} />
           ) : (
           <form
             className="space-y-3"
@@ -166,7 +170,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
               <Button type="submit" disabled={!ready || add.isPending}>
                 {add.isPending ? 'Adding…' : 'Add member'}
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              <Button type="button" variant="ghost" onClick={cancel}>
                 Cancel
               </Button>
             </div>
@@ -174,7 +178,7 @@ export function AddTeamMember({ team, primary }: { team: OrgUnitNode; /** The ma
           )}
         </Dialog>
       )}
-      {result && <TempPasswordDialog name={result.name} employeeId={result.employeeId} result={result.value} onClose={() => setResult(null)} />}
+      {result && <TempPasswordDialog name={result.name} employeeId={result.employeeId} result={result.value} onClose={() => (setResult(null), onClose?.())} />}
     </>
   );
 }
@@ -295,6 +299,8 @@ export function MembersTable({
     return <p className="rounded-lg bg-surface px-4 py-6 text-center text-sm text-ink-2">No one here yet.{canAdd ? ' Use Add member to start.' : ''}</p>;
   }
   return (
+    <Paged rows={members} size={20} label="Pages of members">
+      {(shown) => (
     <div className="rounded-lg border border-line max-sm:overflow-x-auto">
       <Table>
         <thead>
@@ -310,7 +316,7 @@ export function MembersTable({
           </tr>
         </thead>
         <tbody>
-          {members.map((m) => {
+          {shown.map((m) => {
             const label = statusLabel(m);
             const off = offToday?.has(m.userId) === true;
             const role = m.position === 'HEAD' ? HEAD_LABEL[unit.type] : POSITION_LABEL[m.position];
@@ -356,5 +362,7 @@ export function MembersTable({
         </tbody>
       </Table>
     </div>
+      )}
+    </Paged>
   );
 }

@@ -11,7 +11,6 @@ vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ status: 'authen
 const probe = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../src/lib/api', async (original) => ({ ...(await original<typeof import('../src/lib/api')>()), api: probe }));
 
-import { Nav } from '../src/components/shell/nav';
 import { OpsDeskScreen } from '../src/components/ops/ops-desk';
 import { ApiError, type ApiClient } from '../src/lib/api';
 import { OPS_DESK_KEY, deskError, lastLogText } from '../src/lib/ops/desk';
@@ -126,15 +125,6 @@ const deskClient = (over: { desk?: unknown; write?: Handler } = {}) =>
   });
 
 describe('Ops desk · who sees it', () => {
-  it('the menu shows Ops desk only when the shell says so', () => {
-    render(<Nav menu={['my-work', 'team']} />);
-    expect(screen.queryByRole('link', { name: 'Ops desk' })).toBeNull();
-    cleanup();
-    render(<Nav menu={['my-work', 'team']} desk />);
-    expect(screen.getByRole('link', { name: 'Ops desk' }).getAttribute('href')).toBe('/ops-desk');
-    expect(screen.getByRole('link', { name: 'Ops desk' }).getAttribute('aria-current')).toBe('page');
-  });
-
   it('follows the canUseOpsDesk flag of the access payload, without asking the desk route', () => {
     const access = (canUseOpsDesk?: boolean) => ({ systemRole: 'USER', menu: [], toolPermissions: [], capabilities: { canUseOpsDesk } });
     expect(seesOpsDesk(access(true))).toBe(true);

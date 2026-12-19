@@ -1,7 +1,6 @@
-import { StartShiftScreen } from '@/components/shifts/start-shift-screen';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Start shift' };
-
-export default function StartShiftPage() {
-  return <StartShiftScreen />;
+// ADR 0102: Start shift is now My shift.
+export default function Page() {
+  redirect('/my-shift');
 }

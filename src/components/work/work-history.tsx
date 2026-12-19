@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { avatarTint, Chip } from '@/components/ui/display';
@@ -8,6 +8,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
 import { api } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
+import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
@@ -37,10 +38,10 @@ import {
 /** Mine is green on the right, everyone else white on the left; the sender's side shows in the name colour and its label. */
 const BUBBLE = { mine: 'bubble-shadow bg-bubble-out', theirs: 'bubble-shadow bg-paper' } as const;
 const NAME_INK: Record<Side, string> = { SALES: 'text-chat-name-sales', OPERATION: 'text-chat-name-ops' };
-/** The bubble's shape: 8px corners, and the first of a run loses the top corner on the sender's side. */
+/** The bubble's shape: 13px corners, and 4px on the sender's side for the first of a run. */
 const shape = (mine: boolean, first: boolean) =>
-  cn('relative min-w-0 rounded-lg px-[9px] pt-1.5 pb-2 [overflow-wrap:anywhere]', first && (mine ? 'rounded-tr-none' : 'rounded-tl-none'));
-const ROW = 'flex max-w-[max(65%,260px)] gap-2';
+  cn('relative min-w-0 rounded-[13px] px-3.5 pt-2.5 pb-2.5 [overflow-wrap:anywhere]', first && (mine ? 'rounded-tr-[4px]' : 'rounded-tl-[4px]'));
+const ROW = 'flex max-w-[min(88%,680px)] gap-2.5';
 const TEXT = 'whitespace-pre-wrap text-sm leading-[1.45] text-chat-text';
 /** Room kept at the end of the last line for the copy icon and the time, which sit over it at the bottom right. */
 const META_ROOM = 78;
@@ -92,11 +93,11 @@ export const TYPED_BUBBLE = {
 } as const;
 
 /**
- * T-300 (v4 wording 3.1): the other typed bubbles keep the plain bubble and add a title. Client issue has a red
- * left edge and Request info an amber one; Daily log adds a progress bar and Meeting a card.
+ * T-300 (v4 wording 3.1): the other typed bubbles keep the plain bubble and add a title. Client issue is red
+ * all over and Request info an amber one; Daily log adds a progress bar and Meeting a card.
  */
 export const KIND_BUBBLE: Partial<Record<Item['kind'], { title: string; edge?: string; ink: string }>> = {
-  CLIENT_ISSUE: { title: 'Client issue', edge: 'border-l-4 border-l-chip-danger-ink', ink: 'text-chip-danger-ink' },
+  CLIENT_ISSUE: { title: 'Client issue', edge: 'border border-[var(--mw-issue-border)] bg-[var(--mw-issue-bg)]', ink: 'text-chip-danger-ink' },
   ASK_FEEDBACK: { title: 'Request info', edge: 'border-l-4 border-l-chip-warn-ink', ink: 'text-chip-warn-ink' },
   DAILY_LOG: { title: 'Daily log', ink: 'text-ink-2' },
   MEETING: { title: 'Meeting', ink: 'text-ink-2' },
@@ -141,13 +142,14 @@ export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']>
       {meeting.link && (
         <>
           <dt className="text-ink-2">Link</dt>
-          <dd className="min-w-0 text-ink">
+          <dd className="flex min-w-0 items-center gap-2 text-ink">
+            <ZoomLogo className="h-5 w-5" />
             {safeLink(meeting.link) ? (
-              <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+              <a href={meeting.link} target="_blank" rel="noopener noreferrer" className="min-w-0 text-brand underline underline-offset-2">
                 {meeting.link}
               </a>
             ) : (
-              meeting.link
+              <span className="min-w-0">{meeting.link}</span>
             )}
           </dd>
         </>
@@ -436,7 +438,14 @@ export const seenLineIds = (items: Item[]): Set<string> => {
  * T-333 / ADR 0070: the turn buttons (T-339: Acknowledged · Done · Clear · Sent to client), shown under the bubble of the latest
  * unanswered message. The thread pane provides it, so every history view (plain, by order) shows it in one place.
  */
-export const TurnSlot = createContext<{ itemId: string; node: ReactNode } | null>(null);
+type Slot = { itemId: string; node: ReactNode };
+export const TurnSlot = createContext<Slot | Slot[] | null>(null);
+/** What the page puts under one message: the answers, a delivery to send, a delivery to check. */
+function useSlot(itemId: string): ReactNode {
+  const slot = useContext(TurnSlot);
+  const here = (Array.isArray(slot) ? slot : slot ? [slot] : []).filter((s) => s.itemId === itemId);
+  return here.length ? here.map((s, i) => <Fragment key={i}>{s.node}</Fragment>) : null;
+}
 
 /** One item of the history: the bubble (copy icon, time), and under it whether it was seen and the turn buttons. */
 export function ItemBubble({
@@ -465,8 +474,7 @@ export function ItemBubble({
     return () => clearTimeout(t);
   }, [focused]);
   const mine = item.mine;
-  const slot = useContext(TurnSlot);
-  const turnHere = slot && slot.itemId === item.id ? slot.node : null;
+  const turnHere = useSlot(item.id);
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
   const hasStatus = item.status !== null;
@@ -540,7 +548,7 @@ export function ItemBubble({
             <ItemTicket itemId={item.id} events={events} />
           </div>
           {/* The copy icon and the time float at the bottom right, over the end of the last line. */}
-          <div className={cn(META, showBody ? 'absolute right-[9px] bottom-1.5' : 'mt-1.5 justify-end')}>
+          <div className={cn(META, showBody ? 'absolute right-3.5 bottom-2.5' : 'mt-1.5 justify-end')}>
             {copyable ? (
               <CopyIcon label="Copy for client" onCopy={() => actions.onStatus(item, 'DONE', true)} />
             ) : (
@@ -594,7 +602,7 @@ export function PortalBotBubble({ url, at }: { url: string; at: string }) {
             </a>
             <span aria-hidden className="inline-block" style={{ width: 56 }} />
           </p>
-          <p className={cn(META, 'absolute right-[9px] bottom-1.5')}>{clock(at)}</p>
+          <p className={cn(META, 'absolute right-3.5 bottom-2.5')}>{clock(at)}</p>
         </div>
       </div>
     </div>
@@ -612,8 +620,9 @@ const NOTE_ICON = {
 function QuickBubble({ item, first, actions }: { item: Item; first: boolean; actions: BubbleActions }) {
   const mine = item.mine;
   const menu = ownMenu(item, actions);
+  const turnHere = useSlot(item.id);
   return (
-    <div id={`item-${item.id}`} className={cn('group/bubble flex w-full', mine ? 'justify-end' : 'justify-start', first ? 'mt-3' : 'mt-[2px]')}>
+    <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
       <div className={cn(ROW, mine && 'flex-row-reverse')}>
         {!mine && (first ? <Avatar name={item.createdBy.fullName} /> : <span className="w-[30px] shrink-0" />)}
         <div className={cn(shape(mine, first), mine ? BUBBLE.mine : BUBBLE.theirs)}>
@@ -622,7 +631,7 @@ function QuickBubble({ item, first, actions }: { item: Item; first: boolean; act
             {item.body}
             <span aria-hidden className="inline-block" style={{ width: (item.editedAt ? META_ROOM + 44 : META_ROOM) + (menu.length ? 28 : 0) }} />
           </p>
-          <div className={cn(META, 'absolute right-[9px] bottom-1.5')}>
+          <div className={cn(META, 'absolute right-3.5 bottom-2.5')}>
             {/* ADR 0079: Edit and Delete for the author; always there on a touch screen, on hover on a desktop. */}
             {menu.length > 0 && (
               <span data-bubble-menu className="-my-1 min-[800px]:opacity-0 min-[800px]:group-hover/bubble:opacity-100 min-[800px]:focus-within:opacity-100">
@@ -635,6 +644,7 @@ function QuickBubble({ item, first, actions }: { item: Item; first: boolean; act
           </div>
         </div>
       </div>
+      {turnHere && <div className={cn('mt-2', !mine && 'ml-10')}>{turnHere}</div>}
     </div>
   );
 }

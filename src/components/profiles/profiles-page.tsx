@@ -1,23 +1,23 @@
 'use client';
 
-import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Chip, ProfileMark } from '@/components/ui/display';
 import { EmptyCard } from '@/components/ui/feedback';
-import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
+import { PageHeader } from '@/components/ui/page';
 import { FilterPick, FilterToggle } from '@/components/ui/pick-pill';
 import { SearchInput, Select } from '@/components/ui/controls';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
-import { ListFooter } from '@/components/work/list-footer';
+import { Pager } from '@/components/pager';
 import { AddProfileDialog, MoveProfileDialog, type ProfileOptions } from '@/components/profiles/add-profile';
 import { DeleteProfileDialog, RenameInline } from '@/components/profiles/profile-actions';
 import { ProfileLog } from '@/components/profiles/profile-log';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
-import { formatDateTime } from '@/lib/ops/types';
+import { formatDateTime, type PageMeta } from '@/lib/ops/types';
 import { opsTeamError } from '@/lib/ops/team';
 import { errorText, sideOfUnit, useOrgTree } from '@/lib/org/org';
 
@@ -39,7 +39,7 @@ type Row = {
 type Filters = { teamId: string; unassigned: boolean; noProjects: boolean; q: string };
 type AssignResult = { moved: { id: string }[]; alreadyHere: { id: string }[]; linkedProjects: number };
 
-const LIMIT = 50;
+const LIMIT = 20;
 const assignSummary = (r: AssignResult) =>
   [`Assigned ${r.moved.length}`, r.alreadyHere.length ? `Already there ${r.alreadyHere.length}` : '', r.linkedProjects ? `${r.linkedProjects} projects linked` : '']
     .filter(Boolean)
@@ -93,6 +93,11 @@ export function ProfilesPage() {
   const allowed = access.data?.capabilities?.canManageProfiles;
   const [draft, setDraft] = useState('');
   const [f, setF] = useState<Filters>({ teamId: '', unassigned: false, noProjects: false, q: '' });
+  // The list follows the typing, a moment after the last key.
+  useEffect(() => {
+    const t = setTimeout(() => setF((x) => (x.q === draft.trim() ? x : { ...x, q: draft.trim() })), 300);
+    return () => clearTimeout(t);
+  }, [draft]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
@@ -113,22 +118,23 @@ export function ProfilesPage() {
   const canSetOpsTeam = opt.data?.canSetOpsTeam ?? false;
   const opsTeams: Team[] = (tree.data?.units ?? []).filter((u, _, all) => u.type === 'TEAM' && u.isActive && sideOfUnit(all, u.id) === 'OPERATION').map((u) => ({ id: u.id, name: u.name }));
 
-  const list = useInfiniteQuery({
-    queryKey: ['profiles-manage', f],
+  // Another filter starts again on page 1.
+  const [at, setAt] = useState({ f, page: 1 });
+  const page = at.f === f ? at.page : 1;
+  const list = useQuery({
+    queryKey: ['profiles-manage', f, page],
+    placeholderData: keepPreviousData,
     enabled: !!allowed,
-    initialPageParam: '',
-    queryFn: ({ pageParam }) => {
-      const q = new URLSearchParams({ limit: String(LIMIT) });
+    queryFn: () => {
+      const q = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
       if (f.teamId) q.set('teamId', f.teamId);
       if (f.unassigned) q.set('unassigned', '1');
       if (f.noProjects) q.set('noProjects', '1');
       if (f.q) q.set('q', f.q);
-      if (pageParam) q.set('cursor', pageParam);
-      return api.requestFull<Row[], { nextCursor: string | null }>(`/profiles/manage?${q}`);
+      return api.requestFull<Row[], PageMeta>(`/profiles/manage?${q}`);
     },
-    getNextPageParam: (last) => last.meta?.nextCursor ?? undefined,
   });
-  const rows = list.data?.pages.flatMap((p) => p.data ?? []) ?? [];
+  const rows = list.data?.data ?? [];
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['profile-options'] });
@@ -175,7 +181,6 @@ export function ProfilesPage() {
   return (
     <section className="space-y-5">
       <PageHeader
-        back={BACK_TO_MORE}
         title="Profiles"
         subtitle={seesFree ? 'Every Sales profile and its team. Names must match the KAM sheet.' : "Your team's Sales profiles. Names must match the KAM sheet."}
         actions={
@@ -291,7 +296,8 @@ export function ProfilesPage() {
           </Table>
         </div>
       )}
-      <ListFooter hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage || (list.isPending && !!allowed)} failed={list.isError && rows.length > 0} onMore={() => void list.fetchNextPage()} />
+      {list.isPending && !!allowed && <p className="text-sm text-ink-2">Loading…</p>}
+      <Pager label="Pages of profiles" meta={list.data?.meta} onPage={(n) => setAt({ f, page: n })} />
 
       {adding && opt.data && <AddProfileDialog options={opt.data} onClose={() => setAdding(false)} onDone={(text) => (setAdding(false), setNotice(text), refresh())} />}
       {moving && (

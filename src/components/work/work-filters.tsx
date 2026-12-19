@@ -49,7 +49,7 @@ export function MultiSelect({
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 text-left text-sm text-ink"
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 text-left text-sm text-ink"
       >
         <span className="truncate">{names.length ? names.join(', ') : allLabel}</span>
         <ChevronDown aria-hidden className={cn('h-4 w-4 shrink-0 text-ink-2', open && 'rotate-180')} />

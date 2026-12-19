@@ -61,6 +61,14 @@ export const phrasesFor = (list: PhraseList | undefined, side: Side | null, stag
   return actions.filter((p) => !p.stages || (!!stage && p.stages.includes(stage)));
 };
 
+/**
+ * Version 2 (ADR 0102): two quick replies a side, no more. The server keeps its full list, because a phrase's index is
+ * its id. Sales: "Any update for the client?", "Client approved, please continue". Operation: "Working on it, update
+ * soon", "Need more info from the client".
+ */
+const SHOWN_PHRASES: Record<Side, readonly number[]> = { SALES: [0, 3], OPERATION: [0, 3] };
+export const shownPhrases = (phrases: QuickPhrase[], side: Side | null): QuickPhrase[] => (side ? phrases.filter((p) => SHOWN_PHRASES[side].includes(p.index)) : []);
+
 // ───────── Header ─────────
 
 /** "Late by 3 d", from the server's day count. */

@@ -43,8 +43,8 @@ export const SEARCH_TEXT = {
   notFound: 'Project not found. Check the link, or search for it.',
   /** T-334 / ADR 0071 §6: the server's 403 code when a Sales member does not hold the project's profile. */
   notHeldCode: 'PROFILE_NOT_HELD',
-  notHeldFallback: 'Someone else holds this profile — take the profile to open.',
-  openLiveProfiles: 'Go to Live profiles',
+  notHeldFallback: 'This client is on a profile you do not hold. Find the profile in My shift to take it.',
+  openMyShift: 'Open My shift',
   takeOver: 'Take over',
   takeProfile: 'Take profile',
   needClient: 'Enter the Client User ID',

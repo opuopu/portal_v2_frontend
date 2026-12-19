@@ -26,7 +26,7 @@ export function activityKind(type: string): ActivityKind {
   if (type === 'WORK_WAITING' || type === 'UPDATE_WAITING' || type.startsWith('DEADLINE_')) return 'waiting';
   if (type === 'UPDATE_SHEET_CREATED') return 'message';
   if (type.startsWith('MEETING_')) return 'meeting';
-  if (type.startsWith('ISSUE_')) return 'issue';
+  if (type.startsWith('ISSUE_') || type === 'ISSUES_OPEN') return 'issue';
   if (type.startsWith('PROJECT_') || type === 'MAINTENANCE_PROJECT_CREATED') return 'project';
   if (type === 'CHAT_MENTION') return 'mention';
   return 'other';

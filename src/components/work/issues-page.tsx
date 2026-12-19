@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink, Flag } from 'lucide-react';
+import { ExternalLink, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -9,13 +9,17 @@ import { cn } from '@/lib/utils';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pager } from '@/components/pager';
 import type { PageMeta } from '@/lib/ops/types';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { invalidateFlow } from '@/lib/flow/keys';
+import { orderPath } from '@/lib/flow/old-links';
 import { ProjectChips } from '@/components/work/kam-parts';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
-import { FilterPills, PageHeader } from '@/components/ui/page';
-import { ChangeStatusDialog } from '@/components/work/work-dialogs';
+import { Tabs } from '@/components/flow/parts';
+import { PageHeader } from '@/components/ui/page';
+import { ChangeStatusDialog, RaiseIssueForm } from '@/components/work/work-dialogs';
+import { isSales, useFlowRole } from '@/lib/flow/role';
 import { IssueThumbs } from '@/components/work/issue-files';
 import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components/work/project-date-filters';
 import { Dialog } from '@/components/ui/dialog';
@@ -24,74 +28,101 @@ import { TeamFilter } from '@/components/work/work-filters';
 import { SideFilters } from '@/components/work/side-filters';
 import { useWorkFilters } from '@/lib/work/filters';
 import { useSideFilters } from '@/lib/work/side-filters';
-import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, projectLine, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
+import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
 
-type Filter = 'open' | 'resolved' | 'all';
+type Filter = 'open' | 'resolved';
 
 const TONE: Record<string, 'danger' | 'new' | 'done' | 'neutral'> = { OPEN: 'danger', DISPUTE: 'danger', WIP: 'new', RESOLVED: 'done', CANCELLED: 'neutral' };
 
-const LIMIT = 20;
+const LIMIT = 10;
 /** A deep link looks through this many pages for its row at most. */
 const FIND_PAGES = 25;
 const NO_MORE = { hasNextPage: false, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => undefined };
 
-/** One issue as a table row. Everything else is in the details dialog. */
-function IssueTableRow({ issue, onOpen, side, showTeam, highlight }: { issue: IssueRow; onOpen: (i: IssueRow) => void; side: Side | null; showTeam: boolean; highlight: boolean }) {
-  const team = showTeam ? teamLabel(side, issue.project?.operationTeam, issue.project?.salesTeam) : '';
-  const files = issue.files?.length ?? 0;
+const DAY = 86_400_000;
+/** "Today", "1 day", "5 days": how long an open issue has waited. */
+export const ageText = (iso: string, now = Date.now()): string => {
+  const days = Math.max(0, Math.floor((now - new Date(iso).getTime()) / DAY));
+  return days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`;
+};
+
+/** One issue as a table row; the whole row opens the details. */
+function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; onOpen: (i: IssueRow) => void; side: Side | null; highlight: boolean }) {
+  const team = teamLabel(side, issue.project?.operationTeam, issue.project?.salesTeam);
+  const resolved = issue.status === 'RESOLVED';
+  const open = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
+    onOpen(issue);
+  };
   return (
-    <Tr id={`row-${issue.id}`} className={cn('h-auto align-top', highlight && 'ring-2 ring-inset ring-brand/40')}>
+    <Tr id={`row-${issue.id}`} onClick={open} className={cn('h-auto cursor-pointer align-top', highlight && 'ring-2 ring-inset ring-brand/40')}>
       <Td className="py-3">
-        <span className="flex items-center gap-3">
-          <span aria-hidden className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]', issue.status === 'RESOLVED' ? 'bg-chip-done-bg text-chip-done-ink' : 'bg-chip-warn-bg text-chip-warn-ink')}>
-            <Flag className="h-[18px] w-[18px]" />
-          </span>
-          <span className="font-semibold text-ink">{issue.reasonLabel}</span>
-        </span>
+        <button type="button" className="text-left font-semibold text-ink hover:underline" onClick={() => onOpen(issue)}>
+          {issue.reasonLabel}
+        </button>
       </Td>
       <Td className="py-3">
         <div className="text-ink [overflow-wrap:anywhere]" title={issue.project?.name ?? undefined}>
           <span className="font-semibold">{issue.project?.clientName || issue.project?.name || 'No project'}</span>
-          {issue.project?.clientName && issue.project.profileName && <span className="text-ink-2"> || {issue.project.profileName}</span>}
+          {issue.project?.orderNumber && <span className="block text-xs text-ink-2">{issue.project.orderNumber}</span>}
         </div>
-        {team && <div className="text-xs text-ink-2">{team}</div>}
-        <ProjectChips p={issue.project} side={side} className="mt-1" />
       </Td>
-      <Td className="py-3">
-        <div className="text-ink">{issue.raisedBy.fullName}</div>
-        <div className="text-xs text-ink-2">{dayAndClock(issue.createdAt)}</div>
+      <Td className="py-3 text-ink-2">{team || '-'}</Td>
+      <Td className="py-3 text-ink">{issue.raisedBy.fullName}</Td>
+      <Td className="py-3 text-ink-2">
+        {resolved ? (
+          <>
+            {issue.resolvedBy ? `By ${issue.resolvedBy.fullName}` : 'Resolved'}
+            {issue.resolvedAt && <span className="block text-xs">{dayAndClock(issue.resolvedAt)}</span>}
+          </>
+        ) : (
+          ageText(issue.createdAt)
+        )}
       </Td>
       <Td className="py-3">
         <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
-      </Td>
-      <Td className="py-3 text-ink-2" aria-label={`${files} files`}>
-        {files}
-        <span className="md:hidden">{files === 1 ? ' file' : ' files'}</span>
-      </Td>
-      <Td className="py-3 text-right">
-        <Button type="button" variant="outline" size="sm" onClick={() => onOpen(issue)}>
-          View details
-        </Button>
       </Td>
     </Tr>
   );
 }
 
 /** ADR 0089: the full issue: description, attachments, proof, activity and the actions. */
-function IssueDetails({ issue, onClose, onChange, side }: { issue: IssueRow; onClose: () => void; onChange: (i: IssueRow) => void; side: Side | null }) {
+function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: IssueRow; onClose: () => void; onChange: (i: IssueRow) => void; onStarted: () => void; side: Side | null }) {
   const resolved = issue.status === 'RESOLVED';
+  // ADR 0102 §16: Start work is one button and no form. A member has only that; the Leader or Manager also changes the status.
+  const canChange = !!issue.canChangeStatus && !(issue.statusChoices?.length === 1 && issue.statusChoices[0] === 'WIP');
+  const canStart = issue.status === 'OPEN' && !!issue.statusChoices?.includes('WIP');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const start = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.request(`/issues/${issue.id}/status`, { method: 'POST', body: { status: 'WIP', note: 'Started work', version: issue.version, attachments: [] } });
+      onStarted();
+    } catch (e) {
+      setError(e instanceof ApiError && e.status !== 500 && e.message ? e.message : "Couldn't save. Try again.");
+      setBusy(false);
+    }
+  };
   return (
-    <Dialog wide title={issue.reasonLabel} subtitle={issue.project?.name || projectLine(issue.project)} onClose={onClose}>
+    <Dialog wide title={issue.reasonLabel} subtitle={[issue.project?.clientName || issue.project?.name, issue.project?.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
           <ProjectChips p={issue.project} side={side} />
-          {issue.project && <span className="text-sm text-ink-2">{projectLine(issue.project)}</span>}
+          {issue.project?.profileName && <span className="text-sm text-ink-2">{issue.project.profileName}</span>}
         </div>
         <section className="flex flex-col gap-1">
           <h3 className="text-xs font-medium text-ink-2">Description</h3>
           <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
         </section>
+        {issue.resolvedNote && (
+          <section className="flex flex-col gap-1">
+            <h3 className="text-xs font-medium text-ink-2">What was done</h3>
+            <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.resolvedNote}</p>
+          </section>
+        )}
         <IssueThumbs files={issue.files} />
         <section className="flex flex-col gap-1">
           <h3 className="text-xs font-medium text-ink-2">Activity</h3>
@@ -111,20 +142,41 @@ function IssueDetails({ issue, onClose, onChange, side }: { issue: IssueRow; onC
           <div className="flex flex-wrap justify-end gap-2">
             {issue.project && (
               <Button asChild variant="soft" size="sm">
-                <Link href={`/my-work?project=${issue.project.id}`}>
+                <Link href={orderPath(issue.project.id, {})}>
                   <ExternalLink aria-hidden className="h-3.5 w-3.5" />
-                  Open project
+                  Open conversation
                 </Link>
               </Button>
             )}
-            {issue.canChangeStatus && (
-              <Button type="button" size="sm" onClick={() => onChange(issue)}>
+            {canChange && (
+              <Button type="button" variant={canStart ? 'soft' : undefined} size="sm" disabled={busy} onClick={() => onChange(issue)}>
                 Change status
+              </Button>
+            )}
+            {canStart && (
+              <Button type="button" size="sm" disabled={busy} onClick={() => void start()}>
+                {busy ? 'Saving…' : 'Start work'}
               </Button>
             )}
           </div>
         )}
+        {error && (
+          <p role="alert" className="text-right text-sm text-late">
+            {error}
+          </p>
+        )}
       </div>
+    </Dialog>
+  );
+}
+
+/** Sales: pick the order's project, then say what is wrong. */
+function RaiseIssue({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [project, setProject] = useState<PickedProject | null>(null);
+  if (project) return <RaiseIssueForm projectId={project.id} projectName={project.label} onClose={onClose} onDone={onDone} />;
+  return (
+    <Dialog title="Raise an issue" subtitle="Find the order first." onClose={onClose}>
+      <ProjectFilter value={project} onChange={setProject} />
     </Dialog>
   );
 }
@@ -191,6 +243,12 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
     NO_MORE,
     f.ready,
   );
+  // The order's next step and the dashboards read the issue's status too.
+  const issueChanged = () => {
+    void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    invalidateFlow(qc);
+  };
   const pickFilter = (v: Filter) => {
     setFilter(v);
     setPage(1);
@@ -202,75 +260,94 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
   const pills: { value: Filter; label: string; count?: number; tone?: 'danger' }[] = [
     { value: 'open', label: 'Open', count: counts?.open, tone: 'danger' },
     { value: 'resolved', label: 'Resolved', count: counts?.resolved },
-    { value: 'all', label: 'All' },
   ];
+  const { role } = useFlowRole();
+  const [showFilters, setShowFilters] = useState(!!(teamId || salesTeamId));
+  const [raising, setRaising] = useState(false);
+  // The rarely used filters sit behind one button. The button says how many are on.
+  const activeFilters = (picked ? 1 : 0) + (from || to ? 1 : 0) + (sf.on ? (sf.active ? 1 : 0) : f.teamIds.length > 0 ? 1 : 0) + (linked || salesLinked ? 1 : 0);
   return (
-    <section ref={top} className="min-h-[calc(100dvh-var(--shell-top)-4rem)] scroll-mt-4 text-ink">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+    <section ref={top} className="scroll-mt-4 text-ink">
+      <div className="flex w-full flex-col gap-4">
         <PageHeader
           title="Issues"
-          subtitle={projectId ? 'Problems raised on this project.' : sf.on ? 'Problems raised on every project.' : 'Problems raised on your projects.'}
+          subtitle={projectId ? 'Problems raised on this project.' : 'Problems raised on orders.'}
           actions={
-            projectId ? (
-              <Button asChild variant="outline" size="sm">
-                <Link href="/issues">All projects</Link>
+            <>
+              {projectId && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/issues">All projects</Link>
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+                <SlidersHorizontal aria-hidden className="h-4 w-4" />
+                Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
               </Button>
-            ) : undefined
+              {isSales(role) && (
+                <Button type="button" size="sm" onClick={() => setRaising(true)}>
+                  Raise an issue
+                </Button>
+              )}
+            </>
           }
         />
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <FilterPills label="Filter" options={pills} value={filter} onChange={pickFilter} />
-          {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
-          {!sf.on && f.teams.length > 0 && (
-            <div className="w-full sm:w-64">
-              <TeamFilter
-                teams={f.teams}
-                selected={f.teamIds}
-                onChange={(ids) => {
-                  f.setTeamIds(ids);
+        <div className="-mb-4">
+          <Tabs label="Filter" options={pills} value={filter} onChange={pickFilter} />
+        </div>
+        {showFilters && (
+          <div className="flex flex-col gap-3 rounded-xl bg-paper p-4 shadow-card" role="search" aria-label="Issue filters">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+              {sf.on && <SideFilters state={sf} onChange={() => setPage(1)} />}
+              {!sf.on && f.teams.length > 0 && (
+                <div className="w-full sm:w-64">
+                  <TeamFilter
+                    teams={f.teams}
+                    selected={f.teamIds}
+                    onChange={(ids) => {
+                      f.setTeamIds(ids);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+              )}
+              <div className="w-full sm:w-72">
+                <ProjectFilter
+                  value={picked}
+                  onChange={(p) => {
+                    setPicked(p);
+                    setPage(1);
+                  }}
+                />
+              </div>
+              <DateRangeFilter
+                from={from}
+                to={to}
+                onChange={(a, b) => {
+                  setFrom(a);
+                  setTo(b);
                   setPage(1);
                 }}
               />
             </div>
-          )}
-          {(linked || salesLinked) && (
-            <p className="text-sm text-ink-2">
-              {'Showing one team · '}
-              <button
-                type="button"
-                onClick={() => {
-                  setLinkedOff(true);
-                  setPage(1);
-                  // The linked Sales team may also sit in the team filter: take it off there too, or nothing would change.
-                  if (salesTeamId && f.teamIds.length === 1 && f.teamIds[0] === salesTeamId) f.setTeamIds([]);
-                }}
-                className="font-semibold underline"
-              >
-                Show all
-              </button>
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="w-full sm:w-72">
-            <ProjectFilter
-              value={picked}
-              onChange={(p) => {
-                setPicked(p);
-                setPage(1);
-              }}
-            />
+            {(linked || salesLinked) && (
+              <p className="text-sm text-ink-2">
+                {'Showing one team · '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkedOff(true);
+                    setPage(1);
+                    // The linked Sales team may also sit in the team filter: take it off there too, or nothing would change.
+                    if (salesTeamId && f.teamIds.length === 1 && f.teamIds[0] === salesTeamId) f.setTeamIds([]);
+                  }}
+                  className="font-semibold underline"
+                >
+                  Show all
+                </button>
+              </p>
+            )}
           </div>
-          <DateRangeFilter
-            from={from}
-            to={to}
-            onChange={(a, b) => {
-              setFrom(a);
-              setTo(b);
-              setPage(1);
-            }}
-          />
-        </div>
+        )}
         {!f.ready || q.isLoading ? (
           <div className="flex flex-col gap-3" role="status" aria-label="Loading…">
             <Skeleton className="h-16 rounded-xl" />
@@ -284,22 +361,20 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
           </div>
         ) : (
           <div aria-busy={q.isPlaceholderData} className={cn('relative overflow-x-auto rounded-xl bg-paper shadow-card', q.isPlaceholderData && 'opacity-60')}>
-            <Table aria-label="Issues" className="md:min-w-[760px] max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-3 max-md:[&_tr]:py-2 max-md:[&_td]:border-0 max-md:[&_td]:py-1 max-md:[&_td:nth-child(-n+3)]:basis-full">
+            <Table aria-label="Issues" className="md:min-w-[760px] max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-3 max-md:[&_tr]:py-2 max-md:[&_td]:border-0 max-md:[&_td]:py-1 max-md:[&_td:nth-child(-n+2)]:basis-full">
               <thead>
                 <tr>
-                  <Th>Type</Th>
-                  <Th>Project</Th>
+                  <Th>Issue</Th>
+                  <Th>Client</Th>
+                  <Th>Team</Th>
                   <Th>Raised by</Th>
+                  <Th>Reply or age</Th>
                   <Th>Status</Th>
-                  <Th>Files</Th>
-                  <Th>
-                    <span className="sr-only">Details</span>
-                  </Th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((i) => (
-                  <IssueTableRow key={i.id} issue={i} onOpen={setViewing} side={f.me.data?.sides?.[0] ?? null} showTeam={f.multiTeam} highlight={lit === i.id} />
+                  <IssueTableRow key={i.id} issue={i} onOpen={setViewing} side={f.me.data?.sides?.[0] ?? null} highlight={lit === i.id} />
                 ))}
               </tbody>
             </Table>
@@ -307,11 +382,20 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
         )}
         <Pager meta={q.data?.meta} onPage={goTo} />
       </div>
+      {raising && <RaiseIssue onClose={() => setRaising(false)} onDone={() => {
+        setRaising(false);
+        void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
+        void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+      }} />}
       {viewing && (
         <IssueDetails
           issue={viewing}
           side={f.me.data?.sides?.[0] ?? null}
           onClose={() => setViewing(null)}
+          onStarted={() => {
+            setViewing(null);
+            issueChanged();
+          }}
           onChange={(i) => {
             setViewing(null);
             setEditing(i);
@@ -324,8 +408,7 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
           onClose={() => setEditing(null)}
           onDone={() => {
             setEditing(null);
-            void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
-            void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+            issueChanged();
           }}
         />
       )}

@@ -17,10 +17,9 @@ vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: vi.fn(async 
 import { api, ApiError } from '../src/lib/api';
 import { uploadAttachment } from '../src/lib/update-sheet/files';
 import { MyTasksScreen } from '../src/components/work/my-tasks-screen';
-import { Nav } from '../src/components/shell/nav';
 import { invalidateStageChange, invalidateTicketChange } from '../src/lib/realtime/holder-events';
 import { MY_TASKS_KEY, canSubmitForQc, type MyTask, type MyTasks } from '../src/lib/work/my-tasks';
-import { isOperationUser, seesMyDashboard, seesMyTasks, type Access } from '../src/lib/auth/access';
+import { seesMyTasks, type Access } from '../src/lib/auth/access';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -236,29 +235,6 @@ describe('Submit for QC', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // One Delivery post in all; the submit was tried three times.
     expect(posts()).toEqual(['/work/projects/p1/items', '/work/orders/o1/submit-qc', '/work/orders/o1/submit-qc', '/work/orders/o1/submit-qc']);
-  });
-});
-
-describe('My tasks menu item (T-323: it moved into My dashboard)', () => {
-  const labels = () => screen.getAllByRole('link').map((a) => a.textContent);
-  const access = (capabilities: Access['capabilities']): Access => ({ systemRole: 'USER', menu: ['my-work', 'team'], toolPermissions: [], capabilities });
-  /** The menu as the shell renders it, from the access payload alone. */
-  const Menu = ({ a }: { a: Access }) => <Nav menu={a.menu} desk={seesMyDashboard(a)} ops={isOperationUser(a)} />;
-
-  it('is gone: an Ops member gets My dashboard first and My tickets, without asking /work/my-tasks', () => {
-    wrap(<Menu a={access({ isOpsMember: true })} />);
-    expect(labels()).toEqual(['My dashboard', 'Activity', 'Projects', 'Meetings', 'Team']);
-    expect(screen.getByRole('link', { name: 'My dashboard' }).getAttribute('href')).toBe('/ops-desk');
-    expect(screen.getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/my-work');
-    expect(request).not.toHaveBeenCalledWith('/work/my-tasks');
-  });
-
-  it('leaves the menu as it was when the flag is false or missing', () => {
-    expect(seesMyTasks(access({ isOpsMember: false }))).toBe(false);
-    expect(seesMyTasks(access({}))).toBe(false);
-    expect(seesMyTasks(undefined)).toBe(false);
-    wrap(<Menu a={access({ isOpsMember: false })} />);
-    expect(labels()).toEqual(['Activity', 'My Work', 'Meetings', 'Team']);
   });
 });
 

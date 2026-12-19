@@ -406,13 +406,13 @@ describe('settings and manifest (T-211)', () => {
   it('the manifest names the app Portal with icons and the brand theme colour', async () => {
     const { default: manifest } = await import('../src/app/manifest');
     const m = manifest();
-    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#f4f6ff' });
+    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#1b3f14' });
     expect(m.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512', '512x512']);
     const fs = await import('fs');
     const path = await import('path');
     for (const f of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) expect(fs.existsSync(path.join(process.cwd(), 'public', 'icons', f))).toBe(true);
     const css = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8');
-    expect(css).toMatch(/--side: #dbe4ff;/);
+    expect(css).toMatch(/--side: #1b3f14;/);
   });
 });
 
@@ -506,6 +506,11 @@ describe('Activity rows and system notices (T-218)', () => {
       expect(line.what, type).not.toBe('');
       expect(line.what, type).not.toMatch(/_/);
     }
+    const { noticeHref } = await import('../src/lib/realtime/work-notice');
+    const open = { type: 'ISSUES_OPEN', payload: { text: "20 issues are open and 10 in WIP. Don't forget to close them." } };
+    expect(activityLine(open)).toEqual({ who: 'Portal', what: open.payload.text });
+    expect(activityKind('ISSUES_OPEN')).toBe('issue');
+    expect(noticeHref(open)).toBe('/issues');
     expect(activityLine({ type: 'PROJECT_TEAM_CHANGED', payload: {} })).toEqual({ who: 'KAM sheet', what: 'assigned a new project to your team' });
     expect(activityLine({ type: 'PROJECT_BULK_ASSIGNED', payload: { count: 7 } }).what).toBe('assigned 7 new projects to your team');
     expect(activityLine({ type: 'CHAT_MENTION', payload: { senderName: 'Nadia', preview: 'look here' } })).toEqual({ who: 'Nadia', what: 'mentioned you' });

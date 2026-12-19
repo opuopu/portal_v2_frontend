@@ -140,14 +140,18 @@ describe('composer types for Operation', () => {
     expect(pickerTypes('OPERATION', { qcWaiting: true })).not.toContain('QC_PASS');
   });
 
-  it('sends a member Draft to QC as a Draft work update, and a Lead posts it straight', async () => {
+  it('posts a Draft straight to Sales, and a member Delivery goes to QC first while a Lead posts it straight', async () => {
     const onPost = vi.fn(async (_input: unknown) => {});
     const { unmount } = panel({ onPost });
     fireEvent.click(screen.getByRole('radio', { name: 'Draft' }));
-    expect(screen.getByText(/Your Lead checks it first/)).toBeTruthy();
+    expect(screen.getByText(/Goes straight to/)).toBeTruthy();
+    expect(screen.queryByText(/Your Lead checks it first/)).toBeNull();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'First draft of the homepage' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send to QC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(expect.objectContaining({ kind: 'WORK_UPDATE', updateType: 'DRAFT' })));
+    fireEvent.click(screen.getByRole('radio', { name: 'Delivery' }));
+    expect(screen.getByText(/Your Lead checks it first/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send to QC' })).toBeTruthy();
     unmount();
     panel({ lead: true });
     fireEvent.click(screen.getByRole('radio', { name: 'Delivery' }));
@@ -155,7 +159,7 @@ describe('composer types for Operation', () => {
     expect(screen.getByRole('button', { name: 'Post update' })).toBeTruthy();
   });
 
-  it('passes QC only with all three ticks, and sends back only with notes', async () => {
+  it('passes QC only with all four ticks, and sends back only with notes', async () => {
     const onAction = vi.fn<(a: QcAction) => Promise<void>>(async () => {});
     panel({ lead: true, qcWaiting: true, onAction });
     fireEvent.click(screen.getByRole('radio', { name: 'QC pass' }));
@@ -165,7 +169,7 @@ describe('composer types for Operation', () => {
     expect(pass.disabled).toBe(false);
     fireEvent.click(pass);
     await waitFor(() =>
-      expect(onAction).toHaveBeenCalledWith({ type: 'QC_PASS', checklist: { matchesInstructionSheet: true, meetingActionItemsDone: true, filesAttached: true } }),
+      expect(onAction).toHaveBeenCalledWith({ type: 'QC_PASS', checklist: { matchesRequest: true, linksWork: true, checkedDevices: true, messageClear: true } }),
     );
     cleanup();
 

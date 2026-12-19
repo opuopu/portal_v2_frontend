@@ -263,7 +263,7 @@ export function CancelMeetingDialog({ meetingId, onClose, onDone }: { meetingId:
 /** Change an issue's status. A note is required. */
 export function ChangeStatusDialog({ issue, onClose, onDone }: { issue: IssueRow; onClose: () => void; onDone: () => void }) {
   const choices = issue.statusChoices?.length ? issue.statusChoices : ISSUE_STATUSES.filter((s) => s !== issue.status);
-  const [status, setStatus] = useState<IssueStatus>(choices[0]);
+  const [status, setStatus] = useState<IssueStatus>(choices.includes('RESOLVED') ? 'RESOLVED' : choices[0]);
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);

@@ -1,0 +1,162 @@
+/* Version 2 pieces, from docs/03-design/version-2-reference.css. Class names carry an f- in front. Colours come only from the tokens in globals.css. */
+
+/* Page head */
+.f-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 20px; }
+.f-head p { margin-top: 4px; max-width: 92ch; color: var(--muted); }
+.f-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.f-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--link); font-weight: 500; }
+.f-back:hover { text-decoration: underline; }
+.f-small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+
+/* The flow card */
+.f-flow { margin-bottom: 18px; padding: 26px 14px 16px; border-radius: 14px; background: var(--pine); color: var(--card); }
+.f-flow-steps { display: flex; align-items: flex-start; overflow-x: auto; padding-bottom: 4px; }
+.f-flow-steps li { position: relative; flex: 1 1 0; min-width: 112px; }
+.f-flow-steps li::before { content: ''; position: absolute; top: 30px; left: -50%; width: 100%; height: 3px; background: var(--flow-line); }
+.f-flow-steps li:first-child::before { display: none; }
+.f-flow-steps a { position: relative; z-index: 1; display: block; padding: 5px 4px 8px; border-radius: 10px; text-align: center; }
+.f-flow-steps b { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 9px; border-radius: 50%; background: var(--card); color: var(--pine); font-size: 21px; font-weight: 600; transition: transform 0.15s; }
+.f-flow-steps a:hover b { transform: scale(1.07); }
+.f-flow-steps .end b { background: var(--flow-end); color: var(--flow-end-ink); }
+.f-flow-steps .zero b { background: var(--flow-zero); color: var(--flow-zero-ink); }
+.f-flow-steps span { font-size: 13px; color: var(--flow-text); }
+.f-flow-pills { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 12px 10px 0; padding-top: 14px; border-top: 1px solid var(--flow-rule); }
+.f-flow-pills a { padding: 5px 14px; border-radius: 20px; background: var(--flow-pill); font-size: 13.5px; }
+.f-flow-pills a:hover { background: var(--flow-pill-hover); }
+.f-flow-pills b { font-weight: 600; }
+.f-flow-pills .R, .f-flow-pills .R:hover { background: var(--card); color: var(--late); }
+.f-flow-pills .Y, .f-flow-pills .Y:hover { background: var(--amber); color: var(--amber-ink); }
+.f-flow-pills .zero { color: var(--flow-zero-ink); }
+.f-flow a:focus-visible { outline: 3px solid var(--amber); outline-offset: -1px; }
+
+/* The handoff line */
+.f-rail { display: flex; overflow-x: auto; padding: 5px 0 2px; }
+.f-rail li { position: relative; flex: 1 1 0; min-width: 88px; padding: 0 5px; text-align: center; font-size: 13px; }
+.f-rail li::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 3px; background: var(--rail-line); }
+.f-rail li:first-child::before { display: none; }
+.f-rail .done::before, .f-rail .now::before { background: var(--leaf); }
+.f-dot { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: 33px; height: 33px; margin: 0 auto 7px; border: 3px solid var(--rail-line); border-radius: 50%; background: var(--card); font-size: 11.5px; font-weight: 600; }
+.f-dot svg { width: 16px; height: 16px; }
+.f-rail .done .f-dot { border-color: var(--leaf); background: var(--leaf); color: var(--card); }
+.f-rail .now .f-dot { border-color: var(--amber); background: var(--amber); color: var(--amber-ink); box-shadow: 0 0 0 5px var(--amber-halo); }
+.f-rail b { display: block; font-weight: 500; color: var(--muted); }
+.f-rail .done b, .f-rail .now b { color: var(--ink); }
+.f-rail .now b { font-weight: 600; }
+.f-rail small { display: block; overflow-wrap: anywhere; font-size: 12.5px; color: var(--muted); }
+/* One slim row: a small dot with the step's name beside it. */
+.f-rail.slim { align-items: center; padding: 3px; }
+.f-rail.slim li { display: flex; flex: 1 0 auto; align-items: center; gap: 6px; min-width: 0; padding: 0 8px 0 0; text-align: left; font-size: 12.5px; white-space: nowrap; }
+.f-rail.slim li::before { display: none; }
+.f-rail.slim li:not(:last-child)::after { content: ''; flex: 1 1 10px; min-width: 10px; height: 3px; border-radius: 2px; background: var(--rail-line); }
+.f-rail.slim li:last-child { flex: none; padding-right: 0; }
+.f-rail.slim .done::after { background: var(--leaf); }
+.f-rail.slim .f-dot { width: 20px; height: 20px; margin: 0; border-width: 2px; font-size: 10.5px; }
+.f-rail.slim .f-dot svg { width: 11px; height: 11px; }
+.f-rail.slim .now .f-dot { box-shadow: 0 0 0 3px var(--amber-halo); }
+
+/* Eight small bars */
+.f-mini { display: flex; gap: 3px; width: 118px; margin: 4px 0 5px; }
+.f-mini i { flex: 1; height: 6px; border-radius: 3px; background: var(--track); }
+.f-mini .done { background: var(--leaf); }
+.f-mini .now { background: var(--amber); }
+
+/* Chips */
+.f-chip { display: inline-flex; flex: none; align-items: center; padding: 2px 9px; border-radius: 6px; background: var(--chip-plain); color: var(--chip-plain-ink); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.f-chip.G { background: var(--done-tint); color: var(--done-text); }
+.f-chip.Y { background: var(--mine-tint); color: var(--mine-text); }
+.f-chip.R { background: var(--late-tint); color: var(--late-text); }
+.f-chip.B { background: var(--theirs-tint); color: var(--theirs-text); }
+
+/* Figures */
+.f-figs { display: flex; flex-wrap: wrap; gap: 1px; overflow: hidden; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--line); }
+.f-figs > * { flex: 1 1 130px; padding: 15px 18px; background: var(--card); }
+.f-figs > a:hover { background: var(--wash); }
+.f-figs > a:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.f-figs b { display: block; font-size: 24px; font-weight: 600; line-height: 1.2; }
+.f-figs span { font-size: 13px; color: var(--muted); }
+.f-figs .R b { color: var(--late); }
+.f-figs .Y b { color: var(--figure-amber); }
+.f-figs .B b { color: var(--theirs); }
+.f-figs .G b { color: var(--primary); }
+.f-figs .zero b { color: var(--ink-3); }
+
+/* Boxes */
+.f-box { margin-bottom: 18px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.f-box > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.f-count { margin-left: 9px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.f-link { color: var(--link); font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--leaf) 40%, transparent); text-underline-offset: 3px; }
+.f-link:hover { text-decoration-color: currentColor; }
+.f-name { color: var(--ink); font-weight: 600; }
+.f-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Tables. Put a .f-table inside a .f-scroll inside a .f-box. */
+.f-scroll { overflow-x: auto; margin: 0 -20px; }
+.f-box > .f-scroll:last-child { margin-bottom: -8px; }
+.f-table { width: 100%; border-collapse: collapse; }
+.f-table th { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.f-table td { padding: 11px 12px; border-bottom: 1px solid var(--row-line); vertical-align: middle; }
+.f-table th:first-child, .f-table td:first-child { padding-left: 20px; }
+.f-table th:last-child, .f-table td:last-child { padding-right: 20px; }
+.f-table tbody tr:last-child td { border-bottom: 0; }
+.f-table tr.go { cursor: pointer; }
+.f-table tr.go:hover { background: var(--wash); }
+
+/* One choice of a few, and tabs */
+.f-seg { display: flex; width: fit-content; max-width: 100%; gap: 2px; overflow-x: auto; padding: 3px; border-radius: 9px; background: var(--seg-bg); }
+.f-seg button { padding: 7px 14px; border-radius: 7px; font-weight: 500; white-space: nowrap; color: var(--seg-ink); }
+.f-seg button:hover { color: var(--ink); }
+.f-seg [aria-pressed='true'] { background: var(--card); color: var(--pine); }
+.f-seg span { padding-left: 7px; font-size: 12px; font-weight: 600; }
+.f-tabs { display: flex; gap: 20px; overflow-x: auto; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.f-tabs button { padding: 0 0 10px; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; color: var(--muted); }
+.f-tabs button:hover { color: var(--ink); }
+.f-tabs [aria-selected='true'] { border-color: var(--leaf); color: var(--pine); }
+.f-tabs span { padding-left: 6px; font-size: 12.5px; }
+.f-seg button:focus-visible, .f-tabs button:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+
+/* Nothing here */
+.f-empty { padding: 30px 16px; text-align: center; color: var(--muted); }
+.f-empty.page { padding: 56px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.f-empty > svg { width: 30px; height: 30px; margin: 0 auto 8px; color: var(--empty-icon); }
+.f-empty b { display: block; font-weight: 600; color: var(--ink); }
+.f-empty p { max-width: 46ch; margin: 3px auto 14px; }
+.f-empty .f-actions { justify-content: center; }
+
+/* Who has it now */
+.f-now { display: flex; align-items: center; gap: 11px; margin-top: 14px; padding: 9px 14px; border-radius: 9px; background: var(--wash); }
+.f-now.turn { background: var(--note-amber); color: var(--note-amber-ink); }
+.f-now.issue { background: var(--note-red); color: var(--note-red-ink); }
+.f-now b { margin-right: 5px; font-weight: 600; }
+.f-now svg { flex: none; width: 18px; height: 18px; }
+.f-now + .f-now { margin-top: 7px; }
+
+/* People */
+.f-who { display: inline-flex; align-items: center; gap: 9px; }
+.f-nobody { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--nobody-line); color: var(--ink-3); font-size: 11.5px; font-weight: 600; }
+
+/* A job to decide on: the assign and QC cards. .f-kam holds the KAM facts (a dl), .f-picks the choices. */
+.f-job { margin-top: 12px; padding: 15px 17px; border: 1px solid var(--line); border-radius: 10px; }
+.f-box > header + .f-job { margin-top: 0; }
+.f-job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.f-kam { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; background: var(--wash); }
+.f-kam dt { font-size: 12.5px; color: var(--muted); }
+.f-kam dd { overflow-wrap: anywhere; }
+.f-picks { display: flex; flex-wrap: wrap; gap: 9px; }
+.f-pick { display: flex; align-items: center; gap: 10px; padding: 8px 15px 8px 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.f-pick:hover { border-color: var(--field-hover); }
+.f-pick:has(:checked) { border-color: var(--leaf); background: var(--mint); }
+.f-pick:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
+.f-pick b { display: block; font-weight: 500; line-height: 1.3; }
+
+@media (max-width: 860px) {
+  .f-box { padding: 16px 15px; }
+  .f-scroll { margin-inline: -15px; }
+  .f-table:not(.f-orders) { min-width: 620px; }
+  /* Orders read as cards on a phone: the client and the status on top, the rest in two columns. */
+  .f-orders, .f-orders tbody, .f-orders td { display: block; }
+  .f-orders thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .f-orders tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+  .f-orders tbody tr:last-child { border-bottom: 0; }
+  .f-orders td, .f-orders td:first-child, .f-orders td:last-child { min-width: 0; padding: 0; border: 0; }
+  .f-orders td:last-child { grid-row: 1; grid-column: 2; justify-self: end; }
+}

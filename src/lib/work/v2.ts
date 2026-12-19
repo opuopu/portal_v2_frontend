@@ -577,6 +577,7 @@ export type IssueRow = {
   raisedBy: Person;
   resolvedBy: Person | null;
   resolvedAt: string | null;
+  resolvedNote?: string | null;
   project: ProjectRef | null;
   canChangeStatus: boolean;
   /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */
@@ -616,6 +617,11 @@ export type WorkCounts = {
   myWork: number;
   meetings: number;
   issues: number;
+  /** ADR 0102: the menu pills. Open issues, and the meetings of today. */
+  openIssues?: number;
+  meetingsToday?: number;
+  /** Conversations with unread messages; null for a Super Admin or Viewer. */
+  unreadMessages?: number | null;
   myTickets?: number | null;
   waitingOnUs?: number | null;
   waitingOnSales?: number | null;

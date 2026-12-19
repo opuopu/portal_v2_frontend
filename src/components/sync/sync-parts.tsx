@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { Paged } from '@/components/pager';
 import { cn } from '@/lib/utils';
 import { Chip } from '@/components/ui/display';
 import { niceWhen } from '@/lib/when';
@@ -64,6 +65,8 @@ export function StatusPanel({ status, onSyncStatus, busy, message }: {
 export function SourceList({ sources }: { sources: SheetSource[] }) {
   if (sources.length === 0) return <p className="text-sm text-muted-foreground">No sheet has been registered yet.</p>;
   return (
+    <Paged rows={sources}>
+      {(shown) => (
     <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
@@ -73,7 +76,7 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
           </tr>
         </thead>
         <tbody>
-          {sources.map((s) => (
+          {shown.map((s) => (
             <Tr key={s.id}>
               <Td>
                 <span className="font-semibold">{monthLabel(s.month)}</span>, tab {s.tabName}
@@ -91,6 +94,8 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
         </tbody>
       </Table>
     </div>
+      )}
+    </Paged>
   );
 }
 
@@ -98,6 +103,8 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
 export function UnmappedList({ items, renderAction }: { items: Unmapped[]; renderAction: (text: string) => React.ReactNode }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Every team name in the sheet is mapped.</p>;
   return (
+    <Paged rows={items}>
+      {(shown) => (
     <div className="relative overflow-x-auto rounded-xl bg-paper shadow-card">
       <Table>
         <thead>
@@ -110,7 +117,7 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
           </tr>
         </thead>
         <tbody>
-          {items.map((u) => (
+          {shown.map((u) => (
             <Tr key={u.text}>
               <Td className="font-semibold">{u.text || '(empty)'}</Td>
               <Td>
@@ -122,6 +129,8 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
         </tbody>
       </Table>
     </div>
+      )}
+    </Paged>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,14 +23,17 @@ import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
 import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnPanel, useTurnDone, useWorkStage } from '@/components/work/ops-header';
 import { Dialog } from '@/components/ui/dialog';
-import { MY_TICKET_LIST_KEY, phrasesFor, postTurn, type QuickPhrase } from '@/lib/work/ops-thread';
+import { MY_TICKET_LIST_KEY, phrasesFor, shownPhrases, postTurn, type QuickPhrase } from '@/lib/work/ops-thread';
 import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
 import { invalidateTickets } from '@/lib/work/tickets';
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
 import { TicketsProvider } from '@/components/work/ticket-card';
 import { WorkStageChip } from '@/components/work/sales-desk';
 import { ThreadBot } from '@/components/ai/thread-bot';
+import { OrderFrame } from '@/components/flow/order/order-frame';
 import { useFeatures } from '@/lib/auth/features';
+import { invalidateFlow, MESSAGES_KEY } from '@/lib/flow/keys';
+import type { OrderPage } from '@/lib/flow/types';
 import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
   AMOUNT_HINT,
@@ -78,6 +81,7 @@ export function ProjectPane({
   offline,
   onBack,
   onClosed,
+  order,
 }: {
   projectId: string;
   focusId: string | null;
@@ -85,6 +89,8 @@ export function ProjectPane({
   offline: boolean;
   onBack: () => void;
   onClosed?: () => void;
+  /** ADR 0102: the order page's header. With it the pane is drawn as the version 2 order page (OrderFrame). */
+  order?: OrderPage;
 }) {
   const qc = useQueryClient();
   const key = projectKey(projectId);
@@ -102,6 +108,13 @@ export function ProjectPane({
     staleTime: Infinity,
   });
   const view = q.data;
+  // ADR 0102 §15: the delivery itself says it is ready to send, so the automatic "Request delivery" message under it is left out.
+  const shown = useMemo(() => {
+    if (!view) return view;
+    const delivered = new Set(view.items.filter((i) => i.kind === 'WORK_UPDATE' && i.updateType === 'DELIVERY').map((i) => i.orderId));
+    const items = view.items.filter((i) => i.kind !== 'REQUEST_DELIVERY' || !delivered.has(i.orderId));
+    return items.length === view.items.length ? view : { ...view, items };
+  }, [view]);
   // T-272: the project's orders, for the chips, the title and the Orders list. Asked again when the thread moves on
   // (a new order or a KAM status change writes an event). A failure only hides the order parts.
   const ordersQ = useQuery({
@@ -115,6 +128,9 @@ export function ProjectPane({
   });
   const currentOrderId = Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.isCurrent)?.id : undefined;
   const [pickedOrder, setPickedOrder] = useState<string | null>(null);
+  // ADR 0102: the order page shows an older order on its own; the current one keeps the whole conversation.
+  const olderOrder = order && Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.id === order.orderId && !o.isCurrent)?.id : undefined;
+  const postOrderId = order ? (olderOrder ?? null) : pickedOrder;
   const mute = useProjectMute(projectId);
   const [mode, setMode] = useState<'updates' | 'log'>('updates');
   const [panel, setPanel] = useState<File[] | null>(null);
@@ -143,6 +159,7 @@ export function ProjectPane({
   const [details, setDetails] = useState(false);
   const features = useFeatures();
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const lastId = useRef<string | null>(null);
   const anchor = useRef<{ height: number; top: number } | null>(null);
   const jumped = useRef<string | null>(null);
@@ -206,6 +223,7 @@ export function ProjectPane({
         else qc.setQueryData(key, mergeChanges(now, ch));
         // The other side answered or something changed: the turn line ("Waiting on Ops") and the stage move with it.
         void qc.invalidateQueries({ queryKey: workStageKey(projectId) });
+        invalidateFlow(qc);
         if (!atBottom.current || now.hasNewer) {
           fresh.forEach((i) => counted.current.add(i.id));
           if (fresh.length) setUnseen((n) => n + fresh.length);
@@ -225,6 +243,14 @@ export function ProjectPane({
       off();
     };
   }, [knownId, projectId, qc, key, refetch]);
+
+  // ADR 0102: opening the order, or reading a new message in it, marks it read; the Messages count and list follow.
+  const loadedAt = q.dataUpdatedAt;
+  useEffect(() => {
+    if (!loadedAt) return;
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+  }, [loadedAt, projectId, qc]);
 
   // ADR 0037: opening the project (or the linked item) marks the caller's notifications about it read.
   useEffect(() => {
@@ -366,6 +392,7 @@ export function ProjectPane({
     void qc.invalidateQueries({ queryKey: MY_TICKET_LIST_KEY });
     void qc.invalidateQueries({ queryKey: COUNTS_KEY });
     invalidateTickets(qc);
+    invalidateFlow(qc);
   };
 
   const saveEdit = async () => {
@@ -395,7 +422,8 @@ export function ProjectPane({
     else qc.setQueryData(key, mergeChanges(qc.getQueryData<ProjectView>(key) ?? cur, ch));
   };
 
-  // The yellow turn bar and Details make the list shorter after it has loaded: someone at the newest message stays there.
+  // The yellow turn bar and Details make the list shorter after it has loaded, and the buttons and status lines under
+  // messages arrive later and make its content longer: someone at the newest message stays there.
   const hasList = !!q.data;
   useEffect(() => {
     const el = scroller.current;
@@ -404,6 +432,7 @@ export function ProjectPane({
       if (atBottom.current) el.scrollTop = el.scrollHeight;
     });
     o.observe(el);
+    if (content.current) o.observe(content.current);
     return () => o.disconnect();
   }, [hasList]);
 
@@ -458,7 +487,7 @@ export function ProjectPane({
 
   const send = async (input: PostInput) => {
     // T-325: the post names the order picked in the chips; none picked, the server uses the current order.
-    const reply = await post<PostReply>(`/work/projects/${projectId}/items`, pickedOrder ? { ...input, orderId: pickedOrder } : input);
+    const reply = await post<PostReply>(`/work/projects/${projectId}/items`, postOrderId ? { ...input, orderId: postOrderId } : input);
     await applyPosted(reply);
     // T-338 / ADR 0072: a member's Draft or Delivery went to the Lead for QC; say so, since Sales does not see it yet.
     const heldText = reply.held && reply.message ? reply.message : null;
@@ -492,7 +521,7 @@ export function ProjectPane({
 
   // T-326: Submit for QC, QC pass and QC fail move the order through their own routes; the thread then pulls the lines they wrote.
   const qcAction = async (a: QcAction) => {
-    const orderId = pickedOrder ?? stageQ.data?.orderId ?? stageQ.data?.workStage?.orderId;
+    const orderId = order?.orderId ?? pickedOrder ?? stageQ.data?.orderId ?? stageQ.data?.workStage?.orderId;
     if (!orderId) throw new ApiError(409, 'This project has no order yet.');
     const path = a.type === 'SUBMIT_QC' ? 'submit-qc' : a.type === 'QC_PASS' ? 'qc-pass' : 'send-back';
     const body = a.type === 'QC_PASS' ? { checklist: a.checklist } : a.type === 'QC_FAIL' ? { notes: a.notes } : {};
@@ -513,7 +542,7 @@ export function ProjectPane({
       setPanel([]);
       return;
     }
-    const orderId = pickedOrder ?? undefined;
+    const orderId = postOrderId ?? undefined;
     const done = ph.action === 'SUBMIT_QC' ? 'Submitted for QC' : mySide ? `Sent to ${SIDE_NAME[otherSide(mySide)]}` : 'Sent';
     void run(`/work/projects/${projectId}/quick`, { phrase: ph.index, ...(orderId ? { orderId } : {}) }, done);
   };
@@ -597,7 +626,7 @@ export function ProjectPane({
   const mySide = view?.mySide ?? null;
   // T-326: only the quick replies that fit the order's stage (the server refuses the others with 409).
   // T-338 / ADR 0072: no Submit for QC reply (a Draft or Delivery goes to QC now), and no Daily log reply while off.
-  const mine = phrasesFor(phrases.data, mySide, stageQ.data?.workStage?.stage).filter((ph) => ph.action !== 'SUBMIT_QC' && (features.dailyLog || ph.action !== 'DAILY_LOG'));
+  const mine = shownPhrases(phrasesFor(phrases.data, mySide, stageQ.data?.workStage?.stage), mySide).filter((ph) => ph.action !== 'SUBMIT_QC' && (features.dailyLog || ph.action !== 'DAILY_LOG'));
 
   if (q.isLoading)
     return (
@@ -624,6 +653,7 @@ export function ProjectPane({
     void qc.invalidateQueries({ queryKey: COUNTS_KEY });
     void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
     void qc.invalidateQueries({ queryKey: ['work', 'meetings'] });
+    invalidateFlow(qc);
   };
 
   const p = view.project;
@@ -631,7 +661,7 @@ export function ProjectPane({
   const orders = ordersData?.orders ?? [];
   // Chips only when there is more than one order; one order reads as before.
   const chips = orders.length > 1;
-  const picked = chips ? (orders.find((o) => o.id === pickedOrder) ?? null) : null;
+  const picked = chips ? (orders.find((o) => o.id === postOrderId) ?? null) : null;
   const title = orderTitle(p, ordersData?.orders, projectName(p));
   const kamMeta = kamFilling ? 'Syncing from KAM…' : kamSyncedAt ? `KAM synced ${dhakaTime(kamSyncedAt)}` : null;
   const empty = view.items.length === 0 && view.events.length === 0;
@@ -664,143 +694,18 @@ export function ProjectPane({
       : []),
   ];
 
-  return (
-    <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      onDragOver={(e) => {
-        if (mySide && !panel && e.dataTransfer.types.includes('Files')) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (!mySide || panel) return;
-        const { ok } = filterFiles(Array.from(e.dataTransfer.files));
-        if (ok.length) {
-          e.preventDefault();
-          setPanel(ok);
-        }
-      }}
-    >
-      {/* ADR 0100: a short header. Line 1: the client, the profile and the due date, with the daily actions. Line 2: the orders,
-          Full log and Details. Teams, sheet status, stage, people and amounts are in Details; an open Client issue stays in sight. */}
-      <header className="shrink-0 border-b border-line bg-paper px-5 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button
-            type="button"
-            aria-label="Back to the list"
-            onClick={onBack}
-            className="flex h-10 w-8 items-center justify-center min-[800px]:hidden focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-          >
-            <ArrowLeft aria-hidden className="h-5 w-5" />
-          </button>
-          <Avatar name={p.clientName ?? title} letter={rowLetter(p)} size={44} square className="max-[799px]:hidden" />
-          <div className="min-w-0 flex-1">
-            <h2 title={title} className="flex min-w-0 items-center gap-1.5 text-xl leading-tight font-semibold text-ink">
-              <span className="truncate">
-                {p.clientName ?? title}
-                {p.clientName && p.profileName && <span className="font-normal text-ink-2"> || {p.profileName}</span>}
-              </span>
-              {mute.muted && <BellOff aria-label="Notifications muted" role="img" className="h-4 w-4 shrink-0 text-ink-3" />}
-            </h2>
-            <p data-thread-meta className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-ink-2">
-              <span>{p.dueAt ? `Due ${shortDate(p.dueAt)}` : 'No due date'}</span>
-              {view.issueOpen && (
-                <span className="inline-flex items-center gap-1 font-semibold text-chip-danger-ink">
-                  <Flag aria-hidden className="h-3.5 w-3.5" />
-                  Issue open
-                </span>
-              )}
-              {view.nextMeeting && (
-                <span className="inline-flex items-center gap-1">
-                  <Calendar aria-hidden className="h-3.5 w-3.5" />
-                  Meeting {dateTime(view.nextMeeting.scheduledAt)}
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="order-last flex basis-full items-center justify-end gap-1 min-[800px]:order-none min-[800px]:basis-auto">
-          <button type="button" aria-pressed={mode === 'log'} onClick={() => setMode(mode === 'log' ? 'updates' : 'log')} className={HEAD_LINK}>
-            {mode === 'log' ? 'Back to messages' : 'Full log'}
-          </button>
-          <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} className={HEAD_LINK}>
-            Details
-            <ChevronDown aria-hidden className={cn('h-4 w-4 transition-transform', details && 'rotate-180')} />
-          </button>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {mySide === 'SALES' && (
-              <>
-                <Button type="button" variant="outline" size="sm" aria-label="Schedule meeting" onClick={() => setDialog('meeting')}>
-                  <Calendar aria-hidden className="h-4 w-4" />
-                  <span className="hidden min-[1000px]:inline">Meeting</span>
-                </Button>
-                <Button type="button" variant="outline" size="sm" aria-label="Raise issue" onClick={() => setDialog('issue')}>
-                  <Flag aria-hidden className="h-4 w-4" />
-                  <span className="hidden min-[1000px]:inline">Issue</span>
-                </Button>
-              </>
-            )}
-            {/* T-320: the less used actions in one menu. */}
-            {moreItems.length > 0 && <RowMenu label="More actions" items={moreItems} />}
-          </div>
-        </div>
-
-        {chips && mode === 'updates' && <OrderChips orders={orders} value={picked?.id ?? null} onChange={setPickedOrder} className="mt-2.5 min-w-0 pb-0" />}
-        {/* An open Client issue stays in sight for both sides (Operation resolves it here). */}
-        {mySide && !(details && mySide === 'OPERATION') && <ThreadTurnLine projectId={projectId} onJump={jumpToTicket} />}
-        {mySide === 'SALES' &&
-          (ordersData?.waiting ?? []).map((w) => (
-            <p key={w.orderNumber} role="status" className="mt-2 rounded-lg bg-chip-warn-bg px-3 py-2 text-sm text-chip-warn-ink">
-              {waitingText(w)}
-            </p>
-          ))}
-        {details && (
-          <div data-thread-details className="mt-3 max-h-[45vh] overflow-y-auto rounded-lg bg-surface p-4">
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="Status">
-              <Chip tone={p.operationTeam ? 'neutral' : 'warn'}>
-                <span title="Operation team">
-                  Operation · <span>{p.operationTeam ?? 'Not assigned yet'}</span>
-                </span>
-              </Chip>
-              {view.canChangeTeam && (
-                <button type="button" onClick={() => setDialog('team')} className={cn(HEAD_LINK, 'h-7')}>
-                  Change team
-                </button>
-              )}
-              <Chip tone={KAM_TONE[p.status] ?? 'neutral'}>
-                <span title="From the KAM sheet">{KAM_LABEL[p.status] ?? p.status}</span>
-              </Chip>
-              {/* T-326: Operation reads the stage in its own line below. */}
-              {mySide !== 'OPERATION' && <WorkStageChip projectId={projectId} />}
-              {/* T-326: a viewer with no side reads the holder here. */}
-              {mySide === null && <HolderChip projectId={projectId} initial={view.holding} />}
-              {kamMeta && <span className="text-xs text-ink-2">{kamMeta}</span>}
-            </div>
-            {mySide === 'OPERATION' && <OpsThreadHeader projectId={projectId} project={p} holding={view.holding} onJump={jumpToTicket} />}
-            {p.amountMissing && mySide === 'SALES' && (
-              <p className="mt-2 text-xs text-ink-2">
-                <Chip tone="warn" className="mr-1.5">
-                  Amount missing in KAM sheet
-                </Chip>
-                {AMOUNT_HINT}
-              </p>
-            )}
-            {ordersData && <OrdersSection data={ordersData} />}
-          </div>
-        )}
-      </header>
-      {/* T-285: a team project this person does not hold says who holds it. */}
-      {mySide === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
-
-      {/* ADR 0078: the bot floats at the bottom right of the thread, outside the scrolling list. */}
+  // ADR 0078: the bot floats at the bottom right of the thread, outside the scrolling list.
+  const conversation = (
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} onScroll={onScroll} className="wa-wallpaper relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <>
+      <div ref={scroller} onScroll={onScroll} className="wa-wallpaper relative min-h-0 flex-1 overflow-y-auto pr-4 pb-16 pl-4 min-[700px]:pr-[68px] min-[700px]:pb-4">
+        <div ref={content}>
           {mode === 'log' ? (
             <FullLog projectId={projectId} lastEventId={view.lastEventId} />
           ) : empty ? (
             <p className="py-10 text-center text-sm text-ink-2">{mySide ? 'No updates yet. Send the first one below.' : 'No updates yet.'}</p>
           ) : picked ? (
             <TicketsProvider projectId={projectId}>
-              <OrderThread projectId={projectId} order={picked} view={view} focusId={focusId} actions={actions} />
+              <OrderThread projectId={projectId} order={picked} view={shown ?? view} focusId={focusId} actions={actions} />
             </TicketsProvider>
           ) : (
             <>
@@ -816,14 +721,14 @@ export function ProjectPane({
                 />
               )}
               <TicketsProvider projectId={projectId}>
-                {chips ? <OrderedHistory view={view} orders={orders} focusId={focusId} actions={actions} /> : <History view={view} focusId={focusId} actions={actions} />}
+                {chips ? <OrderedHistory view={shown ?? view} orders={orders} focusId={focusId} actions={actions} /> : <History view={shown ?? view} focusId={focusId} actions={actions} />}
               </TicketsProvider>
               {view.hasNewer && (
                 <PageButton label="Load newer messages" loading={pageState.dir === 'newer'} failed={pageState.failed === 'newer'} onClick={() => void loadPage('newer')} />
               )}
             </>
           )}
-        </>
+        </div>
         {unseen > 0 && mode === 'updates' && (
           <div className="pointer-events-none sticky bottom-2 mt-3 flex justify-center">
             <button
@@ -853,7 +758,9 @@ export function ProjectPane({
           />
         )}
       </div>
-
+  );
+  const dialogs = (
+    <>
       {dialog === 'team' && (
         <ChangeTeamDialog
           projectId={projectId}
@@ -1010,6 +917,179 @@ export function ProjectPane({
         <RaiseIssueForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog("Issue raised · it's on the Issues page")} />
       )}
       {dialog === 'meeting' && <MeetingForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog('Meeting scheduled')} />}
+    </>
+  );
+  // Files dropped anywhere on the thread go to the box. On the order page it is always open, so it takes more at any time.
+  const takesFiles = !!mySide && !view.archived && (!!order || !panel);
+  const drop = {
+    onDragOver: (e: React.DragEvent) => {
+      if (takesFiles && e.dataTransfer.types.includes('Files')) e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!takesFiles || e.defaultPrevented) return;
+      const { ok } = filterFiles(Array.from(e.dataTransfer.files));
+      if (ok.length) {
+        e.preventDefault();
+        setPanel(ok);
+      }
+    },
+  };
+
+  if (order)
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col" {...drop}>
+        <OrderFrame
+          order={order}
+          view={view}
+          orders={ordersData}
+          older={!!picked}
+          stage={stageQ.data}
+          menu={moreItems}
+          muted={mute.muted}
+          syncNote={kamMeta}
+          log={mode === 'log'}
+          onLog={(on) => setMode(on ? 'log' : 'updates')}
+          conversation={conversation}
+          phrases={mine}
+          busy={busy || offline}
+          files={panel}
+          seed={panelInit}
+          onSeed={(type, text) => setPanelInit({ type, text })}
+          onQuick={quick}
+          onSend={send}
+          onQc={qcAction}
+          onAskUpdate={() => void run(`/work/projects/${projectId}/items`, { kind: 'CLIENT_WANTS_UPDATE' }, 'Sent to Operation')}
+          onIssue={() => setDialog('issue')}
+          onTeam={() => setDialog('team')}
+          onCopyForClient={(item) => actions.onStatus(item, 'DONE', true)}
+          onTurn={() => void pull(false).catch(() => undefined)}
+          onJump={jumpToTicket}
+          loadPeople={loadPeople}
+          notify={notify}
+        />
+        {dialogs}
+      </div>
+    );
+
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      {...drop}
+    >
+      {/* ADR 0100: a short header. Line 1: the client, the profile and the due date, with the daily actions. Line 2: the orders,
+          Full log and Details. Teams, sheet status, stage, people and amounts are in Details; an open Client issue stays in sight. */}
+      <header className="shrink-0 border-b border-line bg-paper px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            type="button"
+            aria-label="Back to the list"
+            onClick={onBack}
+            className="flex h-10 w-8 items-center justify-center min-[800px]:hidden focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+          >
+            <ArrowLeft aria-hidden className="h-5 w-5" />
+          </button>
+          <Avatar name={p.clientName ?? title} letter={rowLetter(p)} size={44} square className="max-[799px]:hidden" />
+          <div className="min-w-0 flex-1">
+            <h2 title={title} className="flex min-w-0 items-center gap-1.5 text-xl leading-tight font-semibold text-ink">
+              <span className="truncate">
+                {p.clientName ?? title}
+                {p.clientName && p.profileName && <span className="font-normal text-ink-2"> || {p.profileName}</span>}
+              </span>
+              {mute.muted && <BellOff aria-label="Notifications muted" role="img" className="h-4 w-4 shrink-0 text-ink-3" />}
+            </h2>
+            <p data-thread-meta className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-ink-2">
+              <span>{p.dueAt ? `Due ${shortDate(p.dueAt)}` : 'No due date'}</span>
+              {view.issueOpen && (
+                <span className="inline-flex items-center gap-1 font-semibold text-chip-danger-ink">
+                  <Flag aria-hidden className="h-3.5 w-3.5" />
+                  Issue open
+                </span>
+              )}
+              {view.nextMeeting && (
+                <span className="inline-flex items-center gap-1">
+                  <Calendar aria-hidden className="h-3.5 w-3.5" />
+                  Meeting {dateTime(view.nextMeeting.scheduledAt)}
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="order-last flex basis-full items-center justify-end gap-1 min-[800px]:order-none min-[800px]:basis-auto">
+          <button type="button" aria-pressed={mode === 'log'} onClick={() => setMode(mode === 'log' ? 'updates' : 'log')} className={HEAD_LINK}>
+            {mode === 'log' ? 'Back to messages' : 'Full log'}
+          </button>
+          <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} className={HEAD_LINK}>
+            Details
+            <ChevronDown aria-hidden className={cn('h-4 w-4 transition-transform', details && 'rotate-180')} />
+          </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {mySide === 'SALES' && (
+              <>
+                <Button type="button" variant="outline" size="sm" aria-label="Schedule meeting" onClick={() => setDialog('meeting')}>
+                  <Calendar aria-hidden className="h-4 w-4" />
+                  <span className="hidden min-[1000px]:inline">Meeting</span>
+                </Button>
+                <Button type="button" variant="outline" size="sm" aria-label="Raise issue" onClick={() => setDialog('issue')}>
+                  <Flag aria-hidden className="h-4 w-4" />
+                  <span className="hidden min-[1000px]:inline">Issue</span>
+                </Button>
+              </>
+            )}
+            {/* T-320: the less used actions in one menu. */}
+            {moreItems.length > 0 && <RowMenu label="More actions" items={moreItems} />}
+          </div>
+        </div>
+
+        {chips && mode === 'updates' && <OrderChips orders={orders} value={picked?.id ?? null} onChange={setPickedOrder} className="mt-2.5 min-w-0 pb-0" />}
+        {/* An open Client issue stays in sight for both sides (Operation resolves it here). */}
+        {mySide && !(details && mySide === 'OPERATION') && <ThreadTurnLine projectId={projectId} onJump={jumpToTicket} />}
+        {mySide === 'SALES' &&
+          (ordersData?.waiting ?? []).map((w) => (
+            <p key={w.orderNumber} role="status" className="mt-2 rounded-lg bg-chip-warn-bg px-3 py-2 text-sm text-chip-warn-ink">
+              {waitingText(w)}
+            </p>
+          ))}
+        {details && (
+          <div data-thread-details className="mt-3 max-h-[45vh] overflow-y-auto rounded-lg bg-surface p-4">
+            <div className="flex flex-wrap items-center gap-1.5" aria-label="Status">
+              <Chip tone={p.operationTeam ? 'neutral' : 'warn'}>
+                <span title="Operation team">
+                  Operation · <span>{p.operationTeam ?? 'Not assigned yet'}</span>
+                </span>
+              </Chip>
+              {view.canChangeTeam && (
+                <button type="button" onClick={() => setDialog('team')} className={cn(HEAD_LINK, 'h-7')}>
+                  Change team
+                </button>
+              )}
+              <Chip tone={KAM_TONE[p.status] ?? 'neutral'}>
+                <span title="From the KAM sheet">{KAM_LABEL[p.status] ?? p.status}</span>
+              </Chip>
+              {/* T-326: Operation reads the stage in its own line below. */}
+              {mySide !== 'OPERATION' && <WorkStageChip projectId={projectId} />}
+              {/* T-326: a viewer with no side reads the holder here. */}
+              {mySide === null && <HolderChip projectId={projectId} initial={view.holding} />}
+              {kamMeta && <span className="text-xs text-ink-2">{kamMeta}</span>}
+            </div>
+            {mySide === 'OPERATION' && <OpsThreadHeader projectId={projectId} project={p} holding={view.holding} onJump={jumpToTicket} />}
+            {p.amountMissing && mySide === 'SALES' && (
+              <p className="mt-2 text-xs text-ink-2">
+                <Chip tone="warn" className="mr-1.5">
+                  Amount missing in KAM sheet
+                </Chip>
+                {AMOUNT_HINT}
+              </p>
+            )}
+            {ordersData && <OrdersSection data={ordersData} />}
+          </div>
+        )}
+      </header>
+      {/* T-285: a team project this person does not hold says who holds it. */}
+      {mySide === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
+
+      {conversation}
+
+      {dialogs}
 
       {mySide && view.archived && (
         // ADR 0078: read-only 14 days after delivery; reading and meetings stay.
@@ -1074,14 +1154,14 @@ export function ProjectPane({
 /** T-334 / ADR 0071 §6: the server refused because a Sales member does not hold the project's profile now. */
 export const isNotHeld = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 403 && e.code === SEARCH_TEXT.notHeldCode;
 
-/** "Held by X — take the profile to open", with the way to the Live profiles board, in place of an error. */
+/** The server's sentence (it names nobody) and the way to My shift, in place of an error. */
 export function NotHeld({ message }: { message: string }) {
   return (
     <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 bg-surface p-6 text-center text-sm text-ink-2">
       <p className="text-ink">{message || SEARCH_TEXT.notHeldFallback}</p>
-      <Link href="/live-profiles" className="rounded-full border border-line bg-paper px-4 py-2 font-medium text-brand">
-        {SEARCH_TEXT.openLiveProfiles}
-      </Link>
+      <Button asChild>
+        <Link href="/my-shift">{SEARCH_TEXT.openMyShift}</Link>
+      </Button>
     </div>
   );
 }

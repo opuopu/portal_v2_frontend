@@ -57,9 +57,10 @@ describe('change issue status', () => {
     request.mockResolvedValue({});
     const done = vi.fn();
     wrap(<ChangeStatusDialog issue={issue} onClose={() => {}} onDone={done} />);
-    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    // Resolved is what people come here for, so it is picked first.
+    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('RESOLVED');
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'WIP' } });
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: 'Working on it' } });
     expect(save.disabled).toBe(false);
@@ -157,7 +158,7 @@ describe('meetings page', () => {
     });
     wrap(<MeetingsView />);
     expect(await screen.findByRole('tab', { name: /^Upcoming\s*2$/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /^Past\s*5$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Completed\s*5$/ })).toBeTruthy();
     // T-351: the table has a View details button per row; Reschedule and Cancel meeting are in the dialog, only on a meeting the person may change.
     expect(screen.getAllByRole('button', { name: /^View details of/ })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
@@ -213,12 +214,12 @@ describe('paged lists', () => {
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
     // The pill counts are the whole set, not the page.
     expect(screen.getByRole('tab', { name: /^Open\s*45$/ })).toBeTruthy();
-    expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=20']);
+    expect(calls('/work/issues')).toEqual(['/work/issues?filter=open&page=1&limit=10']);
     // T-350: one table row (type, project, who and when); the actions sit in the details dialog.
     expect(screen.getByText('Harbor')).toBeTruthy();
     expect(screen.getByText('Nadia Rahman')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'View details' }));
-    expect(screen.getByRole('link', { name: 'Open project' }).getAttribute('href')).toBe('/my-work?project=p1');
+    fireEvent.click(screen.getByRole('button', { name: 'Issue i1' }));
+    expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href')).toBe('/orders/p1');
     expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
@@ -227,14 +228,14 @@ describe('paged lists', () => {
     expect(screen.queryByText('Issue i1')).toBeNull();
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
     expect(scroll).toHaveBeenCalled();
-    expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=open&page=2&limit=20');
+    expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=open&page=2&limit=10');
 
     fireEvent.click(screen.getByRole('tab', { name: /^Resolved/ }));
-    await waitFor(() => expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=resolved&page=1&limit=20'));
+    await waitFor(() => expect(calls('/work/issues').at(-1)).toBe('/work/issues?filter=resolved&page=1&limit=10'));
     expect(await screen.findByText('Page 1 of 3')).toBeTruthy();
   });
 
-  it('issues: no Pager for a single page', async () => {
+  it('issues: a single page shows the count and no page buttons', async () => {
     request.mockImplementation(async (url: string) =>
       url === '/work/me'
         ? { sides: ['SALES'], readOnly: false, teams: [], profiles: [] }
@@ -243,6 +244,30 @@ describe('paged lists', () => {
     wrap(<IssuesView />);
     await screen.findByText('Issue i1');
     expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+    expect(screen.getByText('1 to 1 of 1')).toBeTruthy();
+  });
+
+  it('issues: a member gets only Start work; a Leader also changes the status (ADR 0102 §16)', async () => {
+    const list = (statusChoices: string[]) =>
+      request.mockImplementation(async (url: string) => {
+        if (!url) return {};
+        if (url === '/work/me') return { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [] };
+        if (url.startsWith('/work/issues?')) return { paged: { data: { counts: { open: 1, resolved: 0 }, items: [{ ...issue('i1'), statusChoices }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } } };
+        return {};
+      });
+    list(['WIP']);
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue i1' }));
+    expect(screen.queryByRole('button', { name: 'Change status' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+    await waitFor(() => expect(request.mock.calls.some(([url, o]) => url === '/issues/i1/status' && (o as { body: { status: string } }).body.status === 'WIP')).toBe(true));
+    cleanup();
+
+    list(['WIP', 'RESOLVED', 'CANCELLED']);
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue i1' }));
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change status' })).toBeTruthy();
   });
 
   it('meetings: a table, and the Pager changes the page', async () => {
@@ -266,11 +291,11 @@ describe('paged lists', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText('Client d')).toBeTruthy();
     expect(screen.queryByText('Client a')).toBeNull();
-    expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=20');
+    expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=upcoming&page=2&limit=10');
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.click(screen.getByRole('tab', { name: /^Past/ }));
-    await waitFor(() => expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=past&page=1&limit=20'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Completed/ }));
+    await waitFor(() => expect(calls('/work/meetings?').at(-1)).toBe('/work/meetings?when=past&page=1&limit=10'));
   });
 });
 

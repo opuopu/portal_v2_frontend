@@ -99,6 +99,7 @@ describe('meetings table (T-351)', () => {
   it('sends the From and To dates and the picked project, back on page 1', async () => {
     wrap();
     await screen.findByText('Harbor Bites');
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
     fireEvent.click(screen.getByRole('button', { name: 'This month' }));
     await waitFor(() => expect(meetingsCalls().at(-1)).toMatch(/from=\d{4}-\d{2}-01/));

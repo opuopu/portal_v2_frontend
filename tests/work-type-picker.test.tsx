@@ -210,10 +210,10 @@ describe('meeting form', () => {
 describe('typed bubbles', () => {
   const show = (extra: Partial<Item>, mySide: 'SALES' | 'OPERATION' = 'OPERATION') => render(<ItemBubble item={item(extra)} events={[]} mySide={mySide} first actions={actions} />);
 
-  it('gives a Client issue a red edge and its title', () => {
+  it('gives a Client issue a red frame and its title', () => {
     const { container } = show({ kind: 'CLIENT_ISSUE', fromSide: 'SALES', body: 'Client is unhappy with the logo' });
     expect(screen.getByText('Client issue')).toBeTruthy();
-    expect(bubbleOf(container).className).toContain('border-l-chip-danger-ink');
+    expect(bubbleOf(container).className).toContain('--mw-issue-border');
     expect(screen.getByText('Client is unhappy with the logo')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
   });

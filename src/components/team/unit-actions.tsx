@@ -32,10 +32,13 @@ export function AddUnit({
   parentId,
   parentName,
   kinds,
+  text,
   startOpen,
   onClose,
 }: {
   type: OrgUnitNode['type'];
+  /** The button's words, when the page has its own name for the unit. */
+  text?: string;
   parentId?: string;
   parentName?: string;
   kinds?: string[];
@@ -51,7 +54,7 @@ export function AddUnit({
   const [name, setName] = useState('');
   const [kind, setKind] = useState('');
   const refresh = useTreeRefresh();
-  const label = type === 'DEPARTMENT' ? 'Add department' : type === 'SERVICE_LINE' ? 'Add sub-department' : 'Add team';
+  const label = text ?? (type === 'DEPARTMENT' ? 'Add department' : type === 'SERVICE_LINE' ? 'Add sub-department' : 'Add team');
   const options = KINDS.filter(([k]) => (kinds ?? []).includes(k)).map(([value, text]) => ({ value, label: text }));
   const create = useMutation({
     mutationFn: () => api.request('/org-units', { method: 'POST', body: type === 'DEPARTMENT' ? { type, name: name.trim(), departmentKind: kind || options[0]?.value } : { type, name: name.trim(), parentId } }),

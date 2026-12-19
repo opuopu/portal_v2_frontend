@@ -21,6 +21,7 @@ import { safeDeepLink } from '@/lib/notifications/deep-link';
 import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
 import { useMutedProjects } from '@/lib/notifications/mute';
 import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
+import { invalidateFlow } from '@/lib/flow/keys';
 import { emitAiResult } from '@/lib/ai/ai';
 import { STAGE_CHANGED, invalidateStageChange } from '@/lib/realtime/holder-events';
 import { HOLDER_CHANGED, ORDER_CREATED, SLA_ALERT, TICKET_CLOSED, TICKET_OPENED, invalidateHolderChange, invalidateOrderCreated, invalidateTicketChange, isSilentFor, isTicketLive } from '@/lib/realtime/holder-events';
@@ -163,6 +164,8 @@ export function NotificationsProvider({
     const countsLater = createDebouncedRefetch(() => {
       void qc.invalidateQueries({ queryKey: COUNTS_KEY });
       void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
+      // ADR 0102: the dashboards, the orders and the open order's header.
+      invalidateFlow(qc);
     });
     const seen = createSeenEvents();
 
@@ -249,6 +252,7 @@ export function NotificationsProvider({
         void qc.invalidateQueries({ queryKey: UNREAD_KEY });
         void catchUpLists(qc);
         void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+        invalidateFlow(qc);
         emitWorkNotice(null, false);
         // Chat catches up from the database by cursor after a gap (CHAT-10).
         void qc.invalidateQueries({ queryKey: ['chat'] });

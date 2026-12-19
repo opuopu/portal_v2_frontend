@@ -6,6 +6,7 @@ import { TICKETS_KEY } from '@/lib/work/tickets';
 import { MY_TASKS_KEY } from '@/lib/work/my-tasks';
 import { invalidateSalesDesk } from '@/lib/work/sales-desk';
 import { OPS_DESK_KEY } from '@/lib/ops/desk';
+import { invalidateFlow } from '@/lib/flow/keys';
 
 // T-282 (ADR 0060 §5): live events for profile holding and new orders. They carry ids only; the screen refetches
 // what it shows. `sla.alert` (Nobody holding) is a loud notification and goes through the notification path.
@@ -36,6 +37,7 @@ export function invalidateHolderChange(qc: QueryClient): void {
   void qc.invalidateQueries({ predicate: (q) => isHoldingKey(q.queryKey) });
   // T-301: a ticket's owner follows the holder.
   void qc.invalidateQueries({ queryKey: TICKETS_KEY });
+  invalidateFlow(qc);
   // T-306: the Sales desk cards count the profiles a person holds.
   invalidateSalesDesk(qc);
 }
@@ -53,6 +55,7 @@ export function invalidateOrderCreated(qc: QueryClient, projectId: string | null
   void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
   void qc.invalidateQueries({ queryKey: COUNTS_KEY });
   void qc.invalidateQueries({ queryKey: ['work', 'search-groups'] });
+  invalidateFlow(qc);
   // T-303: the Ops desk's New orders card and list.
   void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
 }
@@ -78,12 +81,14 @@ export function invalidateTicketChange(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: MY_TASKS_KEY });
   // T-303, T-304: the Ops desk cards, lists and tabs follow assignment.changed, ticket.* and sla.alert.
   void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
+  invalidateFlow(qc);
   // T-306: the Sales desk cards and the Work stage line read tickets and the assignee.
   invalidateSalesDesk(qc);
 }
 
 /** T-306: a stage moved: the Sales desk cards and the Project panel's Work stage line refetch. */
 export function invalidateStageChange(qc: QueryClient): void {
+  invalidateFlow(qc);
   // T-304: the Ops desk board, Needs attention and QC.
   void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
   // T-302: the stage chip on My tasks.

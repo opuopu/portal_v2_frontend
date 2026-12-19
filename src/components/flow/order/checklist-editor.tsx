@@ -1,0 +1,107 @@
+'use client';
+
+import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useChecklist, useConfirmChecklist } from '@/lib/flow/api';
+import type { TaskDraft } from '@/lib/flow/types';
+import { toDayInput } from '@/lib/ops/desk';
+import { niceDay } from '@/lib/when';
+import { sayError } from './order-files';
+
+type Row = TaskDraft & { key: number };
+
+/** The suggested tasks of an order, to change and confirm before the work starts. */
+export function ChecklistEditor({ orderId, dueAt, onDone }: { orderId: string; dueAt: string | null; onDone?: () => void }) {
+  const q = useChecklist(orderId);
+  if (!q.data)
+    return (
+      <p role={q.isError ? 'alert' : undefined} className="text-sm text-ink-2">
+        {q.isError ? 'The checklist could not be loaded. Reload the page to try again.' : 'Loading the checklist…'}
+      </p>
+    );
+  if (q.data.confirmedAt) return null;
+  return <Rows key={orderId} orderId={orderId} dueAt={dueAt} suggested={q.data.suggested} typeName={q.data.projectType?.name ?? null} onDone={onDone} />;
+}
+
+function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string; dueAt: string | null; suggested: TaskDraft[]; typeName: string | null; onDone?: () => void }) {
+  const confirm = useConfirmChecklist(orderId);
+  const [rows, setRows] = useState<Row[]>(() => suggested.map((t, key) => ({ ...t, key })));
+  const [next, setNext] = useState(suggested.length);
+  const [error, setError] = useState<string | null>(null);
+  const last = toDayInput(dueAt);
+  const set = (key: number, patch: Partial<TaskDraft>) => {
+    setError(null);
+    setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  };
+  const late = (r: Row) => !!last && !!r.dueDate && r.dueDate > last;
+
+  const save = () => {
+    const tasks = rows.map((r) => ({ part: r.part.trim(), task: r.task.trim(), dueDate: r.dueDate || null }));
+    if (tasks.length === 0) return setError('Add at least one task.');
+    if (tasks.some((t) => !t.part || !t.task)) return setError('Fill in the part and the task on every row.');
+    if (dueAt && rows.some(late)) return setError(`A date cannot be after the order's due date, ${niceDay(dueAt)}.`);
+    confirm.mutate(tasks, { onSuccess: () => onDone?.(), onError: (e) => setError(sayError(e)) });
+  };
+
+  return (
+    <form
+      aria-label="Checklist"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <p className="mb-3 text-sm text-ink-2">
+        {typeName ? `Suggested for ${typeName}. ` : ''}Change what you need, then confirm.{dueAt ? ` Every date is on or before ${niceDay(dueAt)}.` : ''}
+      </p>
+      <ul className="grid gap-2 max-[700px]:gap-4">
+        {rows.map((r, i) => (
+          <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_150px_36px] items-center gap-2 max-[700px]:grid-cols-[minmax(0,1fr)_36px]">
+            <Input value={r.part} maxLength={80} placeholder="Part" aria-label={`Part, row ${i + 1}`} onChange={(e) => set(r.key, { part: e.target.value })} />
+            <Input value={r.task} maxLength={200} placeholder="Task" aria-label={`Task, row ${i + 1}`} className="max-[700px]:order-3 max-[700px]:col-span-2" onChange={(e) => set(r.key, { task: e.target.value })} />
+            <Input
+              type="date"
+              value={r.dueDate ?? ''}
+              max={last || undefined}
+              aria-label={`Update date, row ${i + 1}`}
+              aria-invalid={late(r)}
+              className="max-[700px]:order-4 max-[700px]:col-span-2"
+              onChange={(e) => set(r.key, { dueDate: e.target.value || null })}
+            />
+            <button
+              type="button"
+              aria-label={`Remove row ${i + 1}`}
+              onClick={() => setRows((l) => l.filter((x) => x.key !== r.key))}
+              className="flex h-9 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+            >
+              <X aria-hidden className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-late">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={confirm.isPending}>
+          {confirm.isPending ? 'Saving…' : 'Confirm and start work'}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setRows((l) => [...l, { key: next, part: l[l.length - 1]?.part ?? '', task: '', dueDate: null }]);
+            setNext(next + 1);
+          }}
+        >
+          <Plus aria-hidden className="h-4 w-4" />
+          Add a task
+        </Button>
+      </div>
+    </form>
+  );
+}

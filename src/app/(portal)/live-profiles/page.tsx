@@ -1,7 +1,6 @@
-import { LiveProfilesScreen } from '@/components/shifts/live-profiles';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Live profiles' };
-
-export default function LiveProfilesPage() {
-  return <LiveProfilesScreen />;
+// ADR 0102: the board is now in Profiles.
+export default function Page() {
+  redirect('/profiles');
 }
