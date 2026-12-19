@@ -3,9 +3,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { SHIFT_KEY } from '@/lib/shifts';
-import { FLOW_KEY, invalidateFlow } from './keys';
+import { FLOW_KEY, MESSAGES_KEY, invalidateFlow } from './keys';
 import type {
   Checklist,
+  ConversationRow,
+  MessagesMeta,
+  MessagesTab,
   OrderFiles,
   OrderPage,
   OrderRow,
@@ -53,6 +56,17 @@ export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) 
     },
     placeholderData: keepPreviousData,
     enabled,
+  });
+
+/** The conversations of the Messages page, the newest message first. */
+export const useConversations = (query: { tab: MessagesTab; q?: string; page: number; limit: number }) =>
+  useQuery({
+    queryKey: [...MESSAGES_KEY, query],
+    queryFn: async () => {
+      const r = await api.requestFull<ConversationRow[], MessagesMeta>(`/work/messages${queryOf(query)}`);
+      return { rows: r.data, meta: r.meta };
+    },
+    placeholderData: keepPreviousData,
   });
 
 /** The order page's header. `orderId` picks one order of a project that has several. */

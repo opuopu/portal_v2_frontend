@@ -39,6 +39,17 @@ export type OrderRow = {
 
 /** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */
 export type OrdersTab = 'open' | 'overdue' | 'soon' | 'issues' | 'delivered' | 'all';
+export type MessagesTab = 'unread' | 'all';
+/** GET /work/messages: one conversation, with its last message. */
+export type ConversationRow = {
+  projectId: string;
+  clientName: string;
+  name: string;
+  orderNumber: string;
+  unread: number;
+  last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string };
+};
+export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<MessagesTab, number> };
 export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<OrdersTab, number> };
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };

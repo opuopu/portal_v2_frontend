@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useOverview } from '@/lib/flow/api';
 import type { FlowRole } from '@/lib/flow/types';
@@ -12,6 +12,7 @@ type Entry = { label: string; href: string; icon: LucideIcon };
 
 const DASHBOARD: Entry = { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard };
 const ORDERS: Entry = { label: 'Orders', href: '/orders', icon: Package };
+const MESSAGES: Entry = { label: 'Messages', href: '/messages', icon: MessageSquare };
 const ISSUES: Entry = { label: 'Issues', href: '/issues', icon: CircleAlert };
 const MEETINGS: Entry = { label: 'Meetings', href: '/meetings', icon: CalendarDays };
 const PROFILES: Entry = { label: 'Profiles', href: '/profiles', icon: UserRound };
@@ -21,13 +22,13 @@ const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings }
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
 const MENU: Record<FlowRole, Entry[]> = {
-  SUPER_ADMIN: [DASHBOARD, ORDERS, ISSUES, MEETINGS, PROFILES, SETTINGS],
-  VIEWER: [DASHBOARD, ORDERS, ISSUES, MEETINGS],
-  OPS_MANAGER: [DASHBOARD, ORDERS, ISSUES, MEETINGS],
-  OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, ISSUES, MEETINGS],
-  OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, ISSUES, MEETINGS],
-  SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, ISSUES, MEETINGS],
-  SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, ISSUES, MEETINGS, PROFILES],
+  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES, SETTINGS],
+  VIEWER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  OPS_MANAGER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES],
   BDT: [PROFILES],
   NONE: [DASHBOARD],
 };
@@ -64,6 +65,8 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
     [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' },
     // The same numbers as the Open tab of Issues and the meetings of today.
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
+    // Conversations with something unread: the Unread tab of Messages.
+    [MESSAGES.href]: { n: counts?.unreadMessages ?? 0, words: 'unread' },
     [MEETINGS.href]: { n: counts?.meetingsToday ?? 0, words: 'today' },
   };
   return (

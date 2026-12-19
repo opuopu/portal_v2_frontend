@@ -32,7 +32,7 @@ import { WorkStageChip } from '@/components/work/sales-desk';
 import { ThreadBot } from '@/components/ai/thread-bot';
 import { OrderFrame } from '@/components/flow/order/order-frame';
 import { useFeatures } from '@/lib/auth/features';
-import { invalidateFlow } from '@/lib/flow/keys';
+import { invalidateFlow, MESSAGES_KEY } from '@/lib/flow/keys';
 import type { OrderPage } from '@/lib/flow/types';
 import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
@@ -243,6 +243,14 @@ export function ProjectPane({
       off();
     };
   }, [knownId, projectId, qc, key, refetch]);
+
+  // ADR 0102: opening the order, or reading a new message in it, marks it read; the Messages count and list follow.
+  const loadedAt = q.dataUpdatedAt;
+  useEffect(() => {
+    if (!loadedAt) return;
+    void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+    void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+  }, [loadedAt, projectId, qc]);
 
   // ADR 0037: opening the project (or the linked item) marks the caller's notifications about it read.
   useEffect(() => {

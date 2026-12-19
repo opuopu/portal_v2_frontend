@@ -83,7 +83,7 @@ describe('role', () => {
 
 describe('menu', () => {
   const D = ['Dashboard', '/dashboard'];
-  const rest = [['Orders', '/orders'], ['Issues', '/issues'], ['Meetings', '/meetings']];
+  const rest = [['Orders', '/orders'], ['Messages', '/messages'], ['Issues', '/issues'], ['Meetings', '/meetings']];
   const P = ['Profiles', '/profiles'];
   const shift = ['My shift', '/my-shift'];
   const MENUS: [FlowRole, string[][]][] = [
@@ -111,12 +111,13 @@ describe('menu', () => {
     s.inQc = 4;
     s.access = ACCESS.OPS_LEADER;
     show(
-      <WorkCountsContext.Provider value={{ myWork: 0, issues: 0, meetings: 5, openIssues: 2, meetingsToday: 3 }}>
+      <WorkCountsContext.Provider value={{ myWork: 0, issues: 0, meetings: 5, openIssues: 2, meetingsToday: 3, unreadMessages: 6 }}>
         <AppShell>page</AppShell>
       </WorkCountsContext.Provider>,
     );
     expect((await screen.findByLabelText('4 waiting for you')).textContent).toBe('4');
     expect(screen.getByLabelText('2 open').textContent).toBe('2');
+    expect(screen.getByLabelText('6 unread').textContent).toBe('6');
     expect(screen.getByLabelText('3 today').textContent).toBe('3');
   });
 });
