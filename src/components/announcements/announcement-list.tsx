@@ -93,7 +93,7 @@ function AnnouncementCard({ item, canPost }: { item: Announcement; canPost: bool
       <div>
         <h2 className="text-base">{item.title}</h2>
         <p className="text-sm text-ink-2">
-          {item.author?.fullName ?? 'Unknown'} · {formatDateTime(item.createdAt)}
+          {item.author?.name ?? 'Unknown'} · {formatDateTime(item.createdAt)}
         </p>
       </div>
       <SafeHtml html={item.body} />

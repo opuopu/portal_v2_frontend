@@ -507,7 +507,7 @@ export function ItemBubble({
           {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || reply) && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
-                <span className={cn('text-xs font-semibold', title.ink)}>{title.title}</span>
+                <span className={cn('text-xs font-semibold whitespace-nowrap', title.ink)}>{title.title}</span>
               ) : item.kind === 'WORK_UPDATE' ? (
                 <span />
               ) : (
@@ -770,7 +770,7 @@ export function FullLog({ projectId, lastEventId }: { projectId: string; lastEve
     );
   if (days.length === 0) return <p className="py-6 text-center text-sm text-ink-2">Nothing has happened on this project yet.</p>;
   return (
-    <div className="mx-auto max-w-[820px] py-2">
+    <div className="py-2">
       {days.map((d) => (
         <section key={d.key} className="mb-4">
           <h3 className="mb-1 text-xs font-semibold text-ink-2">{d.label}</h3>

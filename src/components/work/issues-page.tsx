@@ -30,6 +30,9 @@ import { useWorkFilters } from '@/lib/work/filters';
 import { useSideFilters } from '@/lib/work/side-filters';
 import { COUNTS_KEY, ISSUE_STATUS_LABEL, dayAndClock, teamLabel, type IssueList, type IssueRow, type Side } from '@/lib/work/v2';
 
+/** An issue with a reason of its own says what it is, as on the dashboards; "Custom" tells nobody anything. */
+const issueTitle = (issue: Pick<IssueRow, 'reasonLabel' | 'summary'>) => (issue.reasonLabel === 'Custom' && issue.summary ? issue.summary : issue.reasonLabel);
+
 type Filter = 'open' | 'resolved';
 
 const TONE: Record<string, 'danger' | 'new' | 'done' | 'neutral'> = { OPEN: 'danger', DISPUTE: 'danger', WIP: 'new', RESOLVED: 'done', CANCELLED: 'neutral' };
@@ -57,8 +60,8 @@ function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; on
   return (
     <Tr id={`row-${issue.id}`} onClick={open} className={cn('h-auto cursor-pointer align-top', highlight && 'ring-2 ring-inset ring-brand/40')}>
       <Td className="py-3">
-        <button type="button" className="text-left font-semibold text-ink hover:underline" onClick={() => onOpen(issue)}>
-          {issue.reasonLabel}
+        <button type="button" className="line-clamp-1 max-w-[36ch] text-left font-semibold text-ink hover:underline" onClick={() => onOpen(issue)}>
+          {issueTitle(issue)}
         </button>
       </Td>
       <Td className="py-3">
@@ -106,7 +109,7 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
     }
   };
   return (
-    <Dialog wide title={issue.reasonLabel} subtitle={[issue.project?.clientName || issue.project?.name, issue.project?.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
+    <Dialog wide title={issue.reasonLabel === 'Custom' ? 'Issue' : issue.reasonLabel} subtitle={[issue.project?.clientName || issue.project?.name, issue.project?.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>

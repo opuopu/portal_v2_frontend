@@ -87,7 +87,7 @@ export function DefaultOpsTeamPicker({ profile, teams, disabled, onPick }: { pro
  * ADR 0048, 0098: every Sales profile for Super Admin and BDT, a Sales Manager's teams plus the unassigned ones, and
  * a Lead's own team. Add, rename, move, remove from a team, delete when unused, bulk assign, and the log.
  */
-export function ProfilesPage() {
+export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.ReactNode }) {
   const qc = useQueryClient();
   const access = useAccess();
   const allowed = access.data?.capabilities?.canManageProfiles;
@@ -190,6 +190,7 @@ export function ProfilesPage() {
           </Button>
         }
       />
+      {tabs}
 
       <div className="flex flex-wrap items-center gap-2">
         <form

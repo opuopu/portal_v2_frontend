@@ -209,7 +209,7 @@ export type BoardData = { viewer?: { userId: string; canHold: boolean; onShift: 
 
 const NO_ACTIONS: BoardCan = { take: false, release: false, give: false, temporary: false };
 export const BOARD_TEXT = {
-  title: 'Live profiles',
+  title: 'Profiles',
   search: 'Search a person or profile',
   offShift: 'You are not on shift. Start your shift to take a profile.',
   noHolds: 'Holds no profile now.',

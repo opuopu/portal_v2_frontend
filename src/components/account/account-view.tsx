@@ -433,9 +433,10 @@ export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
     ['Department', user?.departmentName],
   ];
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <PageHeader title="Account" subtitle="Your details, photo, privacy, notifications and sign-in." />
       <FilterPills<AccountTab>
+        line
         label="Account sections"
         value={tab}
         onChange={setTab}
@@ -446,7 +447,7 @@ export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
         ]}
       />
       {tab === 'profile' && (
-        <div className="flex flex-col gap-8">
+        <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
           <section className="space-y-3" aria-labelledby="details-heading">
             <h2 id="details-heading">Your details</h2>
             <dl className="space-y-3 rounded-xl bg-paper p-5 text-sm shadow-card">

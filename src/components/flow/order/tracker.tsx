@@ -18,6 +18,8 @@ import { ChecklistEditor } from './checklist-editor';
 import { sayError } from './order-files';
 
 const H = 'mb-2 text-sm font-semibold text-ink';
+/** One column for each part of the checklist, side by side. */
+const BOARD = 'mb-3 grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-3';
 const DAY = 86_400_000;
 
 /** Tasks under their part, in the order they came. */
@@ -34,7 +36,7 @@ function Progress({ order, finished, total, now }: { order: OrderPage; finished:
   const closed = order.status === 'delivered' || order.status === 'cancelled';
   const left = order.dueAt ? Math.ceil((new Date(order.dueAt).getTime() - now) / DAY) : null;
   const percent = total ? Math.round((finished / total) * 100) : 0;
-  const dates = [order.startedAt && `Started ${niceDay(order.startedAt)}`, order.dueAt ? `Due ${niceDay(order.dueAt)}` : 'This order has no due date.'].filter(Boolean).join(' · ');
+  const dates = [order.startedAt && `Started ${niceDay(order.startedAt).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}`, order.dueAt ? `Due ${niceDay(order.dueAt)}` : 'This order has no due date.'].filter(Boolean).join(' · ');
   return (
     <section aria-label="Progress">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -171,12 +173,13 @@ export function Tracker({ order, waiting }: { order: OrderPage; /** New orders t
         {list && !list.confirmedAt && (
           <>
             <p className="mb-3 text-sm text-ink-2">{list.suggested.length ? 'Suggested. The member confirms this list before the work starts.' : 'No tasks yet.'}</p>
+            <div className={BOARD} style={{ maxWidth: byPart(list.suggested).length * 440 }}>
             {byPart(list.suggested).map(([part, rows]) => (
-              <div key={part} className="mb-3">
-                <h4 className="text-[12.5px] font-medium text-ink-2">{part}</h4>
-                <ul className="mt-1 grid gap-1 text-sm">
+              <div key={part} className="overflow-hidden rounded-xl border border-line bg-card">
+                <h4 className="bg-wash px-4 py-3 text-sm font-semibold text-ink">{part}</h4>
+                <ul className="divide-y divide-[var(--row-line)] text-sm">
                   {rows.map((t, i) => (
-                    <li key={i} className="flex justify-between gap-3">
+                    <li key={i} className="flex justify-between gap-3 px-4 py-3">
                       <span className="min-w-0">{t.task}</span>
                       {ownDay(t) && <span className="shrink-0 text-ink-2">{niceDay(dayOf(ownDay(t) as string))}</span>}
                     </li>
@@ -184,6 +187,7 @@ export function Tracker({ order, waiting }: { order: OrderPage; /** New orders t
                 </ul>
               </div>
             ))}
+            </div>
             {list.canConfirm && (
               <Button type="button" size="sm" variant="outline" onClick={() => setReviewing(true)}>
                 Review and confirm
@@ -193,7 +197,7 @@ export function Tracker({ order, waiting }: { order: OrderPage; /** New orders t
         )}
         {list?.confirmedAt && (
           // One column for each part, side by side over the whole width; a few parts do not stretch too far.
-          <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-3" style={{ maxWidth: byPart(tasks).length * 440 }}>
+          <div className={BOARD} style={{ maxWidth: byPart(tasks).length * 440 }}>
             {byPart(tasks).map(([part, rows]) => {
               const ready = rows.filter((t) => t.doneAt).length;
               const all = ready === rows.length;

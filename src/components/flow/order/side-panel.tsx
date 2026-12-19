@@ -83,7 +83,14 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
     ['Team Lead', s?.lead?.name],
     ['Assigned to', order.assignee?.name ?? 'Nobody yet'],
     ['Sales person', order.salesPerson],
-    ['Profile', view.holding ? <HolderChip key="holder" projectId={order.projectId} initial={view.holding} /> : order.profile],
+    ['Profile', view.holding ? (
+        <span key="holder" className="flex flex-wrap items-center gap-2">
+          {order.profile}
+          <HolderChip projectId={order.projectId} initial={view.holding} />
+        </span>
+      ) : (
+        order.profile
+      )],
     ['Started', order.startedAt && niceDay(order.startedAt)],
     ['Due', order.dueAt ? niceDay(order.dueAt) : 'No due date'],
     ['Internal date', inner && niceDay(inner)],

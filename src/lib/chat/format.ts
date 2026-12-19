@@ -43,13 +43,8 @@ export const lastSeenText = (iso: string, now: Date = new Date()): string => {
   return `last seen ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 };
 
-export const initialsOf =(name: string): string =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || '?';
+/** The first and the last name's letter, as everywhere else in the portal. */
+export { initialsOf } from '@/components/ui/display';
 
 const activityTime = (c: Conversation) => new Date(c.lastMessageAt ?? c.createdAt).getTime();
 

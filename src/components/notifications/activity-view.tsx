@@ -23,11 +23,13 @@ import { FilterPills, PageHeader } from '@/components/ui/page';
 import { ListFooter } from '@/components/work/list-footer';
 import { activityKey, markAllReadLocally, markReadLocally } from '@/lib/notifications/live';
 import { cn } from '@/lib/utils';
-import { readPath, type AppNotification } from '@/lib/realtime/notifications';
+import { describeNotification, readPath, type AppNotification } from '@/lib/realtime/notifications';
+import { clock } from '@/lib/work/v2';
 import { noticeHref } from '@/lib/realtime/work-notice';
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_PAGE,
+  SYSTEM_WHO,
   activityKind,
   activityLine,
   activityPreview,
@@ -61,8 +63,6 @@ const EMPTY: Record<ActivityFilter, string> = {
 
 type Row = AppNotification;
 type Page = { data: Row[]; meta: { nextCursor: string | null } | null };
-
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 /** ADR 0043, 0047: every notification of the person, newest first, grouped by day, 20 at a time on a server cursor. */
 export function ActivityView() {
@@ -107,7 +107,7 @@ export function ActivityView() {
           </Button>
         }
       />
-      <FilterPills label="Show" options={ACTIVITY_FILTERS.map((f) => (f.value === 'unread' && unread > 0 ? { ...f, count: unread } : f.value === 'urgent' && urgent > 0 ? { ...f, count: urgent, tone: 'danger' as const } : f))} value={filter} onChange={setFilter} />
+      <FilterPills line label="Show" options={ACTIVITY_FILTERS.map((f) => (f.value === 'unread' && unread > 0 ? { ...f, count: unread } : f.value === 'urgent' && urgent > 0 ? { ...f, count: urgent, tone: 'danger' as const } : f))} value={filter} onChange={setFilter} />
 
       {list.isLoading && (
         <div className="space-y-2" aria-label="Loading">
@@ -127,7 +127,10 @@ export function ActivityView() {
               const Icon = ICON[activityKind(n.type)];
               const unreadRow = n.readAt === null;
               const { who, what } = activityLine(n);
-              const project = projectNameOf(n);
+              const whole = who === SYSTEM_WHO && what === describeNotification(n);
+              const name = projectNameOf(n);
+              // "Nobody holding: app_cake" already says the name.
+              const project = whole && what.endsWith(name) ? '' : name;
               const preview = activityPreview(n);
               return (
                 <li key={n.id}>
@@ -142,7 +145,8 @@ export function ActivityView() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block text-sm text-ink', unreadRow && 'font-semibold')}>
-                        {who ? (
+                        {/* A notice that is a sentence of its own needs no name before it. */}
+                        {who && !whole ? (
                           <>
                             {who} <span className={unreadRow ? '' : 'text-ink-2'}>{what}</span>
                           </>
@@ -155,7 +159,7 @@ export function ActivityView() {
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
                       {n.muted && <BellOff aria-label="Muted project" className="h-3.5 w-3.5" />}
-                      <time dateTime={n.createdAt}>{time(n.createdAt)}</time>
+                      <time dateTime={n.createdAt}>{clock(n.createdAt)}</time>
                       {unreadRow && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-mine" />}
                     </span>
                   </button>

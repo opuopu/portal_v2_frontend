@@ -282,7 +282,7 @@ export function KamImportDialog({
   };
 
   return (
-    <Dialog title={KAM_TEXT.menu} onClose={onClose}>
+    <Dialog title="Add a new order" subtitle="Find it in the KAM sheet by the client's user ID." onClose={onClose}>
       <form onSubmit={(e) => void search(e)} className="flex items-end gap-2" noValidate>
         <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-ink">
           <label htmlFor="kam-client">{KAM_TEXT.searchLabel}</label>

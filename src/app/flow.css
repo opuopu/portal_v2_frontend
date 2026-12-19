@@ -3,7 +3,8 @@
 /* Page head */
 .f-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 20px; }
 .f-head p { margin-top: 4px; max-width: 92ch; color: var(--muted); }
-.f-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* A button is taller than the title: without the margin it would push the title down on that page only. */
+.f-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: -6px; }
 .f-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--link); font-weight: 500; }
 .f-back:hover { text-decoration: underline; }
 .f-small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
@@ -118,11 +119,11 @@
 .f-seg [aria-pressed='true'] { background: var(--card); color: var(--pine); }
 .f-seg span { padding-left: 7px; font-size: 12px; font-weight: 600; }
 .f-tabs { display: flex; gap: 20px; overflow-x: auto; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-.f-tabs button { padding: 0 0 10px; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; color: var(--muted); }
-.f-tabs button:hover { color: var(--ink); }
-.f-tabs [aria-selected='true'] { border-color: var(--leaf); color: var(--pine); }
+.f-tabs :is(button, a) { flex: none; padding: 0 0 10px; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; color: var(--muted); }
+.f-tabs :is(button, a):hover { color: var(--ink); }
+.f-tabs [aria-selected='true'], .f-tabs [aria-current='page'] { border-color: var(--leaf); color: var(--pine); }
 .f-tabs span { padding-left: 6px; font-size: 12.5px; }
-.f-seg button:focus-visible, .f-tabs button:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.f-seg button:focus-visible, .f-tabs :is(button, a):focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 
 /* Nothing here */
 .f-empty { padding: 30px 16px; text-align: center; color: var(--muted); }

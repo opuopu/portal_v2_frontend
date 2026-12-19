@@ -46,12 +46,15 @@ export function FilterPills<T extends string>({
   onChange,
   label,
   className,
+  line = false,
 }: {
   options: { value: T; label: string; count?: number; tone?: 'danger' | 'warn' }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   className?: string;
+  /** The parts of a page (not a filter of one list): the underlined tabs every page has under its title. */
+  line?: boolean;
 }) {
   // On a phone the row scrolls sideways: the selected tab is brought into view.
   const row = useRef<HTMLDivElement>(null);
@@ -61,7 +64,7 @@ export function FilterPills<T extends string>({
     if (el && on && on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = on.offsetLeft - 16;
   }, [value]);
   return (
-    <div ref={row} role="tablist" aria-label={label} className={cn('relative flex items-center gap-2 max-md:-mx-4 max-md:max-w-[100vw] max-md:overflow-x-auto max-md:px-4 md:flex-wrap', className)}>
+    <div ref={row} role="tablist" aria-label={label} className={line ? cn('f-tabs relative mb-0!', className) : cn('relative flex items-center gap-2 max-md:-mx-4 max-md:max-w-[100vw] max-md:overflow-x-auto max-md:px-4 md:flex-wrap', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -71,17 +74,17 @@ export function FilterPills<T extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.value)}
-            className={cn(
+            className={line ? undefined : cn(
               'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
               on ? 'bg-brand-soft text-brand-2' : 'bg-transparent text-ink-2 hover:bg-subtle hover:text-ink',
             )}
           >
-            <span>{o.label}</span>
+            {line ? o.label : <span>{o.label}</span>}
             {o.count !== undefined && (
               <span
                 className={cn(
                   'text-xs tabular-nums',
-                  on ? 'text-brand-2' : o.tone === 'danger' && o.count > 0 ? 'text-chip-danger-ink' : o.tone === 'warn' && o.count > 0 ? 'text-chip-warn-ink' : 'text-ink-3',
+                  on && !line ? 'text-brand-2' : o.tone === 'danger' && o.count > 0 ? 'text-chip-danger-ink' : o.tone === 'warn' && o.count > 0 ? 'text-chip-warn-ink' : 'text-ink-3',
                 )}
               >
                 {o.count}

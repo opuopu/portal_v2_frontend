@@ -146,7 +146,10 @@ export function activityPreview(n: Pick<AppNotification, 'type' | 'payload'>): s
   return '';
 }
 
+/** "client | profile | $ —" is a project with no amount: the last part says nothing. */
+export const withoutBlankAmount = (name: string): string => name.replace(/\s*\|\s*\$ —$/, '');
+
 export const projectNameOf = (n: Pick<AppNotification, 'payload'>): string => {
   const p = (n.payload && typeof n.payload === 'object' ? n.payload : {}) as Payload;
-  return str(p, 'projectName') || str(p, 'name') || str(p, 'teamName') || str(p, 'profileName');
+  return withoutBlankAmount(str(p, 'projectName') || str(p, 'name') || str(p, 'teamName') || str(p, 'profileName'));
 };

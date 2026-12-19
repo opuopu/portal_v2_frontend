@@ -81,8 +81,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-3.5 flex items-center gap-[7px] border-t border-side-line px-1 pt-3.5">
           <Avatar name={user?.name ?? '?'} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-semibold text-side-active">{user?.name}</p>
-            {!loading && <p className="truncate text-[12px] text-side-muted">{ROLE_LABEL[role]}</p>}
+            <p className="line-clamp-2 text-[13.5px] leading-tight font-semibold [overflow-wrap:anywhere] text-side-active">{user?.name}</p>
+            {!loading && <p className="mt-0.5 text-[12px] leading-tight text-side-muted">{ROLE_LABEL[role]}</p>}
           </div>
           <Link href="/account" aria-label="Change password" title="Change password" onClick={close} className={iconButton}>
             <KeyRound aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px]" />
