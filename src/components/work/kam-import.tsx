@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { cn } from '@/lib/utils';
+import { isWebUrl } from '@/lib/projects/types';
 import type { SyncStatus } from '@/lib/sync/types';
 import {
   KAM_TEXT,
@@ -92,12 +93,12 @@ export function KamCard({
         <Row label="Profile">{row.profileName}</Row>
         <Row label="Total Project Value">{kamMoney(row.totalValueCents)}</Row>
         <Row label="Instruction Sheet">
-          {row.instructionUrl ? (
+          {row.instructionUrl && isWebUrl(row.instructionUrl) ? (
             <a href={row.instructionUrl} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
               {row.instructionUrl}
             </a>
           ) : (
-            '—'
+            row.instructionUrl || '—'
           )}
         </Row>
         <Row label="Delivered By">

@@ -78,7 +78,7 @@ const order = (over: Partial<Order> = {}, can: Can = {}): Order => ({
   startedAt: '2026-12-08T05:00:00.000Z',
   siblings: [],
   details: { service: 'Website', sheetStatus: 'WIP', instructionUrl: null, orderLink: null, lastSyncedAt: null },
-  can: { assignTeam: false, assignMember: false, confirmChecklist: false, editTasks: true, checkQc: false, addFiles: true, ...can },
+  can: { assignTeam: false, assignMember: false, escalateToManager: false, confirmChecklist: false, editTasks: true, checkQc: false, addFiles: true, ...can },
   ...over,
 });
 

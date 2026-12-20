@@ -135,8 +135,10 @@ export function ProjectPane({
   const currentOrderId = Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.isCurrent)?.id : undefined;
   const [pickedOrder, setPickedOrder] = useState<string | null>(null);
   // ADR 0102: the order page shows an older order on its own; the current one keeps the whole conversation.
-  const olderOrder = order && Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.id === order.orderId && !o.isCurrent)?.id : undefined;
-  const postOrderId = order ? (olderOrder ?? null) : pickedOrder;
+  const shownOrder = order && Array.isArray(ordersQ.data?.orders) ? ordersQ.data.orders.find((o) => o.id === order.orderId) : undefined;
+  const olderOrder = shownOrder && !shownOrder.isCurrent ? shownOrder.id : undefined;
+  // Until the orders have loaded, a post names the order on the screen, so it never lands on another one.
+  const postOrderId = order ? (shownOrder ? (olderOrder ?? null) : order.orderId) : pickedOrder;
   const mute = useProjectMute(projectId);
   const [mode, setMode] = useState<'updates' | 'log'>('updates');
   const [panel, setPanel] = useState<File[] | null>(null);

@@ -111,7 +111,7 @@ export type OrderPage = OrderRow & {
   startedAt: string | null;
   siblings: { orderId: string; orderNumber: string | null; label: string; status: StatusKey }[];
   details: { service: string; sheetStatus: string; instructionUrl: string | null; orderLink: string | null; lastSyncedAt: string | null };
-  can: { assignTeam: boolean; assignMember: boolean; confirmChecklist: boolean; editTasks: boolean; checkQc: boolean; addFiles: boolean };
+  can: { assignTeam: boolean; assignMember: boolean; escalateToManager: boolean; confirmChecklist: boolean; editTasks: boolean; checkQc: boolean; addFiles: boolean };
 };
 
 export type TaskDraft = { part: string; task: string; dueDate: string | null };

@@ -94,7 +94,7 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
     ['Started', order.startedAt && niceDay(order.startedAt)],
     ['Due', order.dueAt ? niceDay(order.dueAt) : 'No due date'],
     ['Internal date', inner && niceDay(inner)],
-    ['Instruction sheet', link(d.instructionUrl, 'Open the sheet') ?? 'Not added'],
+    ['Instruction sheet', link(d.instructionUrl, 'Open the sheet') ?? d.instructionUrl ?? 'Not added'],
     ['Order link', link(d.orderLink, 'Open the order')],
     ['Last synced', syncNote ?? (d.lastSyncedAt && niceWhen(d.lastSyncedAt))],
   ];
