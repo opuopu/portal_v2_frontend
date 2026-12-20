@@ -164,7 +164,7 @@ export function OrderFrame(p: OrderFrameProps) {
     ...(order.can.assignMember && !closed
       ? [
           { label: 'Escalate to Sales Lead', onSelect: () => call('escalate-sales', 'Sent to the Sales Lead.') },
-          { label: 'Escalate to Operations Manager', onSelect: () => call('escalate', 'Escalated to the Operations Manager.') },
+          ...(order.can.escalateToManager ? [{ label: 'Escalate to Operations Manager', onSelect: () => call('escalate', 'Escalated to the Operations Manager.') }] : []),
         ]
       : []),
   ];

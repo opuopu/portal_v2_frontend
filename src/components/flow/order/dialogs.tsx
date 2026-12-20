@@ -183,7 +183,11 @@ export function DeliveryBox({ order, item, canMark, onCopy, onDone }: { order: O
         )}
         {sent && <span className="f-chip G">Sent to client</span>}
       </div>
-      {!sent && <p className="mt-2 text-[13px] text-ink-2">The order shows as Delivered once it is set in the KAM sheet.</p>}
+      {!sent && (
+        <p className="mt-2 text-[13px] text-ink-2">
+          {order.details.sheetStatus === 'Maintenance' ? 'Mark it as sent and the order shows as Delivered.' : 'The order shows as Delivered once it is set in the KAM sheet.'}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-1 text-sm text-late">
           {error}
