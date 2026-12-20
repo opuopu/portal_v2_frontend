@@ -40,11 +40,12 @@ describe('old routes redirect to the kept page', () => {
 });
 
 describe('Sheet sync', () => {
-  it('links to Sheet problems instead of listing the rows a second time', async () => {
+  it('says the sheet was not read yet instead of that all is well, and has no Sheet problems', async () => {
     access.mockReturnValue({ isLoading: false, data: { capabilities: { canRegisterSheet: true } } });
     wrap(<SyncPage />);
-    const link = await screen.findByRole('link', { name: /Open Sheet problems/ });
-    expect(link.getAttribute('href')).toBe('/more/sheet-problems');
+    expect(await screen.findByText(/has not been read yet/)).toBeTruthy();
+    expect(screen.queryByText(/Every team name/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sheet problems/ })).toBeNull();
     expect(screen.queryByLabelText('Reason')).toBeNull();
     expect(requestFull.mock.calls.map(([u]) => u).filter((u: string) => u.startsWith('/sync-issues?page='))).toEqual([]);
   });

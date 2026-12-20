@@ -7,7 +7,6 @@ import { useAccess } from '@/lib/auth/access';
 export type SyncTab = 'sheet' | 'problems' | 'runs' | 'alerts';
 const TABS: { value: SyncTab; label: string; href: string }[] = [
   { value: 'sheet', label: 'Sheet', href: '/more/sync' },
-  { value: 'problems', label: 'Problems', href: '/more/sheet-problems' },
   { value: 'runs', label: 'Sync log', href: '/more/sync-log' },
   { value: 'alerts', label: 'System log', href: '/more/system-log' },
 ];
@@ -17,7 +16,7 @@ export function SyncTabs({ current }: { current: SyncTab }) {
   if (useAccess().data?.systemRole !== 'SUPER_ADMIN') return null;
   return (
     <div className="mb-6 space-y-5">
-      <PageHeader back={BACK_TO_MORE} title="Sync" subtitle="The KAM sheet of this month, what did not import, and the logs." />
+      <PageHeader back={BACK_TO_MORE} title="Sync" subtitle="The KAM sheet of this month and the logs." />
       <nav aria-label="Sync sections" className="f-tabs mb-0!">
         {TABS.map((t) => (
           <Link

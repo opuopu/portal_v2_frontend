@@ -45,7 +45,7 @@ export const KAM_TEXT = {
   addOrderFailed: "Couldn't add the order. Try again.",
   profileMissing: 'This profile is not set up in the portal yet. Ask an admin to add it.',
   projectButton: 'Sync from KAM',
-  statusButton: 'Sync status now',
+  statusButton: 'Update order statuses',
 } as const;
 
 export const blockedText = (missing: KamMissing[]) => `Fill these in the KAM sheet first, then try again: ${missing.join(', ')}.`;

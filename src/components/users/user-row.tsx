@@ -22,6 +22,8 @@ export type ListedUser = {
   employeeId: string;
   designation: string | null;
   teamName: string | null;
+  /** The service line of a Manager, who has no team. */
+  serviceLineName?: string | null;
   departmentName: string | null;
 };
 
@@ -127,7 +129,7 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
           </span>
         </Td>
         <Td data-label="ID" className="tabular-nums text-ink-2">{user.employeeId}</Td>
-        <Td className="text-sm text-ink-2">{[user.designation, user.teamName, user.departmentName].filter(Boolean).join(', ') || 'No team yet'}</Td>
+        <Td className="text-sm text-ink-2">{[user.designation, user.teamName ?? user.serviceLineName, user.departmentName].filter(Boolean).join(', ') || 'No team yet'}</Td>
         <Td data-end className="w-12 text-right">{!pending && items.length > 0 && <RowMenu items={items} label={`Actions for ${user.name}`} />}</Td>
       </Tr>
       {/* A dialog is a div, which a table body may not hold, so both are drawn on the page itself. */}

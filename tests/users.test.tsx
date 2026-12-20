@@ -20,16 +20,23 @@ const NONE: OrgMe = {
 const HEAD: OrgMe = { ...NONE, canBlock: true, canGrantTools: true };
 const SUPER: OrgMe = { ...HEAD, systemRole: 'SUPER_ADMIN', canRestore: true, canEditDesignations: true };
 
-const row = (me: OrgMe, view: 'ACTIVE' | 'BLOCKED' | 'DELETED') =>
+const row = (me: OrgMe, view: 'ACTIVE' | 'BLOCKED' | 'DELETED', person: ListedUser = user) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <table>
         <tbody>
-          <UserRow user={user} view={view} me={me} />
+          <UserRow user={person} view={view} me={me} />
         </tbody>
       </table>
     </QueryClientProvider>,
   );
+
+describe('role and team', () => {
+  it('names the service line of a Manager, who has no team', () => {
+    row(NONE, 'ACTIVE', { ...user, designation: 'Operation Manager', teamName: null, serviceLineName: 'App Development', departmentName: 'Operation' });
+    expect(screen.getByText('Operation Manager, App Development, Operation')).toBeTruthy();
+  });
+});
 
 describe('user actions', () => {
   it('shows restore only to Super Admin', () => {
