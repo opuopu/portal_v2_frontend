@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { errorText, useDesignations } from '@/lib/org/org';
+import { errorText, useDesignations, refreshPeople } from '@/lib/org/org';
 import { SelectField } from './select-field';
 
 type Candidate = { id: string; employeeId: string; fullName: string };
@@ -56,7 +56,7 @@ export function AddMember({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['org-tree'] });
+      await refreshPeople(queryClient);
       setOpen(false);
       setPicked(null);
       setQ('');

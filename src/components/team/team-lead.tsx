@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { errorText } from '@/lib/org/org';
+import { errorText, refreshPeople } from '@/lib/org/org';
 
 type Candidate = { id: string; employeeId: string; fullName: string };
 
@@ -72,7 +72,7 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptio
         ? api.request('/org-units/teams', { method: 'POST', body: { name: name.trim(), parentId, leadUserId: lead.id } })
         : api.request('/org-units', { method: 'POST', body: { type: 'TEAM', name: name.trim(), parentId } }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['org-tree'] });
+      void refreshPeople(qc);
       setOpen(false);
       setName('');
       setLead(null);
@@ -130,7 +130,7 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
   const change = useMutation({
     mutationFn: () => api.request(`/org-units/${teamId}/lead`, { method: 'PATCH', body: { userId: lead!.id } }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['org-tree'] });
+      void refreshPeople(qc);
       setOpen(false);
       setLead(null);
     },

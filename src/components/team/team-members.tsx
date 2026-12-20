@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dayAndClock } from '@/lib/work/v2';
-import { errorText, leadersOf, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
+import { errorText, leadersOf, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position, refreshPeople } from '@/lib/org/org';
 import { FilterPills } from '@/components/ui/page';
 import { AddMember } from './add-member';
 import { SelectField } from './select-field';
@@ -91,7 +91,7 @@ export function AddTeamMember({ team, primary, startOpen, onClose }: { team: Org
       setEmail('');
       setEmployeeId('');
       setDesignationId('');
-      void qc.invalidateQueries({ queryKey: ['org-tree'] });
+      void refreshPeople(qc);
     },
   });
   const ready = fullName.trim() && employeeId.trim();
@@ -189,7 +189,7 @@ function useAccountActions(member: OrgMember): { items: MenuItem[]; error: strin
   const qc = useQueryClient();
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [result, setResult] = useState<TempPassword | null>(null);
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['org-tree'] });
+  const refresh = () => void refreshPeople(qc);
   const blocked = member.status === 'BLOCKED';
   const reset = useMutation({
     mutationFn: () => api.request<TempPassword>(`/users/${member.userId}/reset-password`, { method: 'POST' }),

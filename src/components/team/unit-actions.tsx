@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import type { MenuItem } from '@/components/ui/menu';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { errorText, type ClosedUnit, type OrgMember, type OrgUnitNode } from '@/lib/org/org';
+import { errorText, type ClosedUnit, type OrgMember, type OrgUnitNode, refreshPeople } from '@/lib/org/org';
 import { SelectField } from './select-field';
 
 const KINDS = [
@@ -23,7 +23,7 @@ export const HEAD_LABEL = { DEPARTMENT: 'Head', SERVICE_LINE: 'Manager', TEAM: '
 
 function useTreeRefresh() {
   const qc = useQueryClient();
-  return () => void qc.invalidateQueries({ queryKey: ['org-tree'] });
+  return () => void refreshPeople(qc);
 }
 
 /** A small inline form that creates a department, a sub-department or a team. */

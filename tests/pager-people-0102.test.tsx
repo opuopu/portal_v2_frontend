@@ -12,7 +12,8 @@ vi.mock('../src/lib/api', async () => {
 
 import { pageNumbers, Paged, Pager } from '../src/components/pager';
 import { UsersList } from '../src/components/users/users-list';
-import type { OrgMe } from '../src/lib/org/org';
+import { AddTeamMember } from '../src/components/team/team-members';
+import type { OrgMe, OrgUnitNode } from '../src/lib/org/org';
 
 const ADMIN: OrgMe = { systemRole: 'SUPER_ADMIN', canInvite: true, canListUsers: true, canBlock: true, canGrantTools: false, canRestore: true, canEditDesignations: true };
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -58,6 +59,35 @@ describe('People', () => {
     fireEvent.change(screen.getByLabelText('Name or employee ID'), { target: { value: 'rak' } });
     await waitFor(() => expect(requestFull.mock.calls.at(-1)?.[0]).toContain('page=1&'));
     expect(requestFull.mock.calls.at(-1)?.[0]).toContain('q=rak');
+  });
+
+  it('shows a person who was just added without a reload', async () => {
+    let added = false;
+    request.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url === '/teams/t1/members' && init?.method === 'POST') {
+        added = true;
+        return { user: { fullName: 'Mitu' }, temporaryPassword: 'x', tempPasswordExpiresAt: new Date().toISOString() };
+      }
+      return [];
+    });
+    requestFull.mockImplementation(async () => {
+      const names = added ? ['Limon', 'Mitu'] : ['Limon'];
+      return { data: names.map((name) => ({ id: name, name, employeeId: `E-${name}`, designation: null, teamName: 'Meta', departmentName: 'Operation' })), meta: { page: 1, limit: 20, total: names.length, totalPage: 1 } };
+    });
+    const team = { id: 't1', name: 'Meta', type: 'TEAM', parentId: null, departmentKind: null, isActive: true, members: [] } as unknown as OrgUnitNode;
+    wrap(
+      <>
+        <UsersList me={ADMIN} units={[]} />
+        <AddTeamMember team={team} startOpen />
+      </>,
+    );
+    await screen.findByText('E-Limon');
+    expect(screen.queryByText('E-Mitu')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Mitu' } });
+    fireEvent.change(screen.getByLabelText('Employee ID'), { target: { value: 'E-Mitu' } });
+    fireEvent.submit(screen.getByLabelText('Full name').closest('form')!);
+    expect(await screen.findByRole('cell', { name: 'E-Mitu' })).toBeTruthy();
+    expect(screen.getByText('1 to 2 of 2')).toBeTruthy();
   });
 
   it('Edit name saves the corrected name; someone who is not the Super Admin has no such item', async () => {
