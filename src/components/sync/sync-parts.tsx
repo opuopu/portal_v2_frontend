@@ -6,6 +6,7 @@ import { niceWhen } from '@/lib/when';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { RowMenu } from '@/components/ui/menu';
 import { Button } from '@/components/ui/button';
+import { KAM_TEXT } from '@/lib/work/kam-import';
 import { monthLabel, reasonHelp, reasonLabel, type Alias, type SheetSource, type SyncIssue, type SyncStatus, type Unmapped } from '@/lib/sync/types';
 
 const when = (iso: string | null) => (iso ? niceWhen(iso) : 'Never');
@@ -53,9 +54,12 @@ export function StatusPanel({ status, onSyncStatus, busy, message }: {
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={onSyncStatus} disabled={busy}>
             <RefreshCw aria-hidden className={cn('h-4 w-4', busy && 'animate-spin')} />
-            {busy ? 'Syncing…' : 'Sync status now'}
+            {busy ? 'Updating…' : KAM_TEXT.statusButton}
           </Button>
           {message && <span role="status" className="text-sm text-ink-2">{message}</span>}
+          <p className="basis-full text-sm text-ink-2">
+            This only updates projects that are already in the portal. To bring in a new project, open Orders and choose New order.
+          </p>
         </div>
       )}
     </div>
@@ -99,9 +103,9 @@ export function SourceList({ sources }: { sources: SheetSource[] }) {
   );
 }
 
-/** Each unmapped Delivered By text once, with the number of rows waiting on it, and a way to map it. */
+/** Each Delivered By text of the sheet that is no team in the portal, with its number of rows, and a way to map it. */
 export function UnmappedList({ items, renderAction }: { items: Unmapped[]; renderAction: (text: string) => React.ReactNode }) {
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">Every team name in the sheet is mapped.</p>;
+  if (items.length === 0) return <p className="text-sm text-muted-foreground">Every team name in this month&apos;s sheet is in the portal.</p>;
   return (
     <Paged rows={items}>
       {(shown) => (
@@ -110,7 +114,7 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
         <thead>
           <tr>
             <Th>Sheet text</Th>
-            <Th>Waiting</Th>
+            <Th>In the sheet</Th>
             <Th>
               Map to a team
             </Th>
@@ -121,7 +125,7 @@ export function UnmappedList({ items, renderAction }: { items: Unmapped[]; rende
             <Tr key={u.text}>
               <Td className="font-semibold">{u.text || '(empty)'}</Td>
               <Td>
-                <Chip tone="warn">{`${u.rowCount} ${u.rowCount === 1 ? 'row' : 'rows'} waiting`}</Chip>
+                <Chip tone="warn">{`${u.rowCount} ${u.rowCount === 1 ? 'row' : 'rows'}`}</Chip>
               </Td>
               <Td>{renderAction(u.text)}</Td>
             </Tr>

@@ -268,7 +268,7 @@ describe('Sync status now', () => {
     request.mockResolvedValue({ registered: true, lastSyncAt: null, stale: false, canSyncStatus: false });
     wrap(<SyncStatusNow notify={vi.fn()} />);
     await waitFor(() => expect(request).toHaveBeenCalledWith('/sync/status'));
-    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update order statuses' })).toBeNull();
   });
 
   it('shows the Dhaka time, the done toast and the 429 message as-is', async () => {
@@ -281,13 +281,13 @@ describe('Sync status now', () => {
     const notify = vi.fn();
     wrap(<SyncStatusNow notify={notify} />);
     expect(await screen.findByText('Status last synced: 10:42')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Sync status now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update order statuses' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Status synced. 4 projects changed.' }));
     post = () => {
       throw new ApiError(429, 'Synced at 10:42. You can sync again at 10:47.');
     };
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Sync status now' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'Sync status now' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Update order statuses' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Update order statuses' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Synced at 10:42. You can sync again at 10:47.', error: true }));
   });
 });

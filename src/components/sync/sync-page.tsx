@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
@@ -11,9 +10,8 @@ import { Field } from '@/components/auth/field';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { type Alias, type PageMeta, type SheetSource, type SyncStatus, type Unmapped } from '@/lib/sync/types';
-import { statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
+import { KAM_TEXT, statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
 import { AliasList, SourceList, StatusPanel, UnmappedList } from './sync-parts';
-import { ProblemCount } from './problem-count';
 import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 
 /** "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
@@ -202,24 +200,25 @@ export function SyncPage() {
 
       {seesIssues && (
         <div className="space-y-3">
-          <h2>Team names waiting</h2>
-          <UnmappedList items={unmapped.data ?? []} renderAction={(text) => (canMap ? <MapAction text={text} teams={teams} /> : null)} />
-        </div>
-      )}
-
-      {seesIssues && (
-        <div className="space-y-3">
-          <h2>Rows not imported</h2>
-          {/* ADR 0088: the rows and what to fix in the sheet are listed once, on Sheet problems. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-paper p-4 shadow-card">
-            <p className="text-sm text-ink">Each row that did not import is listed with what to fix in the sheet.</p>
-            <Button asChild variant="outline">
-              <Link href="/more/sheet-problems">
-                Open Sheet problems
-                <ProblemCount />
-              </Link>
-            </Button>
-          </div>
+          <h2>Team names not in the portal</h2>
+          {unmapped.isError ? (
+            <p role="alert" className="text-sm text-late-text">
+              {errorText(unmapped.error)}
+            </p>
+          ) : unmapped.isPending || status.isPending ? (
+            <p className="text-sm text-ink-2">Loading…</p>
+          ) : !status.data?.lastSyncAt ? (
+            <p className="text-sm text-ink-2">The sheet of this month has not been read yet. Choose {KAM_TEXT.statusButton} first.</p>
+          ) : (
+            <>
+              {unmapped.data.length > 0 && (
+                <p className="text-sm text-ink-2">
+                  Orders of these teams come in without an Operation team. Add the team under Teams with the same name, or choose the team it belongs to here.
+                </p>
+              )}
+              <UnmappedList items={unmapped.data} renderAction={(text) => (canMap ? <MapAction text={text} teams={teams} /> : null)} />
+            </>
+          )}
         </div>
       )}
 

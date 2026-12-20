@@ -12,7 +12,7 @@ import { MaintenanceForm } from '@/components/work/maintenance-form';
 import { orderPath } from '@/lib/flow/old-links';
 import { isSales, useFlowRole } from '@/lib/flow/role';
 import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
-import type { OrdersTab } from '@/lib/flow/types';
+import type { FlowRole, OrdersTab } from '@/lib/flow/types';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
@@ -21,8 +21,8 @@ import { Box, EmptyState, OrdersTable, PageHead, Tabs, statusLabel, type Choice 
 const TAB_LABEL: Record<OrdersTab, string> = { open: 'Open', overdue: 'Overdue', soon: 'Due in 3 days', issues: 'With issues', delivered: 'Delivered', all: 'All' };
 const TAB_ORDER: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'all'];
 
-/** Only Sales start an order by hand, from the KAM sheet. */
-export const mayStartOrder = isSales;
+/** Sales and the Super Admin start an order by hand, from the KAM sheet. */
+export const mayStartOrder = (role: FlowRole): boolean => isSales(role) || role === 'SUPER_ADMIN';
 
 function Orders() {
   const router = useRouter();
@@ -115,10 +115,15 @@ function Orders() {
             toast.show(text);
             open(project.id);
           }}
-          onMaintenance={() => {
-            setImporting(false);
-            setMaintenance(true);
-          }}
+          // A maintenance project starts from one of the person's own profiles, so it is for Sales only.
+          onMaintenance={
+            isSales(role)
+              ? () => {
+                  setImporting(false);
+                  setMaintenance(true);
+                }
+              : undefined
+          }
         />
       )}
       {maintenance && <MaintenanceForm onClose={() => setMaintenance(false)} onOpen={(id) => open(id)} onCreated={(id) => open(id)} />}

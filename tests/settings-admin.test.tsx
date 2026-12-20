@@ -79,7 +79,7 @@ describe('who sees New order', () => {
   it.each([
     ['SALES_MEMBER', true],
     ['SALES_LEADER', true],
-    ['SUPER_ADMIN', false],
+    ['SUPER_ADMIN', true],
     ['OPS_MEMBER', false],
     ['VIEWER', false],
   ])('%s', (role, sees) => {

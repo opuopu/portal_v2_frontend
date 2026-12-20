@@ -135,7 +135,7 @@ describe('Refresh all', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Refresh all' })).toBeNull();
     expect(screen.queryByText('Synced just now')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update order statuses' })).toBeNull();
   });
 });
 

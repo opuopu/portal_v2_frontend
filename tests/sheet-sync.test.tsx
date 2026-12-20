@@ -17,10 +17,11 @@ describe('sync status panel', () => {
   it('offers Sync status now only to people who may (ADR 0058)', () => {
     const onSyncStatus = vi.fn();
     const { rerender } = render(<StatusPanel status={{ ...status, canSyncStatus: true }} onSyncStatus={onSyncStatus} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sync status now' }));
+    expect(screen.getByText(/only updates projects that are already in the portal/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update order statuses' }));
     expect(onSyncStatus).toHaveBeenCalledTimes(1);
     rerender(<StatusPanel status={{ ...status, canSyncStatus: false }} onSyncStatus={onSyncStatus} />);
-    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update order statuses' })).toBeNull();
   });
 
   it('marks out-of-date data and shows the last error with what it means', () => {
@@ -38,7 +39,7 @@ describe('sync status panel', () => {
   it('says so when no sheet is registered, and hides Sync status now', () => {
     render(<StatusPanel status={{ registered: false, lastSyncAt: null, stale: true, canSyncStatus: true }} onSyncStatus={() => {}} />);
     expect(screen.getByText(/No sheet is registered/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Sync status now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update order statuses' })).toBeNull();
   });
 
   it('shows the message after a click', () => {
@@ -81,14 +82,14 @@ describe('unmapped team names', () => {
         renderAction={(t) => <button>Map {t}</button>}
       />,
     );
-    expect(screen.getByText(/3 rows waiting/)).toBeTruthy();
-    expect(screen.getByText(/1 row waiting/)).toBeTruthy();
+    expect(screen.getByText('3 rows')).toBeTruthy();
+    expect(screen.getByText('1 row')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Map Ghost Team | Sam' })).toBeTruthy();
   });
 
   it('says when everything is mapped', () => {
     render(<UnmappedList items={[]} renderAction={() => null} />);
-    expect(screen.getByText('Every team name in the sheet is mapped.')).toBeTruthy();
+    expect(screen.getByText("Every team name in this month's sheet is in the portal.")).toBeTruthy();
   });
 });
 
