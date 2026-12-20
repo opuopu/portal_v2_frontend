@@ -622,8 +622,8 @@ export type WorkCounts = {
   /** ADR 0102: the menu pills. Open issues, and the meetings of today. */
   openIssues?: number;
   meetingsToday?: number;
-  /** All unread messages; null for a Super Admin or Viewer. */
-  unreadMessages?: number | null;
+  /** All unread messages, the number above the list in Messages. */
+  unreadMessages?: number;
   myTickets?: number | null;
   waitingOnUs?: number | null;
   waitingOnSales?: number | null;

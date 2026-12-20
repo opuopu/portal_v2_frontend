@@ -79,8 +79,7 @@ export function MessagesPage() {
   const list = useConversations({ tab, q, page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
-  // Null for a Super Admin or Viewer: they follow every project, so a total says nothing.
-  const unread = meta?.unread ?? (meta ? null : 0);
+  const unread = meta?.unread ?? 0;
   const inArchive = tab === 'archived';
   // The list can get shorter than the page that is open: step back to one that exists.
   if (meta && !list.isPlaceholderData && page > 1 && page > meta.totalPage) setPage(Math.max(1, meta.totalPage));
@@ -97,7 +96,7 @@ export function MessagesPage() {
           </div>
           <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="mt-2 -mb-1 flex items-center justify-between gap-3 text-[13px]">
-            <span className={unread ? 'font-semibold text-mine-text' : 'text-ink-2'}>{unread === null ? 'All projects' : `${unread} unread`}</span>
+            <span className={unread ? 'font-semibold text-mine-text' : 'text-ink-2'}>{`${unread.toLocaleString('en-US')} unread`}</span>
             <button
               type="button"
               aria-pressed={inArchive}
