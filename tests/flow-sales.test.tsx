@@ -28,8 +28,8 @@ vi.mock('../src/lib/auth/access', () => ({
     isPending: false,
   }),
 }));
-vi.mock('../src/components/profiles/profiles-page', () => ({ ProfilesPage: () => <p>manage page</p> }));
-vi.mock('../src/components/shifts/live-profiles', () => ({ LiveProfilesScreen: () => <p>live board</p> }));
+vi.mock('../src/components/profiles/profiles-page', () => ({ ProfilesPage: ({ tabs }: { tabs?: React.ReactNode }) => <div>{tabs}<p>manage page</p></div> }));
+vi.mock('../src/components/shifts/live-profiles', () => ({ LiveProfilesScreen: ({ tabs }: { tabs?: React.ReactNode }) => <div>{tabs}<p>live board</p></div> }));
 
 import { api, ApiError } from '../src/lib/api';
 import { MyShiftPage } from '../src/components/flow/my-shift';
@@ -117,7 +117,7 @@ describe('Sales dashboard', () => {
     show(<SalesDashboard />);
     expect(await screen.findByText('Evening shift, 2 profiles')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Manage shift' }).getAttribute('href')).toBe('/my-shift');
-    expect(screen.getByRole('link', { name: '3Open issues' }).getAttribute('href')).toBe('/orders?tab=issues');
+    expect(screen.getByRole('link', { name: '3Open issues' }).getAttribute('href')).toBe('/issues');
     expect(within(screen.getByRole('list', { name: 'Ready to send' })).getByRole('link', { name: 'mario22' }).getAttribute('href')).toBe('/orders/pr1');
     expect(screen.getByText('No client is waiting')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('/orders');

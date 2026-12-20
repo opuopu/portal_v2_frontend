@@ -6,8 +6,9 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Dialog } from '@/components/ui/dialog';
 import { buttonVariants } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { IssueFilePicker, uploadIssueFiles } from '@/components/work/issue-files';
-import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaToIso, dhakaToday, type IssueReason, type IssueRow, type IssueStatus } from '@/lib/work/v2';
+import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaNow, dhakaToIso, type IssueReason, type IssueRow, type IssueStatus } from '@/lib/work/v2';
 
 const post = (path: string, body: unknown) => api.request<unknown>(path, { method: 'POST', body });
 
@@ -180,12 +181,12 @@ export function MeetingForm({
   now?: () => number;
 }) {
   const reschedule = !!meetingId;
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [at, setAt] = useState('');
+  const [min] = useState(() => dhakaNow(now()));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const iso = date && time ? dhakaToIso(date, time) : null;
+  const iso = at ? dhakaToIso(at.slice(0, 10), at.slice(11, 16)) : null;
   const past = iso !== null && new Date(iso).getTime() <= now();
   const missing = iso === null || past;
   const submit = async (e: React.FormEvent) => {
@@ -205,19 +206,13 @@ export function MeetingForm({
   return (
     <Dialog title={reschedule ? 'Reschedule meeting' : 'Schedule meeting'} subtitle={projectName} onClose={onClose}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
-        <div className="flex gap-3">
-          <label className="flex flex-1 flex-col gap-1 text-sm text-ink">
-            Date
-            <input placeholder="Pick a date" type="date" className={FIELD} min={dhakaToday(now())} value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label className="flex flex-1 flex-col gap-1 text-sm text-ink">
-            Time (Dhaka)
-            <input placeholder="Pick a time" type="time" className={FIELD} value={time} onChange={(e) => setTime(e.target.value)} />
-          </label>
+        <div className="flex flex-col gap-1 text-sm text-ink">
+          <span>Date and time (Dhaka)</span>
+          <DatePicker time label="Date and time (Dhaka)" value={at} min={min} onChange={setAt} />
         </div>
         {!reschedule && (
           <label className="flex flex-col gap-1 text-sm text-ink">
-            Note or meeting link (optional)
+            Note (optional)
             <textarea placeholder="Add a note (optional)" className={FIELD} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         )}

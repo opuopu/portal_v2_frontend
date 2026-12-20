@@ -33,7 +33,7 @@ export const boardOfTeams = (data: BoardData, teamIds: string[]): BoardData =>
   teamIds.length === 0 ? data : { ...data, teams: data.teams.filter((t) => teamIds.includes(t.teamId)), profiles: data.profiles.filter((p) => !!p.teamId && teamIds.includes(p.teamId)) };
 
 /** The Profiles page. Anyone outside the Sales teams sees the no-access line, and the server is not asked. */
-export function LiveProfilesScreen() {
+export function LiveProfilesScreen({ tabs }: { /** Under the title. */ tabs?: React.ReactNode } = {}) {
   const board = useProfilesBoard();
   const sf = useSideFilters();
   if (board.loading) {
@@ -47,15 +47,20 @@ export function LiveProfilesScreen() {
   // Client change 2026-12-10 (T-331): Leads and members share one team board; the server's `can` flags decide the
   // actions each person gets. my-profiles.tsx is no longer used here.
   // ADR 0098: the Super Admin sees every Sales team, so they get a team filter and the quiet part folded.
-  if (board.data && sf.on) return <LeadProfiles data={boardOfTeams(board.data, sf.sales)} filter={<SideTeamFilter side="SALES" picked={sf.sales} onChange={sf.setSales} />} foldFree />;
-  if (board.data) return <LeadProfiles data={board.data} />;
+  if (board.data && sf.on) return <LeadProfiles data={boardOfTeams(board.data, sf.sales)} filter={<SideTeamFilter side="SALES" picked={sf.sales} onChange={sf.setSales} />} foldFree tabs={tabs} />;
+  if (board.data) return <LeadProfiles data={board.data} tabs={tabs} />;
   if (board.refused) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title={BOARD_TEXT.title} />
+        <PageHeader title={BOARD_TEXT.title} />{tabs}
         <p className="rounded-xl bg-paper shadow-card px-4 py-6 text-center text-sm text-ink-2">{TEXT.notAllowed}</p>
       </div>
     );
   }
-  return <ErrorState text={TEXT.loadFailed} onRetry={() => void board.refetch()} />;
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title={BOARD_TEXT.title} />{tabs}
+      <ErrorState text={TEXT.loadFailed} onRetry={() => void board.refetch()} />
+    </div>
+  );
 }

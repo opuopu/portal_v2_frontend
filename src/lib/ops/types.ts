@@ -2,7 +2,8 @@ import type { PageMeta } from '@/lib/update-sheet/types';
 import { niceWhen } from '@/lib/when';
 
 export type { PageMeta };
-export type Person = { id: string; fullName: string } | null;
+/** A person as the server's safeUser sends one. */
+export type Person = { id: string; name: string; employeeId: string } | null;
 
 /** Only http and https links become clickable. Anything else is shown as plain text. */
 export const isWebUrl = (u: string) => /^https?:\/\//i.test(u);

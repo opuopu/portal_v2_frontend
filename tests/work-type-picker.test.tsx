@@ -1,3 +1,4 @@
+import { pickDate } from './helpers-date';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -158,7 +159,7 @@ describe('daily log', () => {
 });
 
 describe('meeting form', () => {
-  it('has Time, Link and a Who joins people picker, and sends them without needing a note', async () => {
+  it('has Time and a Who joins people picker, no link,, and sends them without needing a note', async () => {
     const onPost = vi.fn(async () => {});
     const loadPeople = vi.fn(async () => PEOPLE);
     panel('SALES', onPost, loadPeople);
@@ -167,8 +168,10 @@ describe('meeting form', () => {
     fireEvent.click(radio('Meeting'));
     expect(screen.getByRole('group', { name: 'Who joins' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Post message' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '2099-01-05T10:30' } });
-    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'https://meet.example.com/abc' } });
+    expect(screen.queryByLabelText('Link')).toBeNull();
+    pickDate('Time', 15, { next: 1, time: '10:30 AM' });
+    const today = new Date();
+    const when = new Date(today.getFullYear(), today.getMonth() + 1, 15, 10, 30);
     fireEvent.click(await screen.findByLabelText(/Rakib Hasan/));
     expect(loadPeople).toHaveBeenCalledTimes(1);
     post('Post message');
@@ -176,7 +179,7 @@ describe('meeting form', () => {
       expect(onPost).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: 'MEETING',
-          meeting: { scheduledAt: new Date('2099-01-05T10:30').toISOString(), link: 'https://meet.example.com/abc', joinIds: ['u-op'] },
+          meeting: { scheduledAt: when.toISOString(), joinIds: ['u-op'] },
         }),
       ),
     );
@@ -190,20 +193,18 @@ describe('meeting form', () => {
     expect(await screen.findByText(/Couldn't load the people/)).toBeTruthy();
   });
 
-  it('asks for a time that has not passed and a real link before sending', () => {
-    const onPost = vi.fn(async () => {});
-    panel('SALES', onPost);
+  it('needs both the day and the time, and offers no time that has passed', () => {
+    panel('SALES', async () => {});
     fireEvent.click(radio('Meeting'));
-    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '2020-01-05T10:30' } });
-    post('Post message');
-    expect(screen.getByRole('alert').textContent).toBe('Pick a time that has not passed yet.');
-    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '2099-01-05T10:30' } });
-    for (const link of ['meet me there', 'http://meet.example.com/abc']) {
-      fireEvent.change(screen.getByLabelText('Link'), { target: { value: link } });
-      post('Post message');
-      expect(screen.getByRole('alert').textContent).toBe('Paste the full meeting link, starting with https://');
-    }
-    expect(onPost).not.toHaveBeenCalled();
+    const send = () => screen.getByRole('button', { name: 'Post message' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Time' }));
+    const times = screen.getByRole('group', { name: 'Time of day' });
+    expect((times.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Time' }));
+    pickDate('Time', 15, { next: 1 });
+    expect(send().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '12:00 AM' }));
+    expect(send().disabled).toBe(false);
   });
 });
 

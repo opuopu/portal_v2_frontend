@@ -72,7 +72,7 @@ function AuditRowView({ row }: { row: AuditRow }) {
         <Td data-last className="whitespace-nowrap text-ink-2">
           <time dateTime={row.createdAt}>{formatDateTime(row.createdAt)}</time>
         </Td>
-        <Td data-full className="font-semibold">{row.actor?.fullName ?? 'The system'}</Td>
+        <Td data-full className="font-semibold">{row.actor?.name ?? 'The system'}</Td>
         <Td data-full className="max-md:pr-20">
           {what}
         </Td>

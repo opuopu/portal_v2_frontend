@@ -2,7 +2,7 @@
 
 import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, BellOff, Calendar, ChevronDown, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/compon
 import { TicketsProvider } from '@/components/work/ticket-card';
 import { WorkStageChip } from '@/components/work/sales-desk';
 import { ThreadBot } from '@/components/ai/thread-bot';
+import { InboxContext } from '@/components/flow/order/inbox';
 import { OrderFrame } from '@/components/flow/order/order-frame';
 import { useFeatures } from '@/lib/auth/features';
 import { invalidateFlow, MESSAGES_KEY } from '@/lib/flow/keys';
@@ -94,10 +95,15 @@ export function ProjectPane({
 }) {
   const qc = useQueryClient();
   const key = projectKey(projectId);
+  // The order page has no messages on it, so it only peeks: reading is done in the chat, which asks again each time it
+  // opens, because the order page may have left its answer in the cache.
+  const inbox = useContext(InboxContext);
+  const chat = inbox || !order;
   const q = useQuery({
     queryKey: key,
-    queryFn: () => api.request<ProjectView>(`/work/projects/${projectId}`),
+    queryFn: () => api.request<ProjectView>(`/work/projects/${projectId}${chat ? '' : '?peek=1'}`),
     staleTime: Infinity,
+    refetchOnMount: chat ? 'always' : true,
     refetchOnWindowFocus: false,
     // T-334: a 403 or 404 does not change on a retry.
     retry: (count, e) => !(e instanceof ApiError && (e.status === 403 || e.status === 404)) && count < 1,
@@ -205,7 +211,7 @@ export function ProjectPane({
       try {
         const cur = qc.getQueryData<ProjectView>(key);
         if (!cur) return;
-        const following = atBottom.current && document.visibilityState === 'visible';
+        const following = chat && atBottom.current && document.visibilityState === 'visible';
         const ch = await api.request<Changes>(withParam(`/work/projects/${projectId}/changes`, 'sinceEventId', cur.lastEventId) + (following ? '&read=1' : ''));
         const now = qc.getQueryData<ProjectView>(key) ?? cur;
         if (ch.items.length + ch.events.length + ch.removedItemIds.length === 0) return;
@@ -242,7 +248,7 @@ export function ProjectPane({
       clearInterval(t);
       off();
     };
-  }, [knownId, projectId, qc, key, refetch]);
+  }, [knownId, projectId, qc, key, refetch, chat]);
 
   // ADR 0102: opening the order, or reading a new message in it, marks it read; the Messages count and list follow.
   const loadedAt = q.dataUpdatedAt;
@@ -293,7 +299,7 @@ export function ProjectPane({
   }, [view, focusId, projectId, mode]);
 
   // Jump: a linked item that is not in the loaded window is fetched with its neighbours (`around`).
-  const hasView = !!view;
+  const hasView = !!view && !q.isFetching;
   const focusLoaded = !!view && !!focusId && view.items.some((i) => i.id === focusId);
   useEffect(() => {
     if (!hasView || !focusId || focusLoaded || jumped.current === `${projectId}:${focusId}`) return;
@@ -919,8 +925,8 @@ export function ProjectPane({
       {dialog === 'meeting' && <MeetingForm projectId={projectId} projectName={title} onClose={() => setDialog(null)} onDone={() => afterDialog('Meeting scheduled')} />}
     </>
   );
-  // Files dropped anywhere on the thread go to the box. On the order page it is always open, so it takes more at any time.
-  const takesFiles = !!mySide && !view.archived && (!!order || !panel);
+  // Files dropped anywhere on the thread go to the box. In the chat it is always open, so it takes more at any time.
+  const takesFiles = chat && !!mySide && !view.archived && (!!order || !panel);
   const drop = {
     onDragOver: (e: React.DragEvent) => {
       if (takesFiles && e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -960,6 +966,7 @@ export function ProjectPane({
           onQc={qcAction}
           onAskUpdate={() => void run(`/work/projects/${projectId}/items`, { kind: 'CLIENT_WANTS_UPDATE' }, 'Sent to Operation')}
           onIssue={() => setDialog('issue')}
+          onMeeting={() => setDialog('meeting')}
           onTeam={() => setDialog('team')}
           onCopyForClient={(item) => actions.onStatus(item, 'DONE', true)}
           onTurn={() => void pull(false).catch(() => undefined)}

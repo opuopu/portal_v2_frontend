@@ -12,6 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { dayAndClock } from '@/lib/work/v2';
 import { errorText, leadersOf, useDesignations, POSITION_LABEL, type OrgMe, type OrgMember, type OrgUnitNode, type Position } from '@/lib/org/org';
 import { FilterPills } from '@/components/ui/page';
 import { AddMember } from './add-member';
@@ -23,7 +24,7 @@ type TempPassword = { temporaryPassword: string; tempPasswordExpiresAt: string }
 export const statusLabel = (m: OrgMember): 'Blocked' | 'Must change password' | 'Active' =>
   m.status === 'BLOCKED' ? 'Blocked' : m.status === 'MUST_CHANGE_PASSWORD' || m.mustChangePassword ? 'Must change password' : 'Active';
 
-const formatLogin = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Never');
+const formatLogin = (iso?: string | null) => (iso ? dayAndClock(iso) : 'Never');
 
 /** The one-time password. It is not kept anywhere after the dialog closes. */
 export function TempPasswordDialog({ name, employeeId, result, onClose }: { name: string; employeeId?: string; result: TempPassword; onClose: () => void }) {

@@ -73,6 +73,18 @@ describe('Issues table (T-350)', () => {
     expect(screen.queryByText('wrong.png')).toBeNull();
   });
 
+  it('an issue with the reason Custom shows its own text in place of the word', async () => {
+    request.mockImplementation(async (url: string) =>
+      url === '/work/me'
+        ? { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [] }
+        : { paged: { data: { counts: { open: 1, resolved: 0 }, items: [{ ...issue, reasonLabel: 'Custom' }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } } },
+    );
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: issue.summary }));
+    expect(screen.getByRole('dialog', { name: 'Issue' })).toBeTruthy();
+    expect(screen.queryByText('Custom')).toBeNull();
+  });
+
   it('a click on the row opens the description, thumbnails, proof, activity and actions', async () => {
     wrap(<IssuesView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Client unhappy' }));
@@ -83,7 +95,7 @@ describe('Issues table (T-350)', () => {
     expect(screen.getByRole('button', { name: 'Open fixed.png' })).toBeTruthy();
     expect(dialog.textContent).toContain('Raised by Nadia Rahman');
     expect(dialog.textContent).toContain('Resolved by Karim Ops');
-    expect(screen.getByRole('link', { name: 'Open conversation' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open order' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change status' }));
     expect(await screen.findByRole('dialog', { name: /status/i })).toBeTruthy();
   });

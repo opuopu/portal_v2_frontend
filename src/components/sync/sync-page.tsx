@@ -23,6 +23,13 @@ const teamOptions = (units: OrgUnitNode[]) =>
     .map((u) => ({ id: u.id, label: `${u.name} (${units.find((p) => p.id === u.parentId)?.name ?? ''})` }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
+/** From two months back to a year ahead, as 2026-12. */
+const monthChoices = (now = new Date()) =>
+  Array.from({ length: 15 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 2 + i, 1);
+    return { value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) };
+  });
+
 function RegisterForm({ onDone, hasSheet }: { onDone: () => void; hasSheet: boolean }) {
   const [month, setMonth] = useState('');
   const [sheetLink, setSheetLink] = useState('');
@@ -56,7 +63,19 @@ function RegisterForm({ onDone, hasSheet }: { onDone: () => void; hasSheet: bool
           : "Paste the sheet link this first time, and share the sheet with the portal's Google service account as Viewer."}
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="src-month" type="month" label="Month" value={month} onChange={(e) => setMonth(e.target.value)} required />
+        <div className="space-y-1.5">
+          <label htmlFor="src-month" className="text-sm font-medium">
+            Month
+          </label>
+          <Select id="src-month" className="w-full" value={month} onChange={(e) => setMonth(e.target.value)} required>
+            <option value="">Choose a month</option>
+            {monthChoices().map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+        </div>
         <Field
           id="src-link"
           label={hasSheet ? 'Google Sheet link (optional)' : 'Google Sheet link'}

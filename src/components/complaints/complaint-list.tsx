@@ -50,7 +50,7 @@ function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: b
         <p className="text-sm font-semibold [overflow-wrap:anywhere] text-ink">{complaint.subject}</p>
         <p className="mt-0.5 text-xs text-ink-2">
           {complaint.uniqueId}
-          {manager ? `, from ${complaint.creator?.fullName ?? 'Unknown'}` : ''}, {formatDateTime(complaint.createdAt)}
+          {manager ? `, from ${complaint.creator?.name ?? 'Unknown'}` : ''}, {formatDateTime(complaint.createdAt)}
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -77,7 +77,7 @@ function ComplaintRow({ complaint, manager }: { complaint: Complaint; manager: b
           )}
           {complaint.resolvedAt && (
             <p className="text-sm text-ink-2">
-              Closed by {complaint.resolvedBy?.fullName ?? 'a manager'}, {formatDateTime(complaint.resolvedAt)}
+              Closed by {complaint.resolvedBy?.name ?? 'a manager'}, {formatDateTime(complaint.resolvedAt)}
             </p>
           )}
           {manager && !closed && (

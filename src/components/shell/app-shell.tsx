@@ -27,9 +27,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const onShift = useShiftStatus() === 'on';
   const [askLogout, setAskLogout] = useState(false);
   const logOut = () => (onShift ? setAskLogout(true) : void logout());
-  // The order page and chat use the whole window; they place their own edges.
+  // The order page, Messages and chat use the whole window; they place their own edges.
   const path = usePathname() ?? '';
-  const wide = path.startsWith('/chat') || path.startsWith('/orders/');
+  const wide = path.startsWith('/chat') || path.startsWith('/orders/') || path === '/messages';
+  // Messages has its own search and the bell beside its title, so on a wide screen it goes without the top bar.
+  const ownBar = path === '/messages';
 
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
@@ -60,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-dvh bg-page [--shell-top:63px] min-[861px]:flex min-[861px]:[--shell-top:71px]">
+    <div className={cn('min-h-dvh bg-page [--shell-top:63px] min-[861px]:flex min-[861px]:[--shell-top:71px]', ownBar && 'min-[1100px]:[--shell-top:0px]')}>
       {open && <button type="button" aria-label="Close menu" tabIndex={-1} onClick={close} className="fixed inset-0 z-30 bg-veil min-[861px]:hidden" />}
       <aside
         ref={drawer}
@@ -79,8 +81,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-3.5 flex items-center gap-[7px] border-t border-side-line px-1 pt-3.5">
           <Avatar name={user?.name ?? '?'} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-semibold text-side-active">{user?.name}</p>
-            {!loading && <p className="truncate text-[12px] text-side-muted">{ROLE_LABEL[role]}</p>}
+            <p className="line-clamp-2 text-[13.5px] leading-tight font-semibold [overflow-wrap:anywhere] text-side-active">{user?.name}</p>
+            {!loading && <p className="mt-0.5 text-[12px] leading-tight text-side-muted">{ROLE_LABEL[role]}</p>}
           </div>
           <Link href="/account" aria-label="Change password" title="Change password" onClick={close} className={iconButton}>
             <KeyRound aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px]" />
@@ -92,12 +94,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
       {/* Banners sit in the content column, so they never push the full-height menu (and Log out) off the screen. */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar role={role} menuOpen={open} onMenu={() => setOpen((v) => !v)} menuButton={menuButton} />
+        <div className={cn('contents', ownBar && 'min-[1100px]:hidden')}>
+          <TopBar role={role} menuOpen={open} onMenu={() => setOpen((v) => !v)} menuButton={menuButton} />
+        </div>
         <div ref={banners}>
           <PushPrompt />
           <BackupBanner name={user?.name} />
         </div>
-        <main className={cn('min-w-0 flex-1', !wide && 'w-full max-w-[1280px] px-3.5 pt-[18px] pb-[60px] min-[861px]:px-8 min-[861px]:pt-[26px] min-[861px]:pb-[70px]')}>{children}</main>
+        <main className={cn('min-w-0 flex-1', !wide && 'w-full px-3.5 pt-[18px] pb-[60px] min-[861px]:px-8 min-[861px]:pt-[26px] min-[861px]:pb-[70px]')}>{children}</main>
       </div>
       {askLogout && (
         <Dialog title="Log out and end your shift?" onClose={() => setAskLogout(false)}>

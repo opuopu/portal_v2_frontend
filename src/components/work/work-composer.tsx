@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, FileText, Plus, X } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { DatePicker, localNow } from '@/components/ui/date-picker';
 import { ApiError } from '@/lib/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
@@ -110,18 +111,11 @@ export function TypePicker({ side, value, onChange, types }: { side: Side; value
   );
 }
 
-const FIELD =
-  'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
-
-export type MeetingDraft = { time: string; link: string; joinIds: string[] };
+export type MeetingDraft = { time: string; joinIds: string[] };
 export const emptyMeeting = (): MeetingDraft => ({
   time: '',
-  link: '',
   joinIds: [],
 });
-
-/** T-308 / ADR 0061: the API keeps only https:// links of at most 500 characters. */
-export const validLink = (link: string) => link.length <= 500 && /^https:\/\/[^\s/?#]+\.\S*$/i.test(link);
 
 /** Who joins: everyone who can see the project, ticked one by one. `null` while the list loads; a string when it failed. */
 function PeoplePicker({ people, value, onChange }: { people: MeetingPerson[] | string | null; value: string[]; onChange: (ids: string[]) => void }) {
@@ -140,7 +134,7 @@ function PeoplePicker({ people, value, onChange }: { people: MeetingPerson[] | s
   );
 }
 
-/** Meeting: Time, Link and Who joins. */
+/** Meeting: Time and Who joins. */
 export function MeetingFields({
   value,
   onChange,
@@ -150,25 +144,14 @@ export function MeetingFields({
   onChange: (m: MeetingDraft) => void;
   people?: MeetingPerson[] | string | null;
 }) {
+  const [now] = useState(() => localNow());
   return (
-    <div className="mb-2 grid gap-2 sm:grid-cols-2">
-      <label className="block text-sm font-medium text-ink-2">
-        Time
-        <input type="datetime-local" value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} className={cn(FIELD, 'mt-1 font-normal')} />
-      </label>
-      <label className="block text-sm font-medium text-ink-2">
-        Link
-        <input
-          type="url"
-          inputMode="url"
-          maxLength={500}
-          placeholder="https://"
-          value={value.link}
-          onChange={(e) => onChange({ ...value, link: e.target.value })}
-          className={cn(FIELD, 'mt-1 font-normal')}
-        />
-      </label>
-      <fieldset className="sm:col-span-2">
+    <div className="mb-3 grid gap-x-6 gap-y-3 sm:grid-cols-[280px_minmax(0,1fr)]">
+      <div>
+        <p className="mb-1 text-sm font-medium text-ink-2">Time</p>
+        <DatePicker time label="Time" value={value.time} min={now} onChange={(time) => onChange({ ...value, time })} />
+      </div>
+      <fieldset className="min-w-0">
         <legend className="text-sm font-medium text-ink-2">Who joins</legend>
         <PeoplePicker people={people} value={value.joinIds} onChange={(joinIds) => onChange({ ...value, joinIds })} />
       </fieldset>
@@ -349,7 +332,7 @@ export function PostPanel({
           ? text.trim().length > 0
           : textOk && (type === 'REQUEST_INFO' || (type === 'MEETING' ? meeting.time !== '' : type === 'DAILY_LOG' ? long : long || files.length > 0));
   const canPost = enough && !sending;
-  const dirty = text.trim().length > 0 || files.length > 0 || (type === 'MEETING' && (meeting.time !== '' || meeting.link.trim() !== '' || meeting.joinIds.length > 0));
+  const dirty = text.trim().length > 0 || files.length > 0 || (type === 'MEETING' && (meeting.time !== '' || meeting.joinIds.length > 0));
 
   const add = (list: File[]) => {
     const { ok, rejected } = filterFiles(list);
@@ -377,11 +360,8 @@ export function PostPanel({
       const when = new Date(meeting.time);
       if (Number.isNaN(when.getTime())) return setError('Pick a date and time for the meeting.');
       if (when.getTime() <= Date.now()) return setError('Pick a time that has not passed yet.');
-      const link = meeting.link.trim();
-      if (link && !validLink(link)) return setError('Paste the full meeting link, starting with https://');
       meetingBody = {
         scheduledAt: when.toISOString(),
-        ...(link ? { link } : {}),
         ...(meeting.joinIds.length ? { joinIds: meeting.joinIds } : {}),
       };
     }

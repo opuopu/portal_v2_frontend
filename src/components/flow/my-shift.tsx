@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserRound } from 'lucide-react';
 import { HandoverNote } from '@/components/ai/handover-note';
 import { useStartWithProfiles, type StartFailure } from '@/components/shifts/start-shift-screen';
+import { Paged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { ProfileMark } from '@/components/ui/display';
@@ -157,8 +158,10 @@ function Shift({ data }: { data: StartData }) {
         {rows.length === 0 ? (
           <EmptyState icon={UserRound} title="No profiles yet" />
         ) : (
+          <Paged rows={rows} label="Pages of my profiles">
+            {(shown) => (
           <ul aria-label="On my shift" className="divide-y divide-line">
-            {rows.map((p) => (
+            {shown.map((p) => (
               <li key={p.id} className="flex items-center gap-3 py-2.5">
                 <ProfileMark name={p.name} />
                 <span className="min-w-0 flex-1">
@@ -171,6 +174,8 @@ function Shift({ data }: { data: StartData }) {
               </li>
             ))}
           </ul>
+            )}
+          </Paged>
         )}
       </Box>
 

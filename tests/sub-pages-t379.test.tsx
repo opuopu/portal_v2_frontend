@@ -66,7 +66,7 @@ describe('audit log', () => {
 
   it('opens before and after as one line per field, and says when nothing was saved', async () => {
     access = { systemRole: 'SUPER_ADMIN', menu: ['more'], toolPermissions: [], capabilities: { canReadAuditLog: true } };
-    const base = { actor: { fullName: 'Rafi' }, entityId: 'abcdef1234567890' };
+    const base = { actor: { name: 'Rafi' }, entityId: 'abcdef1234567890' };
     route = (path) =>
       path.startsWith('/audit-logs')
         ? json(

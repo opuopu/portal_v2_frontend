@@ -39,7 +39,7 @@ export type OrderRow = {
 
 /** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */
 export type OrdersTab = 'open' | 'overdue' | 'soon' | 'issues' | 'delivered' | 'all';
-export type MessagesTab = 'unread' | 'all';
+export type MessagesTab = 'all' | 'archived';
 /** GET /work/messages: one conversation, with its last message. */
 export type ConversationRow = {
   projectId: string;
@@ -47,9 +47,11 @@ export type ConversationRow = {
   name: string;
   orderNumber: string;
   unread: number;
-  last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string };
+  /** Null while nobody has written on the project. */
+  last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string } | null;
 };
-export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<MessagesTab, number> };
+/** `unread` counts messages over every project; `archivedUnread` those of them in archived ones. */
+export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number };
 export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<OrdersTab, number> };
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };

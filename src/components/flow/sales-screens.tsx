@@ -172,7 +172,7 @@ function LeaderView({ data, greeting }: { data: SalesOverview; greeting: string 
 const SalesFigures = ({ data, waiting }: { data: SalesOverview; waiting: string }) => (
   <Figures
     items={[
-      { label: 'Open issues', value: data.openIssues, tone: 'R', href: '/orders?tab=issues' },
+      { label: 'Open issues', value: data.openIssues, tone: 'R', href: '/issues' },
       { label: waiting, value: data.waitingForMe, tone: 'Y' },
       { label: 'Ready to send', value: data.readyToSend, tone: 'G', href: '/orders?status=readyToSend' },
       { label: 'Meetings today', value: data.meetingsToday, href: '/meetings' },

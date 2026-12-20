@@ -65,7 +65,7 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
     [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' },
     // The same numbers as the Open tab of Issues and the meetings of today.
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
-    // Conversations with something unread: the Unread tab of Messages.
+    // Every unread message: the number above the list in Messages.
     [MESSAGES.href]: { n: counts?.unreadMessages ?? 0, words: 'unread' },
     [MEETINGS.href]: { n: counts?.meetingsToday ?? 0, words: 'today' },
   };

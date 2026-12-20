@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Clock, Inbox, type LucideIcon } from 'lucide-react';
@@ -70,12 +70,12 @@ const FLOW_STEPS: (keyof FlowCounts)[] = ['needsTeam', 'needsMember', 'readyToSt
 /** The list a count opens. Delivered orders are closed, so they need their own tab. */
 export const statusHref = (s: keyof FlowCounts): string => (s === 'delivered' ? '/orders?tab=delivered&status=delivered' : `/orders?status=${s}`);
 
-/** The seven counts, and what is late, due soon or has an issue. Each opens its orders. */
+/** The seven counts, and what is late, due soon or has an issue. Each opens its list. */
 export function FlowCard({ counts, overdue, dueSoon, openIssues }: { counts: FlowCounts; overdue: number; dueSoon: number; openIssues: number }) {
   const pills: { n: number; label: string; href: string; tone: string }[] = [
     { n: overdue, label: 'overdue', href: '/orders?tab=overdue', tone: 'R' },
     { n: dueSoon, label: 'due in 3 days', href: '/orders?tab=soon', tone: 'Y' },
-    { n: openIssues, label: openIssues === 1 ? 'open issue' : 'open issues', href: '/orders?tab=issues', tone: 'B' },
+    { n: openIssues, label: openIssues === 1 ? 'open issue' : 'open issues', href: '/issues', tone: 'B' },
   ];
   return (
     <section aria-label="Where the orders are" className="f-flow">
@@ -104,8 +104,16 @@ export function FlowCard({ counts, overdue, dueSoon, openIssues }: { counts: Flo
 
 /** The steps of one order with who did each. `compact` is one slim row of dots and names. */
 export function StepRail({ rail, compact = false }: { rail: RailStep[]; compact?: boolean }) {
+  // On a phone the row scrolls sideways: the step the order is at comes into view.
+  const row = useRef<HTMLOListElement>(null);
+  const at = rail.findIndex((r) => r.state === 'now');
+  useEffect(() => {
+    const el = row.current;
+    const now = el?.children[at] as HTMLElement | undefined;
+    if (el && now && el.scrollWidth > el.clientWidth) el.scrollLeft = now.offsetLeft - el.offsetLeft - (el.clientWidth - now.offsetWidth) / 2;
+  }, [at]);
   return (
-    <ol aria-label="Steps" className={cn('f-rail', compact && 'slim')}>
+    <ol ref={row} aria-label="Steps" className={cn('f-rail', compact && 'slim')}>
       {rail.map((r, i) => (
         <li key={r.step} className={r.state} aria-current={r.state === 'now' ? 'step' : undefined} title={compact && r.by ? `${r.label}: ${r.by}` : undefined}>
           <span className="f-dot">{r.state === 'done' ? <Check aria-hidden strokeWidth={3} /> : i + 1}</span>

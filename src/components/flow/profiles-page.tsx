@@ -21,8 +21,8 @@ export function FlowProfilesPage() {
 
   if (!loading && manages) return <ProfilesPage />;
   if (!loading && leader) {
-    return (
-      <>
+    const tabs = (
+      <div className="[&>.f-tabs]:mb-0">
         <Tabs
           label="Profiles"
           options={[
@@ -32,9 +32,9 @@ export function FlowProfilesPage() {
           value={tab}
           onChange={setTab}
         />
-        {tab === 'board' ? <LiveProfilesScreen /> : <ProfilesPage />}
-      </>
+      </div>
     );
+    return tab === 'board' ? <LiveProfilesScreen tabs={tabs} /> : <ProfilesPage tabs={tabs} />;
   }
   return (
     <div aria-busy="true" className="space-y-4">

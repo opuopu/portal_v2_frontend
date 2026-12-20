@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 import { useAccess } from '@/lib/auth/access';
-import { cn } from '@/lib/utils';
 
 export type SyncTab = 'sheet' | 'problems' | 'runs' | 'alerts';
 const TABS: { value: SyncTab; label: string; href: string }[] = [
@@ -19,16 +18,12 @@ export function SyncTabs({ current }: { current: SyncTab }) {
   return (
     <div className="mb-6 space-y-5">
       <PageHeader back={BACK_TO_MORE} title="Sync" subtitle="The KAM sheet of this month, what did not import, and the logs." />
-      <nav aria-label="Sync sections" className="flex gap-1 overflow-x-auto md:gap-2">
+      <nav aria-label="Sync sections" className="f-tabs mb-0!">
         {TABS.map((t) => (
           <Link
             key={t.value}
             href={t.href}
             aria-current={t.value === current ? 'page' : undefined}
-            className={cn(
-              'inline-flex h-10 items-center rounded-md px-3 text-sm md:px-3.5 font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
-              t.value === current ? 'bg-brand-soft text-brand-2' : 'text-ink-2 hover:bg-subtle hover:text-ink',
-            )}
           >
             {t.label}
           </Link>

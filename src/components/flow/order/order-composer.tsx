@@ -5,7 +5,7 @@ import { FileText, Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { RowMenu } from '@/components/ui/menu';
-import { MeetingFields, PICKER_LABEL, ProgressSlider, emptyMeeting, filterFiles, postKind, validLink, type MeetingDraft, type PickerType } from '@/components/work/work-composer';
+import { MeetingFields, PICKER_LABEL, ProgressSlider, emptyMeeting, filterFiles, postKind, type MeetingDraft, type PickerType } from '@/components/work/work-composer';
 import { ApiError } from '@/lib/api';
 import { useOrderFiles, useRestrictedWords } from '@/lib/flow/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
@@ -15,17 +15,19 @@ import { MIN_TEXT, MIN_WORDS, wordCount, type MeetingPerson, type PostInput, typ
 import { OrderFileList } from './order-files';
 import { CLEAN, findRestricted, refusedWords, segments, type Restricted } from './restricted';
 
-// ADR 0102: the box under the conversation. It is always open; the pills say what is sent. Delivery and Issue open
-// a dialog of their own. Client message and Daily log come from the ⋯ menu and show as one more pill.
+// ADR 0102: the box under the conversation. It is always open; the pills say what is sent. Draft, Delivery and Issue
+// open a dialog of their own. Client message and Daily log come from the ⋯ menu and show as one more pill.
 
 type Pill = PickerType | 'ISSUE';
+/** What Sales shows the client: written in a dialog, not in the box. */
+type ForClient = 'DRAFT' | 'DELIVERY';
+const forClient = (t: Pill | undefined): t is ForClient => t === 'DRAFT' || t === 'DELIVERY';
 const PILLS: Record<Side, Pill[]> = {
   OPERATION: ['MESSAGE', 'DRAFT', 'DELIVERY', 'REQUEST_INFO', 'MEETING'],
   SALES: ['MESSAGE', 'ISSUE', 'MEETING'],
 };
 const label = (p: Pill) => (p === 'ISSUE' ? 'Issue' : p === 'REQUEST_INFO' ? 'Ask Sales' : PICKER_LABEL[p]);
 const PLACEHOLDER: Partial<Record<PickerType, string>> = {
-  DRAFT: 'What should Sales show the client?',
   REQUEST_INFO: 'What do you need to know from Sales?',
   MEETING: 'Note for the meeting (optional)',
   CLIENT_MESSAGE: "Paste the client's message here",
@@ -155,18 +157,18 @@ export type ComposerProps = {
 };
 
 export function OrderComposer({ side, lead, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
-  const [type, setType] = useState<PickerType>(seed?.type ?? 'MESSAGE');
-  const [text, setText] = useState(seed?.text ?? '');
+  const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
+  const [text, setText] = useState(seed && !forClient(seed.type) ? seed.text : '');
   const [attached, setAttached] = useState<File[]>(files ?? []);
   const [progress, setProgress] = useState(0);
   const [meeting, setMeeting] = useState<MeetingDraft>(emptyMeeting);
   const [people, setPeople] = useState<MeetingPerson[] | string | null>(null);
-  const [ready, setReady] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [delivering, setDelivering] = useState(false);
+  const [writing, setWriting] = useState<ForClient | null>(seed && forClient(seed.type) ? seed.type : null);
   // Kept while the dialog is closed, so nothing written for the client is lost.
-  const [delivery, setDelivery] = useState<DeliveryDraft>({ text: '', files: [], ready: false });
+  const [kept, setKept] = useState<Record<ForClient, ClientText>>(() => ({ DRAFT: EMPTY, DELIVERY: EMPTY, ...(seed && forClient(seed.type) ? { [seed.type]: { ...EMPTY, text: seed.text } } : {}) }));
+  const keep = (t: ForClient, change: (c: ClientText) => ClientText) => setKept((k) => ({ ...k, [t]: change(k[t]) }));
   const area = useRef<HTMLTextAreaElement>(null);
 
   const [seenFiles, setSeenFiles] = useState(files);
@@ -178,13 +180,19 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
   if (seed !== seenSeed) {
     setSeenSeed(seed);
     if (seed) {
-      setType(seed.type);
+      const added = (t: string) => (!seed.text ? t : t.trim() ? `${t.trimEnd()}\n${seed.text}` : seed.text);
       setError(null);
-      if (seed.text) setText((t) => (t.trim() ? `${t.trimEnd()}\n${seed.text}` : seed.text));
+      if (forClient(seed.type)) {
+        keep(seed.type, (c) => ({ ...c, text: added(c.text) }));
+        setWriting(seed.type);
+      } else {
+        setType(seed.type);
+        setText(added);
+      }
     }
   }
   useEffect(() => {
-    if (seed) area.current?.focus();
+    if (seed && !forClient(seed.type)) area.current?.focus();
   }, [seed]);
 
   // Who joins loads the first time Meeting is picked.
@@ -201,7 +209,6 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
     };
   }, [wantsPeople, loadPeople]);
 
-  const check = useWordCheck(text, orderNumbers, side === 'OPERATION' && type === 'DRAFT');
   const words = wordCount(text);
   const textOk = words === 0 || words >= MIN_WORDS;
   const hasSomething = longEnough(text) || attached.length > 0;
@@ -217,21 +224,19 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
   const choose = (p: Pill) => {
     setError(null);
     if (p === 'ISSUE') return onIssue();
-    if (p === 'DELIVERY') return setDelivering(true);
+    if (forClient(p)) return setWriting(p);
     setType(p);
     area.current?.focus();
   };
 
   const send = async () => {
-    if (!canSend || !check.pass()) return;
+    if (!canSend) return;
     let meetingBody: PostInput['meeting'];
     if (type === 'MEETING') {
       const when = new Date(meeting.time);
       if (Number.isNaN(when.getTime())) return setError('Pick a date and time for the meeting.');
       if (when.getTime() <= Date.now()) return setError('Pick a time that has not passed yet.');
-      const link = meeting.link.trim();
-      if (link && !validLink(link)) return setError('Paste the full meeting link, starting with https://');
-      meetingBody = { scheduledAt: when.toISOString(), ...(link ? { link } : {}), ...(meeting.joinIds.length ? { joinIds: meeting.joinIds } : {}) };
+      meetingBody = { scheduledAt: when.toISOString(), ...(meeting.joinIds.length ? { joinIds: meeting.joinIds } : {}) };
     }
     setSending(true);
     setError(null);
@@ -239,7 +244,7 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
       await onSend({
         ...postKind(type),
         body: text.trim(),
-        readyToShare: type === 'DRAFT' && ready,
+        readyToShare: false,
         attachments: await uploadAll(attached),
         ...(type === 'DAILY_LOG' ? { progress } : {}),
         ...(meetingBody ? { meeting: meetingBody } : {}),
@@ -249,11 +254,8 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
       setAttached([]);
       setProgress(0);
       setMeeting(emptyMeeting());
-      setReady(false);
     } catch (e) {
-      const bad = e instanceof ApiError ? refusedWords(e.message) : null;
-      if (bad) check.refused(bad);
-      else setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
+      setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
     } finally {
       setSending(false);
     }
@@ -303,20 +305,18 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
           <AttachButton onAdd={add} />
           <textarea
             ref={area}
-            rows={2}
+            rows={4}
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-label={type === 'MESSAGE' ? 'Message' : `${label(type)} text`}
             placeholder={PLACEHOLDER[type] ?? `Write to ${side === 'OPERATION' ? 'Sales' : 'Operation'}`}
-            className={cn(AREA, 'field-sizing-content max-h-40 min-h-[58px] flex-1')}
+            className={cn(AREA, 'field-sizing-content max-h-64 min-h-[112px] flex-1')}
           />
           <Button type="button" disabled={!canSend} onClick={() => void send()}>
             {sending ? 'Sending…' : 'Send'}
           </Button>
         </div>
         <Attached files={attached} onRemove={(i) => setAttached((l) => l.filter((_, j) => j !== i))} />
-        {type === 'DRAFT' && <ReadyTick value={ready} onChange={setReady} />}
-        <Refused text={text} hit={check.hit} />
         {words > 0 && words < MIN_WORDS && <p className="mt-1.5 text-[13px] text-ink-2">Write at least 2 words.</p>}
         {error && (
           <p role="alert" className="mt-2 text-sm text-late">
@@ -324,18 +324,20 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
           </p>
         )}
       </div>
-      {delivering && (
-        <DeliveryDialog
+      {writing && (
+        <ClientDialog
+          key={writing}
+          type={writing}
           orderId={orderId}
           client={client}
           lead={lead}
           orderNumbers={orderNumbers}
-          draft={delivery}
-          onDraft={(patch) => setDelivery((d) => ({ ...d, ...patch }))}
+          draft={kept[writing]}
+          onDraft={(patch) => keep(writing, (c) => ({ ...c, ...patch }))}
           onSend={onSend}
           onClose={(sent) => {
-            setDelivering(false);
-            if (sent) setDelivery({ text: '', files: [], ready: false });
+            setWriting(null);
+            if (sent) keep(writing, () => EMPTY);
           }}
         />
       )}
@@ -352,10 +354,15 @@ function ReadyTick({ value, onChange }: { value: boolean; onChange: (v: boolean)
   );
 }
 
-type DeliveryDraft = { text: string; files: File[]; ready: boolean };
+type ClientText = { text: string; files: File[]; ready: boolean };
+const EMPTY: ClientText = { text: '', files: [], ready: false };
 
-/** The Delivery: the files it needs, the message for the client, then QC (or Sales, from a Lead or Manager). */
-function DeliveryDialog({
+/**
+ * A Draft or a Delivery: the message for the client and its files. A Delivery also needs the order's files and goes to
+ * QC first (straight to Sales from a Lead or Manager); a Draft goes straight to Sales.
+ */
+function ClientDialog({
+  type,
   orderId,
   client,
   lead,
@@ -365,23 +372,27 @@ function DeliveryDialog({
   onSend,
   onClose,
 }: {
+  type: ForClient;
   orderId: string;
   client: string;
   lead: boolean;
   orderNumbers: string[];
-  draft: DeliveryDraft;
-  onDraft: (patch: Partial<DeliveryDraft>) => void;
+  draft: ClientText;
+  onDraft: (patch: Partial<ClientText>) => void;
   onSend: (input: PostInput) => Promise<void>;
   onClose: (sent: boolean) => void;
 }) {
-  const files = useOrderFiles(orderId);
+  const delivery = type === 'DELIVERY';
+  const files = useOrderFiles(delivery ? orderId : null);
   const check = useWordCheck(draft.text, orderNumbers, true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const missing = files.data?.missing ?? 0;
+  const missing = delivery ? (files.data?.missing ?? 0) : 0;
   // When the list cannot be read the server still checks the files, so only a known gap (or a list on its way) holds it.
-  const held = missing > 0 || files.isPending;
-  const canSend = longEnough(draft.text) && !held && !sending;
+  const held = delivery && (missing > 0 || files.isPending);
+  // A Draft may be only a picture.
+  const enough = longEnough(draft.text) || (!delivery && !draft.text.trim() && draft.files.length > 0);
+  const canSend = enough && !held && !sending;
   const add = (list: File[]) => {
     const { ok, rejected } = filterFiles(list);
     setError(rejected ? FILE_RULE : null);
@@ -392,7 +403,7 @@ function DeliveryDialog({
     setSending(true);
     setError(null);
     try {
-      await onSend({ ...postKind('DELIVERY'), body: draft.text.trim(), readyToShare: draft.ready, attachments: await uploadAll(draft.files) });
+      await onSend({ ...postKind(type), body: draft.text.trim(), readyToShare: draft.ready, attachments: await uploadAll(draft.files) });
       onClose(true);
     } catch (e) {
       setSending(false);
@@ -401,9 +412,9 @@ function DeliveryDialog({
       else setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
     }
   };
-  const note = missing > 0 ? `${missing} ${missing === 1 ? 'file is' : 'files are'} missing. Add ${missing === 1 ? 'it' : 'them'} first.` : lead ? 'This goes straight to Sales.' : 'Your Lead checks it before Sales sees it.';
+  const note = missing > 0 ? `${missing} ${missing === 1 ? 'file is' : 'files are'} missing. Add ${missing === 1 ? 'it' : 'them'} first.` : lead || !delivery ? 'This goes straight to Sales.' : 'Your Lead checks it before Sales sees it.';
   return (
-    <Dialog title="Delivery" subtitle={client} wide onClose={() => onClose(false)}>
+    <Dialog title={PICKER_LABEL[type]} subtitle={client} wide onClose={() => onClose(false)}>
       <div
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -419,12 +430,16 @@ function DeliveryDialog({
           }
         }}
       >
-        <h3 className="text-sm font-semibold text-ink">Required files</h3>
-        <OrderFileList orderId={orderId} />
-        <label htmlFor="delivery-text" className="mt-4 mb-1.5 block text-sm font-semibold text-ink">
+        {delivery && (
+          <div className="mb-4">
+            <h3 className="text-sm font-semibold text-ink">Required files</h3>
+            <OrderFileList orderId={orderId} />
+          </div>
+        )}
+        <label htmlFor="client-text" className="mb-1.5 block text-sm font-semibold text-ink">
           Message for the client
         </label>
-        <textarea id="delivery-text" rows={6} value={draft.text} onChange={(e) => onDraft({ text: e.target.value })} placeholder="Sales copies this to the client" className={AREA} />
+        <textarea id="client-text" rows={6} value={draft.text} onChange={(e) => onDraft({ text: e.target.value })} placeholder="Sales copies this to the client" className={AREA} />
         <Refused text={draft.text} hit={check.hit} />
         <div className="mt-1 flex items-center gap-1 text-sm text-ink-2">
           <AttachButton onAdd={add} />
@@ -443,7 +458,7 @@ function DeliveryDialog({
             Cancel
           </Button>
           <Button type="button" disabled={!canSend} onClick={() => void send()}>
-            {sending ? 'Sending…' : lead ? 'Send to Sales' : 'Submit for QC'}
+            {sending ? 'Sending…' : lead || !delivery ? 'Send to Sales' : 'Submit for QC'}
           </Button>
         </div>
       </div>

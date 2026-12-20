@@ -534,6 +534,32 @@
 .rdp-root.portal-rdp button {
   font-family: inherit;
 }
+/* One month in the date picker of a form. */
+.rdp-root.portal-rdp-one {
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-day_button-border-radius: 10px;
+  --rdp-nav_button-height: 32px;
+  --rdp-nav_button-width: 32px;
+  --rdp-nav-height: 40px;
+  --rdp-selected-border: 0;
+}
+.rdp-root.portal-rdp-one .rdp-month_caption {
+  padding-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rdp-root.portal-rdp-one .rdp-weekday {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  opacity: 1;
+}
+.rdp-root.portal-rdp-one .rdp-day:not(.rdp-selected, .rdp-disabled) .rdp-day_button:hover {
+  background: var(--brand-soft);
+}
 /* Two months side by side in the date range popover. */
 .rdp-root.portal-rdp .rdp-months {
   flex-wrap: nowrap;

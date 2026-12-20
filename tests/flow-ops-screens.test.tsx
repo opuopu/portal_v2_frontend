@@ -1,3 +1,4 @@
+import { pickDate } from './helpers-date';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,10 +69,12 @@ describe('Operation screens', () => {
     wrap(<OpsLeaderDashboard />);
     await screen.findByText('Existing Backup');
     fireEvent.change(screen.getByLabelText('Who'), { target: { value: 'm1' } });
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-20' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-22' } });
+    const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+    const month = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+    pickDate('From', 20, { next: 1 });
+    pickDate('To', 22);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(s.calls.find((c) => c.path === '/ops-teams/t1/backups' && c.method === 'POST')?.body).toEqual({ backupUserId: 'm1', awayFrom: '2026-12-20', awayTo: '2026-12-22' }));
+    await waitFor(() => expect(s.calls.find((c) => c.path === '/ops-teams/t1/backups' && c.method === 'POST')?.body).toEqual({ backupUserId: 'm1', awayFrom: `${month}-20`, awayTo: `${month}-22` }));
     expect(s.calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 

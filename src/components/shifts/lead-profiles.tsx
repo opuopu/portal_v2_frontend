@@ -104,12 +104,12 @@ const Initials = ({ name, className }: { name: string; className?: string }) => 
 function Group({ id, section, title, hint, count, tone, children }: { id: string; section: string; title: string; hint?: string; count: number; tone?: 'danger'; children: ReactNode }) {
   return (
     <section id={id} data-section={section} aria-labelledby={`${id}-title`} className="scroll-mt-6 border-t border-line first:border-t-0">
-      <div className={cn('flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1.5', tone === 'danger' && 'bg-sun')}>
+      <div className={cn('flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1.5', tone === 'danger' && 'bg-chip-warn-bg')}>
         <h2 id={`${id}-title`} className={cn('text-base font-semibold text-ink')}>
           {title}
         </h2>
-        <span className={cn('text-xs tabular-nums', tone === 'danger' ? 'text-sun-ink' : 'text-ink-3')}>{count}</span>
-        {hint && <span className={cn('text-xs', tone === 'danger' ? 'text-sun-ink' : 'text-ink-3')}>{hint}</span>}
+        <span className={cn('text-xs tabular-nums', tone === 'danger' ? 'text-chip-warn-ink' : 'text-ink-3')}>{count}</span>
+        {hint && <span className={cn('text-xs', tone === 'danger' ? 'text-chip-warn-ink' : 'text-ink-3')}>{hint}</span>}
       </div>
       {children}
     </section>
@@ -168,7 +168,7 @@ const pageOf = <T,>(rows: T[], page: number): T[] => {
 };
 
 /** The board for both roles. The People panel and the Lead tools show only to someone who leads a team on it. */
-export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardData; /** ADR 0098: the Super Admin's Sales team filter. */ filter?: ReactNode; /** For the Super Admin, who sees every team: fold "Free, all clear" and the people who are off, and count the teams instead of naming them. */ foldFree?: boolean }) {
+export function ProfilesCover({ data, filter, tabs, foldFree = false }: { data: BoardData; /** The Board and Manage tabs, under the title. */ tabs?: ReactNode; /** ADR 0098: the Super Admin's Sales team filter. */ filter?: ReactNode; /** For the Super Admin, who sees every team: fold "Free, all clear" and the people who are off, and count the teams instead of naming them. */ foldFree?: boolean }) {
   // Each list shows 20 rows a page, so hundreds of profiles never make one endless page.
   const [pages, setPages] = useState({ cover: 1, held: 1, free: 1 });
   const pagerRow = (key: 'cover' | 'held' | 'free', total: number, label: string) =>
@@ -307,9 +307,9 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
     <div className="flex w-full min-w-0 flex-col gap-5">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[30px] leading-tight font-semibold text-ink">{BOARD_TEXT.title}</h1>
+          <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink md:text-[25px]">{BOARD_TEXT.title}</h1>
           {subtitle && (
-            <p data-board-subtitle className="mt-1 text-base text-ink-2">
+            <p data-board-subtitle className="mt-1 text-sm text-ink-2">
               {subtitle}
             </p>
           )}
@@ -336,6 +336,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
           </div>
         </div>
       </header>
+      {tabs}
 
       <StatBoxes boxes={boxes} />
 
@@ -369,7 +370,7 @@ export function ProfilesCover({ data, filter, foldFree = false }: { data: BoardD
 
             {showCover && (
               <Group id="board-cover" section="cover" title={COVER_TEXT.cover} hint={COVER_TEXT.coverHint} count={cover.length} tone="danger">
-                <ul aria-label={COVER_TEXT.cover} className="bg-sun pb-0.5">
+                <ul aria-label={COVER_TEXT.cover} className="bg-chip-warn-bg pb-0.5">
                   {pageOf(cover, pages.cover).map((row) => {
                     const can = row.can ?? NO_ACTIONS;
                     const items: MenuItem[] = can.temporary ? [{ label: 'Temporary access', onSelect: () => setOpen({ kind: 'temporary', row }) }] : [];

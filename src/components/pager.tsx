@@ -19,7 +19,7 @@ export const pageNumbers = (page: number, total: number): (number | null)[] => {
 };
 
 /** Under a list: how many there are, and the pages. A list of one page shows only the count. */
-export function Pager({ meta, onPage, label = 'Pages' }: { meta: PageMeta | null | undefined; onPage: (page: number) => void; label?: string }) {
+export function Pager({ meta, onPage, label = 'Pages', compact = false }: { meta: PageMeta | null | undefined; onPage: (page: number) => void; label?: string; /** In a narrow column: "Page 2 of 9" instead of the numbers. */ compact?: boolean }) {
   if (!meta || !meta.total) return null;
   const from = (meta.page - 1) * meta.limit + 1;
   const to = Math.min(meta.total, from + meta.limit - 1);
@@ -32,10 +32,10 @@ export function Pager({ meta, onPage, label = 'Pages' }: { meta: PageMeta | null
         <Button type="button" variant="outline" size="sm" disabled={meta.page <= 1} onClick={() => onPage(meta.page - 1)}>
           Previous
         </Button>
-        <span className="px-1.5 text-sm text-ink-2 sm:hidden">
+        <span className={compact ? 'px-1.5 text-sm text-ink-2' : 'px-1.5 text-sm text-ink-2 sm:hidden'}>
           Page {meta.page} of {meta.totalPage}
         </span>
-        {pageNumbers(meta.page, meta.totalPage).map((n, i) =>
+        {(compact ? [] : pageNumbers(meta.page, meta.totalPage)).map((n, i) =>
           n === null ? (
             <span key={`gap-${i}`} aria-hidden className="px-1 text-sm text-ink-2 max-sm:hidden">
               …

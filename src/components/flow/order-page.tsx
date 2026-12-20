@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/feedback';
 import { ThreadScreen } from '@/components/work/thread-screen';
 import { useOrderPage } from '@/lib/flow/api';
 
-/** One order. `?order=` picks an older order of the project and `?item=` scrolls to a message. */
+/** One order, or inside InboxContext its conversation. `?order=` picks an older order of the project and `?item=` scrolls to a message. */
 export function OrderPage({ projectId }: { projectId: string }) {
   const query = useSearchParams();
   const q = useOrderPage(projectId, query?.get('order') ?? null);

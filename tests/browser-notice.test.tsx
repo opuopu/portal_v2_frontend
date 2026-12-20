@@ -161,7 +161,7 @@ describe('browser notifications', () => {
     act(() => publish(ev('2', { itemId: 'i2', popup: true, text: 'New client message · Harbor · from Tanvir' })));
     act(() => publish(ev('3', { itemId: 'i3', popup: true, text: 'New client message · Harbor · from Nadia' })));
     const link = screen.getByText('3 new updates · Harbor');
-    expect(link.closest('a')?.getAttribute('href')).toBe('/my-work?project=p1');
+    expect(link.closest('a')?.getAttribute('href')).toBe('/messages?project=p1');
     expect(screen.queryByText(/from Tanvir/)).toBeNull();
     expect(sound).toHaveBeenCalledTimes(1);
     expect(show.mock.calls.at(-1)?.[1]).toEqual({ body: '3 new updates · Harbor', tag: 'work-p1' });

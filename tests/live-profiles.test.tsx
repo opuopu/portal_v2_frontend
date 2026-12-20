@@ -85,7 +85,7 @@ describe('Profiles board', () => {
   it('shows the counts, one card per person on shift, the free profiles and who is off shift', async () => {
     serve(liveData());
     wrap(<LiveProfilesScreen />);
-    expect(await screen.findByRole('heading', { name: 'Live profiles' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Profiles' })).toBeTruthy();
     expect(document.querySelector('[data-board-subtitle]')?.textContent).toBe('Code Crafters');
     const rahim = card('Rahim');
     expect(within(rahim).getByText('Code Crafters · Evening · 6:00 PM to 2:00 AM')).toBeTruthy();

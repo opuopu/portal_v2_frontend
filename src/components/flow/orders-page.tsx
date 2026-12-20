@@ -38,7 +38,8 @@ function Orders() {
   const go = (patch: Partial<OrdersQuery>) => router.push(ordersHref({ ...query, page: undefined, ...patch }));
 
   const list = useOrders({ ...query, limit: ORDERS_LIMIT });
-  const lines = useOverview().data?.serviceLines ?? [];
+  // Sales has no service lines, and that answer is not theirs to ask for.
+  const lines = useOverview({ enabled: role === 'SUPER_ADMIN' || role === 'VIEWER' || role.startsWith('OPS_') }).data?.serviceLines ?? [];
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const tabs: Choice<OrdersTab>[] = TAB_ORDER.map((t) => ({ value: t, label: TAB_LABEL[t], count: meta?.tabs?.[t] }));

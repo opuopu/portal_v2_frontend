@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/ui/feedback';
 import { useGreeting } from '@/components/dashboard/greeting';
 import { useOverview, useProjectTypes } from '@/lib/flow/api';
 import { invalidateFlow } from '@/lib/flow/keys';
+import { withoutBlankAmount } from '@/lib/notifications/activity';
 import type { GroupRow, IssueLine, MemberRow, Overview } from '@/lib/flow/types';
 import { AssignMemberJob, AssignTeamJob } from './ops/assign-cards';
 import { AwayBox } from './ops/backup-select';
@@ -128,7 +129,8 @@ function IssueBox({ title, issues }: { title: string; issues: IssueLine[] }) {
             <Link href={`/orders/${encodeURIComponent(i.projectId)}`} className="f-name">
               {i.title}
             </Link>
-            <small className="f-small">{[i.client, i.orderNumber].filter(Boolean).join(' · ')}</small>
+            <small className="f-small">{/* An old project without an order number has its name there. */}
+              {i.orderNumber?.includes(' | ') ? withoutBlankAmount(i.orderNumber) : [i.client, i.orderNumber].filter(Boolean).join(' · ')}</small>
           </li>
         ))}
       </ul>

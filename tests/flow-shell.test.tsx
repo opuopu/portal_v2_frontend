@@ -220,12 +220,12 @@ describe('addresses', () => {
   it('/my-work opens Orders, or the order in ?project= with the rest of the query', async () => {
     const { default: MyWork } = await import('../src/app/(portal)/my-work/page');
     await expect(MyWork({ searchParams: Promise.resolve({}) })).rejects.toThrow(/^redirect:\/orders$/);
-    await expect(MyWork({ searchParams: Promise.resolve({ project: 'p1', item: 'i1' }) })).rejects.toThrow(/^redirect:\/orders\/p1\?item=i1$/);
+    await expect(MyWork({ searchParams: Promise.resolve({ project: 'p1', item: 'i1' }) })).rejects.toThrow(/^redirect:\/messages\?project=p1&item=i1$/);
   });
 
-  it('/thread/ID opens the order with its query', async () => {
+  it('/thread/ID with a message opens it in Messages', async () => {
     const { default: Thread } = await import('../src/app/(portal)/thread/[id]/page');
-    await expect(Thread({ params: Promise.resolve({ id: 'p1' }), searchParams: Promise.resolve({ item: 'i1' }) })).rejects.toThrow(/^redirect:\/orders\/p1\?item=i1$/);
+    await expect(Thread({ params: Promise.resolve({ id: 'p1' }), searchParams: Promise.resolve({ item: 'i1' }) })).rejects.toThrow(/^redirect:\/messages\?project=p1&item=i1$/);
   });
 
   it('a project id can never lead out of /orders', () => {
