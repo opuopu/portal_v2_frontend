@@ -1,7 +1,7 @@
 import { pickDate } from './helpers-date';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ADR 0102 / T-385: the order page. The real conversation runs under it; only the server is faked.
 
@@ -88,6 +88,9 @@ type World = { order: Order | ApiError; side: Side; items: Item[]; files: OrderF
 let world: World;
 const sent: { path: string; method: string; body: unknown }[] = [];
 
+// The due date of these orders stays ahead, whatever day the tests run.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T06:00:00.000Z') }));
+afterAll(() => void vi.useRealTimers());
 beforeEach(() => {
   nav.query = '';
   sent.length = 0;
@@ -213,6 +216,17 @@ describe('order page', () => {
     openOrder();
     const box = within(await screen.findByRole('region', { name: 'Orders from this client' }));
     expect(box.getAllByRole('link').map((a) => a.getAttribute('href')?.includes('o2'))).toEqual([false, false]);
+  });
+
+  it('on an overdue order any date ahead can be picked', async () => {
+    world.order = { ...order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true }), dueAt: '2020-01-01T17:59:00.000Z', overdue: true };
+    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2099-01-05' }] });
+    world.post = () => list({ confirmedAt: '2026-12-10T05:00:00.000Z', tasks: [] });
+    openOrder();
+    const form = await screen.findByRole('form', { name: 'Checklist' });
+    expect(within(form).getByText(/The due date has passed, so pick new dates/)).toBeTruthy();
+    fireEvent.submit(form);
+    await waitFor(() => expect(sent).toHaveLength(1));
   });
 
   it('confirms the checklist, and refuses a date after the due date', async () => {

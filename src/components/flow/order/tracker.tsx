@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { useAddTask, useChecklist, useRemoveTask, useTaskDone } from '@/lib/flow/api';
 import { orderPath } from '@/lib/flow/old-links';
 import type { OrderPage, TaskDraft } from '@/lib/flow/types';
-import { toDayInput } from '@/lib/ops/desk';
+import { lastTaskDay, toDayInput } from '@/lib/ops/desk';
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
 import { ChecklistEditor } from './checklist-editor';
@@ -67,7 +67,7 @@ function AddTask({ order, parts, onClose }: { order: OrderPage; parts: string[];
   const [task, setTask] = useState('');
   const [day, setDay] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const last = toDayInput(order.dueAt);
+  const last = lastTaskDay(order.dueAt);
   return (
     <form
       aria-label="Add a task"
