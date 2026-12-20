@@ -600,10 +600,11 @@ export function ProjectPane({
       const r = await post<KamFillResult>(`/work/projects/${projectId}/kam-fill`);
       setKamSyncedAt(new Date().toISOString());
       notify({ text: r.message });
-      if (r.filled.length > 0) {
-        await pull(false).catch(() => undefined);
-        requestListSync();
-      }
+      // The orders may have changed even when the project did not: Details, the steps and the lists ask again.
+      await pull(false).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: ordersKey(projectId) });
+      refreshTickets();
+      requestListSync();
     } catch (e) {
       notify({ text: syncError(e), error: true });
     } finally {

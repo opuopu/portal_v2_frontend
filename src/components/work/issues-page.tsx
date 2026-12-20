@@ -89,6 +89,8 @@ function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; on
   );
 }
 
+const STATUS_LINE: Record<string, string> = { OPEN: 'Opened again', WIP: 'Work started', DISPUTE: 'Disputed', RESOLVED: 'Resolved', CANCELLED: 'Cancelled' };
+
 /** ADR 0089: the full issue: description, attachments, proof, activity and the actions. */
 function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: IssueRow; onClose: () => void; onChange: (i: IssueRow) => void; onStarted: () => void; side: Side | null }) {
   const resolved = issue.status === 'RESOLVED';
@@ -133,7 +135,12 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
             <li>
               Raised by {issue.raisedBy.fullName} · {dayAndClock(issue.createdAt)}
             </li>
-            {resolved && issue.resolvedBy && (
+            {(issue.statusChanges ?? []).map((c, i) => (
+              <li key={i}>
+                {STATUS_LINE[c.to ?? 'OPEN'] ?? 'Status changed'} by {c.by?.fullName ?? 'Someone'} · {dayAndClock(c.at)}
+              </li>
+            ))}
+            {!issue.statusChanges?.length && resolved && issue.resolvedBy && (
               <li>
                 Resolved by {issue.resolvedBy.fullName}
                 {issue.resolvedAt ? ` · ${dayAndClock(issue.resolvedAt)}` : ''}

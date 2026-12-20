@@ -217,4 +217,9 @@ export const toDayInput = (iso: string | null | undefined): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 };
+/** The last day a task of the order may have: its due day, or '' (any day) with no due date or one already past. */
+export const lastTaskDay = (dueAt: string | null, now: Date = new Date()): string => {
+  const due = toDayInput(dueAt);
+  return due && due >= toDayInput(now.toISOString()) ? due : '';
+};
 export const fromDayInput = (day: string): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T23:59:00+06:00`).toISOString() : null);

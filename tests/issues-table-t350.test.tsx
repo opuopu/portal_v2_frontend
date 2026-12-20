@@ -60,6 +60,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Issues table (T-350)', () => {
+  it('lists every status change with its person in the activity', async () => {
+    const changes = [
+      { to: 'WIP', by: { id: 'm', fullName: 'Raju Ahmed' }, at: new Date().toISOString() },
+      { to: 'RESOLVED', by: { id: 'r', fullName: 'Karim Ops' }, at: new Date().toISOString() },
+    ];
+    request.mockImplementation(async (url: string) =>
+      url === '/work/me' ? { sides: ['OPERATION'], readOnly: false, teams: [], profiles: [] } : { paged: { data: { counts: { open: 0, resolved: 1 }, items: [{ ...issue, statusChanges: changes }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } } },
+    );
+    wrap(<IssuesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Client unhappy' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Work started by Raju Ahmed/)).toBeTruthy();
+    expect(within(dialog).getAllByText(/Resolved by Karim Ops/)).toHaveLength(1);
+  });
+
   it('shows one compact row and keeps the long text out of the table', async () => {
     wrap(<IssuesView />);
     expect(await screen.findByRole('table', { name: 'Issues' })).toBeTruthy();

@@ -463,7 +463,8 @@ const otherLogText = (e: WorkEvent): string => {
     case 'HELPER_REMOVED':
       return e.actor ? `${name} removed a helper` : 'A helper was removed';
     case 'AMOUNT_ADDED':
-      return `${name} added an amount`;
+      // Sync from KAM writes this line without a person.
+      return `The amount was ${metaStr(e, 'from') ? 'changed' : 'added'} from the KAM sheet`;
     case 'ORDER_DATE_CHANGED':
       return 'An order date was changed';
     case 'STAGE_CHANGED': {
@@ -580,6 +581,8 @@ export type IssueRow = {
   resolvedBy: Person | null;
   resolvedAt: string | null;
   resolvedNote?: string | null;
+  /** Every status change, the oldest first. */
+  statusChanges?: { to: IssueStatus | null; by: Person | null; at: string }[];
   project: ProjectRef | null;
   canChangeStatus: boolean;
   /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */

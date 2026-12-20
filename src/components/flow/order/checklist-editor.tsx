@@ -7,7 +7,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { useChecklist, useConfirmChecklist } from '@/lib/flow/api';
 import type { TaskDraft } from '@/lib/flow/types';
-import { toDayInput } from '@/lib/ops/desk';
+import { lastTaskDay } from '@/lib/ops/desk';
 import { niceDay } from '@/lib/when';
 import { sayError } from './order-files';
 
@@ -31,7 +31,7 @@ function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string
   const [rows, setRows] = useState<Row[]>(() => suggested.map((t, key) => ({ ...t, key })));
   const [next, setNext] = useState(suggested.length);
   const [error, setError] = useState<string | null>(null);
-  const last = toDayInput(dueAt);
+  const last = lastTaskDay(dueAt);
   const set = (key: number, patch: Partial<TaskDraft>) => {
     setError(null);
     setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -55,7 +55,7 @@ function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string
       }}
     >
       <p className="mb-3 text-sm text-ink-2">
-        {typeName ? `Suggested for ${typeName}. ` : ''}Change what you need, then confirm.{dueAt ? ` Every date is on or before ${niceDay(dueAt)}.` : ''}
+        {typeName ? `Suggested for ${typeName}. ` : ''}Change what you need, then confirm.{dueAt ? (last ? ` Every date is on or before ${niceDay(dueAt)}.` : ' The due date has passed, so pick new dates.') : ''}
       </p>
       <ul className="grid gap-2 max-[700px]:gap-4">
         {rows.map((r, i) => (
