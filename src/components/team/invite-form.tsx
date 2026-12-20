@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Field } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
-import { errorText, sideOfUnit, useDesignations, type OrgUnitNode } from '@/lib/org/org';
+import { errorText, sideOfUnit, useDesignations, type OrgUnitNode, refreshPeople } from '@/lib/org/org';
 import { SelectField } from './select-field';
 
 type Errors = Partial<Record<'fullName' | 'email' | 'employeeId' | 'unitId' | 'designationId', string>>;
@@ -40,7 +40,7 @@ export function InviteForm({ units }: { units: OrgUnitNode[] }) {
         method: 'POST',
         body: { ...v, fullName: v.fullName.trim(), email: v.email.trim(), employeeId: v.employeeId.trim() },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['org-tree'] }),
+    onSuccess: () => refreshPeople(queryClient),
   });
 
   const submit = (e: React.FormEvent) => {

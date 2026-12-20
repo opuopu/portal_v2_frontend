@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
-import { errorText, useOrgTree, type OrgUnitNode } from '@/lib/org/org';
+import { errorText, sideOfUnit, useOrgTree, type OrgUnitNode } from '@/lib/org/org';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/auth/field';
 import { Pager } from '@/components/pager';
@@ -14,10 +14,10 @@ import { KAM_TEXT, statusDoneText, type SyncStatusNowResult } from '@/lib/work/k
 import { AliasList, SourceList, StatusPanel, UnmappedList } from './sync-parts';
 import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 
-/** "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
-const teamOptions = (units: OrgUnitNode[]) =>
+/** The Operation teams, the only ones Delivered By can name: "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
+export const teamOptions = (units: OrgUnitNode[]) =>
   units
-    .filter((u) => u.type === 'TEAM' && u.isActive)
+    .filter((u) => u.type === 'TEAM' && u.isActive && sideOfUnit(units, u.id) === 'OPERATION')
     .map((u) => ({ id: u.id, label: `${u.name} (${units.find((p) => p.id === u.parentId)?.name ?? ''})` }))
     .sort((a, b) => a.label.localeCompare(b.label));
 

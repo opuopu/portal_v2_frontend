@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AliasList, IssueRows, SourceList, StatusPanel, UnmappedList } from '../src/components/sync/sync-parts';
+import { teamOptions } from '../src/components/sync/sync-page';
+import type { OrgUnitNode } from '../src/lib/org/org';
 import { monthLabel, reasonLabel } from '../src/lib/sync/types';
 
 afterEach(cleanup);
@@ -72,6 +74,18 @@ describe('registered sheets', () => {
 });
 
 describe('unmapped team names', () => {
+  it('offers only Operation teams to map to', () => {
+    const unit = (id: string, name: string, type: string, parentId: string | null, departmentKind: string | null = null) => ({ id, name, type, parentId, departmentKind, isActive: true });
+    const units = [
+      unit('o', 'Operation', 'DEPARTMENT', null, 'OPERATION'),
+      unit('s', 'Sales', 'DEPARTMENT', null, 'SALES'),
+      unit('l', 'App Development', 'SERVICE_LINE', 'o'),
+      unit('t1', 'Code Crafters', 'TEAM', 'l'),
+      unit('t2', 'Old Sales', 'TEAM', 's'),
+    ] as unknown as OrgUnitNode[];
+    expect(teamOptions(units)).toEqual([{ id: 't1', label: 'Code Crafters (App Development)' }]);
+  });
+
   it('shows each text once with the number of rows waiting and an action', () => {
     render(
       <UnmappedList

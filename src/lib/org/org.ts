@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 
 /** MANAGER is the one optional leader of the BDT department. */
@@ -78,6 +78,9 @@ export const sideOfUnit = (units: OrgUnitNode[], unitId: string): OrgUnitNode['d
   for (let u = byId.get(unitId); u; u = u.parentId ? byId.get(u.parentId) : undefined) if (u.departmentKind) return u.departmentKind;
   return null;
 };
+
+/** After any change to a person, a team or a leader: the teams (org-tree) and the People list (users) both show it at once. */
+export const refreshPeople = (qc: QueryClient) => Promise.all([qc.invalidateQueries({ queryKey: ['org-tree'] }), qc.invalidateQueries({ queryKey: ['users'] })]);
 
 export const useOrgTree = () =>
   useQuery({ queryKey: ['org-tree'], queryFn: () => api.request<OrgTreeData>('/org-units/tree') });

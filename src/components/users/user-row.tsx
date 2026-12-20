@@ -10,7 +10,7 @@ import { Avatar } from '@/components/ui/display';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Td, Tr } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { errorText, type OrgMe } from '@/lib/org/org';
+import { errorText, type OrgMe, refreshPeople } from '@/lib/org/org';
 import { TempPasswordDialog } from '@/components/team/team-members';
 import { ToolPermissions } from './tool-permissions';
 
@@ -115,7 +115,7 @@ export function UserRow({ user, view, me }: { user: ListedUser; view: UserView; 
         : api.request(`/users/${user.id}/${a}`, { method: 'POST' }),
     onSuccess: async () => {
       setPending(null);
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await refreshPeople(queryClient);
     },
   });
 
