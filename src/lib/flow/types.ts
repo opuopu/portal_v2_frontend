@@ -51,6 +51,8 @@ export type ConversationRow = {
   name: string;
   orderNumber: string;
   profile?: string | null;
+  /** ADR 0106: a client may have a thread with each of several teams. Null for people of one team; 'Needs a team' without one. */
+  team?: string | null;
   /** ADR 0104: an order BDT added. */
   bdt?: boolean;
   unread: number;

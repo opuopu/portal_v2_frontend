@@ -152,7 +152,7 @@ export function useAssignTeam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, ...body }: { orderId: string; teamId: string; projectTypeId?: string }) =>
-      api.request<unknown>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
+      api.request<{ projectId?: string }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });
 }

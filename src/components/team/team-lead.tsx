@@ -119,7 +119,7 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptio
 }
 
 /** Change a team's Lead in one step. Shown only where the tree says canChangeLead. */
-export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = true, several = false }: { /** ADR 0099: a Sales team; the new leader joins the others. */ several?: boolean; teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void; /** False: the team has no Lead yet, so the form adds one. */ hasLead?: boolean }) {
+export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = true, several = false, who = 'Lead' }: { /** What the person becomes; a service line has Operations Managers. */ who?: string; /** ADR 0099: a Sales team; the new leader joins the others. */ several?: boolean; teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void; /** False: the team has no Lead yet, so the form adds one. */ hasLead?: boolean }) {
   const [open, setOpenState] = useState(!!startOpen);
   const setOpen = (v: boolean) => {
     setOpenState(v);
@@ -150,8 +150,8 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
         if (lead) change.mutate();
       }}
     >
-      <p className="text-sm font-medium">{several ? `Add a leader to ${teamName}. The other leaders stay.` : hasLead ? `New Lead for ${teamName}` : `Add a Lead to ${teamName}`}</p>
-      <LeadPicker id={`lead-${teamId}`} picked={lead} onPick={setLead} teamId={teamId} />
+      <p className="text-sm font-medium">{several ? `Add another ${who === 'Lead' ? 'leader' : who} to ${teamName}. The others stay.` : hasLead ? `New ${who} for ${teamName}` : `Add ${who === 'Lead' ? 'a Lead' : `an ${who}`} to ${teamName}`}</p>
+      <LeadPicker id={`lead-${teamId}`} label={who === 'Lead' ? undefined : who} picked={lead} onPick={setLead} teamId={teamId} />
       {change.isError && (
         <p role="alert" className="text-sm text-late-text">
           {errorText(change.error)}
@@ -159,7 +159,7 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
       )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!lead || change.isPending}>
-          {change.isPending ? 'Saving…' : 'Make Lead'}
+          {change.isPending ? 'Saving…' : `Make ${who}`}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
           Cancel

@@ -62,7 +62,8 @@ export function ChangeTeamDialog({
   projectId: string;
   currentId?: string | null;
   onClose: () => void;
-  onDone: (r: { teamId: string; teamName: string; project: ProjectView | null }) => void;
+  /** `projectId`: the thread the order is in now (ADR 0106). */
+  onDone: (r: { teamId: string; teamName: string; projectId?: string; project: ProjectView | null }) => void;
 }) {
   const qc = useQueryClient();
   const choices = useQuery({ queryKey: ['work', 'team-choices'], queryFn: () => api.request<TeamChoice[]>('/work/team-choices') });
@@ -73,7 +74,7 @@ export function ChangeTeamDialog({
     setBusy(true);
     setError('');
     try {
-      const r = await api.request<{ teamId: string; teamName: string; project: ProjectView | null }>(`/work/projects/${projectId}/team`, { method: 'PATCH', body: { teamId: pick } });
+      const r = await api.request<{ teamId: string; teamName: string; projectId?: string; project: ProjectView | null }>(`/work/projects/${projectId}/team`, { method: 'PATCH', body: { teamId: pick } });
       requestListSync();
       onDone(r);
     } catch (e) {

@@ -44,10 +44,10 @@ function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
             </b>
             {c.last && <span className="shrink-0 text-[12px] whitespace-nowrap text-ink-2">{niceWhen(c.last.at)}</span>}
           </span>
-          {(c.orderNumber !== name || c.bdt) && (
+          {(c.orderNumber !== name || c.bdt || c.team) && (
             <small className="f-small block truncate">
               {c.bdt && <b className="font-semibold text-link">BDT </b>}
-              {[c.orderNumber !== name && c.orderNumber, c.bdt && c.profile].filter(Boolean).join(' · ')}
+              {[c.orderNumber !== name && c.orderNumber, c.bdt && c.profile, c.team].filter(Boolean).join(' · ')}
             </small>
           )}
           <span className="flex items-center gap-2">

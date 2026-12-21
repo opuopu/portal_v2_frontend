@@ -55,7 +55,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /**
  * One Client User ID + Profile group. Create is off while the row is blocked, exists, or the profile is unknown.
  * T-272: a project that is already in the portal and has a new Order Number in the sheet carries the "New order"
- * mark and, for people who may import (`canAddOrder`: Sales and Super Admin), "Add order to project".
+ * mark and, for people who may import (`canAddOrder`: Sales and Super Admin), "Create new thread" (ADR 0106).
  */
 export function KamCard({
   row,
@@ -106,11 +106,16 @@ export function KamCard({
           {row.teamName ? ` → ${row.teamName}` : ''}
         </Row>
       </dl>
+      {hasNew && (
+        <p className="mt-2 text-sm text-ink">
+          {newOrders.length === 1 ? 'New order' : 'New orders'}: <b>{newOrders.map((o) => o.orderNumber).join(', ')}</b>
+        </p>
+      )}
       <p className="mt-2 text-xs text-ink-3">
         {sheetRowsText(row.sheetRows)}
         {row.rowCount > 1 && ` · ${severalRowsText(row.rowCount)}`}
       </p>
-      {note && <p className="mt-2 text-sm text-ink-2">{note}</p>}
+      {note && (!row.existing || hasNew) && <p className="mt-2 text-sm text-ink-2">{note}</p>}
       {!row.profileKnown && (
         <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
           {KAM_TEXT.profileMissing}
@@ -143,7 +148,7 @@ export function KamCard({
             </button>
             {mayAdd && (
               <button type="button" disabled={busy} onClick={onAddOrder} className={buttonVariants({ size: 'sm' })}>
-                {busy ? 'Adding…' : KAM_TEXT.addOrder}
+                {busy ? 'Creating…' : KAM_TEXT.addOrder}
               </button>
             )}
           </>
@@ -239,7 +244,7 @@ export function KamImportDialog({
       } catch {
         visible = false;
       }
-      onCreated(createdText(r.project.name), r.project, visible);
+      onCreated(createdText(r.threads && r.threads > 1 ? row.clientUserId : r.project.name, r.threads), r.project, visible);
     } catch (err) {
       setCardError((m) => ({ ...m, [k]: apiText(err) }));
     } finally {
@@ -247,7 +252,7 @@ export function KamImportDialog({
     }
   };
 
-  // T-272: POST /work/kam-import/order. One new order is named; several are all added in one go.
+  // ADR 0106: POST /work/kam-import/order. One new order is named; several each get their thread in one go.
   const addOrder = async (row: KamImportRow) => {
     const k = keyOf(row);
     const news = row.newOrders ?? [];

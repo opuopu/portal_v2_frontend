@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, replace: (to: string) => window.history.replaceState(null, '', to) }) }));
 
 // T-262 (ADR 0058): Import from KAM cards, Sync from KAM, Sync status now, Portal Bot bubble.
 
@@ -82,7 +83,7 @@ describe('KAM import card', () => {
     expect(onOpen).toHaveBeenCalledWith('p9', 'Old');
   });
 
-  // T-272: "New order" mark and "Add order to project".
+  // T-272: "New order" mark and "Create new thread".
   const withNew = row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] });
   const addCard = (r: KamImportRow, canAddOrder: boolean | undefined, onAddOrder = vi.fn()) => {
     render(<ul><KamCard row={r} busy={false} error="" onCreate={vi.fn()} onOpen={vi.fn()} canAddOrder={canAddOrder} onAddOrder={onAddOrder} /></ul>);
@@ -94,22 +95,22 @@ describe('KAM import card', () => {
     expect(screen.getByText('New order')).toBeTruthy();
     expect(screen.getByText('Already in portal')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add order to project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create new thread' }));
     expect(onAddOrder).toHaveBeenCalledTimes(1);
   });
 
-  it('hides Add order to project for an Ops member and a Viewer', () => {
+  it('hides Create new thread for an Ops member and a Viewer', () => {
     addCard(withNew, false);
-    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
     cleanup();
     addCard(withNew, undefined);
-    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
   });
 
   it('shows no mark or button without a new order', () => {
     addCard(row({ existing: { id: 'p9', name: 'Old' }, newOrders: [] }), true);
     expect(screen.queryByText('New order')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
   });
 
   it('says what a new order still needs in the sheet', () => {
@@ -124,8 +125,8 @@ describe('KAM import card', () => {
   });
 
   it('notes a missing or unmapped team but still allows Create', () => {
-    expect(teamNote({ deliveredBy: null, teamId: null })).toBe('Delivered By: empty. The project will be created without an Operation team.');
-    expect(teamNote({ deliveredBy: 'Pixel Crew', teamId: null })).toBe('Delivered By: "Pixel Crew" is not linked to a team. The project will be created without an Operation team.');
+    expect(teamNote({ deliveredBy: null, teamId: null })).toBe('Delivered By is empty. The Managers of its service line will give it to a team.');
+    expect(teamNote({ deliveredBy: 'Pixel Crew', teamId: null })).toBe('Delivered By: "Pixel Crew" is not linked to a team. The Managers of its service line will give it to a team.');
     expect(teamNote({ deliveredBy: 'Tech Squad', teamId: 't1' })).toBeNull();
     card(row({ deliveredBy: 'Pixel Crew', teamId: null, teamName: null }));
     expect(screen.getByText(/"Pixel Crew" is not linked to a team/)).toBeTruthy();
@@ -198,20 +199,20 @@ describe('Import from KAM dialog', () => {
     });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder onOrderAdded={onOrderAdded} />);
     await search();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add order to project' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create new thread' }));
     await waitFor(() => expect(onOrderAdded).toHaveBeenCalledWith('Order #FO2210 added to 12345.', { id: 'p9', name: 'Old' }));
     expect(request).toHaveBeenCalledWith('/work/kam-import/order', { method: 'POST', body: { clientUserId: '12345', profileName: 'AppCake', orderNumber: 'FO2210' } });
     // The order is in the project now: the mark and the button go.
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull());
     expect(screen.queryByText('New order')).toBeNull();
   });
 
-  it('hides Add order to project in the dialog without the permission', async () => {
+  it('hides Create new thread in the dialog without the permission', async () => {
     request.mockResolvedValue({ rows: [row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] })] });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} />);
     await search();
     expect(await screen.findByText('New order')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Add order to project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
   });
 
   it('shows the server sentence for a refused order and never technical text', async () => {
@@ -225,8 +226,8 @@ describe('Import from KAM dialog', () => {
     });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder />);
     await search();
-    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add order to project' }));
-    await screen.findByRole('button', { name: 'Add order to project' });
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Create new thread' }));
+    await screen.findByRole('button', { name: 'Create new thread' });
     add();
     expect((await screen.findByRole('alert')).textContent).toBe('This profile belongs to another team. Only its own team can import it.');
     reply = () => {
@@ -239,7 +240,7 @@ describe('Import from KAM dialog', () => {
       throw new ApiError(500, 'PrismaClientKnownRequestError: relation "Order" does not exist');
     };
     add();
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Couldn't add the order. Try again."));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Couldn't create the thread. Try again."));
     expect(document.body.textContent).not.toMatch(/Prisma|relation/);
   });
 
@@ -322,6 +323,22 @@ describe('Sync from KAM in a project', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sync from KAM' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Filled from the KAM sheet: Operation team (Tech Squad).' }));
+  });
+
+  it('ADR 0106: names the orders without a team in a box, and follows an order to the thread its team has', async () => {
+    serve(view({ canKamFill: true }));
+    const base = request.getMockImplementation() as (u: string) => Promise<unknown>;
+    request.mockImplementation(async (url: string) => (url.endsWith('/kam-fill') ? { filled: [], message: 'Order updated.', noTeam: ['FO5', 'FO6'], projectId: 'p2' } : base(url)));
+    const notify = vi.fn();
+    wrap(<ProjectPane projectId="p1" focusId={null} notify={notify} offline={false} onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sync from KAM' }));
+    const box = await screen.findByRole('dialog', { name: 'Orders without a team' });
+    expect(box.textContent).toContain('2 orders have no team in the KAM sheet: FO5, FO6');
+    expect(notify).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/orders/p2');
+    fireEvent.click(within(box).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('hides the button without canKamFill', async () => {

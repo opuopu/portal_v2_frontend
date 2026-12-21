@@ -16,7 +16,7 @@ import { sayError } from './order-files';
 const CARDS_MAX = 8;
 
 /** The Operations Manager gives the order to a team, or to another one. */
-export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClose: () => void; onDone: (text: string) => void }) {
+export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClose: () => void; /** `projectId`: the thread the order is in now (ADR 0106). */ onDone: (text: string, projectId?: string) => void }) {
   const teams = useTeamChoices(order.orderId);
   const assign = useAssignTeam();
   const [teamId, setTeamId] = useState(order.team?.id ?? '');
@@ -64,7 +64,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
         <Button
           type="button"
           disabled={!teamId || teamId === order.team?.id || assign.isPending}
-          onClick={() => assign.mutate({ orderId: order.orderId, teamId }, { onSuccess: () => onDone(`Given to ${teams.data?.find((t) => t.id === teamId)?.name ?? 'the team'}`) })}
+          onClick={() => assign.mutate({ orderId: order.orderId, teamId }, { onSuccess: (r) => onDone(`Given to ${teams.data?.find((t) => t.id === teamId)?.name ?? 'the team'}`, r?.projectId) })}
         >
           {assign.isPending ? 'Saving…' : 'Save'}
         </Button>

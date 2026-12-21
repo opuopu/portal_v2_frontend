@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, replace: (to: string) => window.history.replaceState(null, '', to) }) }));
 import { chipLabel, collapsedText, orderLine, orderTitle, panelLine1, panelLine2, splitByOrder, waitingText, type OrderRow, type WaitingOrder } from '../src/lib/work/orders';
 import { rowAmount, rowFullName } from '../src/lib/work/sidebar';
 import { orderAddedText, type Item, type ProjectView, type Side, type WorkEvent } from '../src/lib/work/v2';

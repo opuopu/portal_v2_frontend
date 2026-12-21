@@ -139,6 +139,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const sheetUrl = order.details.instructionUrl;
   const writes = !!side && !view.archived;
   const closed = order.status === 'delivered' || order.status === 'cancelled';
+  const needsTeam = !!inbox && !order.team && !order.bdt && !closed;
   const menu: MenuItem[] = [
     ...(order.can.checkQc && order.status === 'inQc' ? [{ label: 'Check this delivery', onSelect: () => setDialog('qc') }] : []),
     ...(order.can.editBdt ? [{ label: 'Edit order', onSelect: () => setDialog('edit') }] : []),
@@ -257,6 +258,17 @@ export function OrderFrame(p: OrderFrameProps) {
         </div>}
         {side && !inbox && <ThreadTurnLine projectId={projectId} onJump={(id) => router.push(chatPath(projectId, id ? { item: id } : {}))} />}
       </header>
+      {/* ADR 0106: until it has a team, the Managers of its service line and Sales write here. */}
+      {needsTeam && (
+        <div role="status" data-needs-team className="flex shrink-0 items-center gap-3 border-b border-line bg-[var(--note-amber)] px-5 py-2 text-sm text-[var(--note-amber-ink)] max-[700px]:px-4">
+          <b className="font-semibold">Needs a team</b>
+          {order.can.assignTeam && (
+            <Button type="button" size="sm" className="ml-auto" onClick={() => setDialog('team')}>
+              Give to a team
+            </Button>
+          )}
+        </div>
+      )}
       {side === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
       {inbox ? (
@@ -344,7 +356,17 @@ export function OrderFrame(p: OrderFrameProps) {
           onDone={saved}
         />
       )}
-      {dialog === 'team' && <TeamDialog order={order} onClose={() => setDialog(null)} onDone={saved} />}
+      {dialog === 'team' && (
+        <TeamDialog
+          order={order}
+          onClose={() => setDialog(null)}
+          onDone={(text, to) => {
+            saved(text);
+            // ADR 0106: the team may have a thread with this client already; the order is in that one now.
+            if (to && to !== projectId) router.replace(inbox ? chatPath(to) : orderPath(to));
+          }}
+        />
+      )}
       {dialog === 'helpers' && <HelperDialog projectId={projectId} clientName={order.client} client={api} onClose={() => setDialog(null)} />}
       {dialog === 'edit' && <EditOrderDialog orderId={order.orderId} onClose={() => setDialog(null)} onSaved={() => saved('Order saved')} />}
       {dialog === 'qc' && <QcDialog client={order.client} message={pending?.body ?? null} onAction={p.onQc} onClose={() => setDialog(null)} />}

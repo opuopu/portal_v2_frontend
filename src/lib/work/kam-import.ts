@@ -27,8 +27,10 @@ export type KamAddOrder = { project: { id: string; name: string }; added: { id: 
 
 /** `notHeld`: the person does not hold the profile of this client; `notHeldText` is the sentence to show. */
 export type KamImportSearch = { rows: KamImportRow[]; notHeld?: boolean; notHeldText?: string | null };
-export type KamImportCreate = { created: boolean; project: { id: string; name: string } };
-export type KamFillResult = { filled: string[]; message: string };
+/** `threads`: how many threads the client's orders were put in (ADR 0106). */
+export type KamImportCreate = { created: boolean; project: { id: string; name: string }; threads?: number };
+/** `noTeam`: the client's running orders with an empty Delivered By; `projectId`: the thread the order is in now, when it moved. */
+export type KamFillResult = { filled: string[]; message: string; noTeam?: string[]; projectId?: string };
 export type SyncStatusNowResult = { changed: number; syncedAt: string };
 
 export const KAM_TEXT = {
@@ -41,8 +43,8 @@ export const KAM_TEXT = {
   exists: 'Already in portal',
   openProject: 'Open project',
   newOrder: 'New order',
-  addOrder: 'Add order to project',
-  addOrderFailed: "Couldn't add the order. Try again.",
+  addOrder: 'Create new thread',
+  addOrderFailed: "Couldn't create the thread. Try again.",
   profileMissing: 'This profile is not set up in the portal yet. Ask an admin to add it.',
   projectButton: 'Sync from KAM',
   statusButton: 'Update order statuses',
@@ -51,15 +53,18 @@ export const KAM_TEXT = {
 export const blockedText = (missing: KamMissing[]) => `Fill these in the KAM sheet first, then try again: ${missing.join(', ')}.`;
 export const severalRowsText = (n: number) => `${n} rows in the sheet; showing the latest`;
 export const sheetRowsText = (rows: number[]) => `Sheet ${rows.length === 1 ? 'row' : 'rows'} ${rows.join(', ')} (info only)`;
-export const createdText = (name: string) => `Project created: ${name}`;
+export const createdText = (name: string, threads = 1) => (threads > 1 ? `${threads} threads created for ${name}` : `Project created: ${name}`);
+/** The box after Sync from KAM (ADR 0106). */
+export const noTeamLine = (orders: string[]) => `${orders.length === 1 ? '1 order has' : `${orders.length} orders have`} no team in the KAM sheet: ${orders.join(', ')}`;
+export const NO_TEAM_HELP = "If they are your team's, fill in Delivered By in the sheet, then sync again.";
 export const statusDoneText = (changed: number) => `Status synced. ${changed} ${changed === 1 ? 'project' : 'projects'} changed.`;
 
 /** The Delivered By note when no team will be set; null when the text maps to a team. */
 export const teamNote = (r: Pick<KamImportRow, 'deliveredBy' | 'teamId'>): string | null => {
   if (r.teamId) return null;
   const text = r.deliveredBy?.trim();
-  if (!text) return 'Delivered By: empty. The project will be created without an Operation team.';
-  return `Delivered By: "${text}" is not linked to a team. The project will be created without an Operation team.`;
+  if (!text) return 'Delivered By is empty. The Managers of its service line will give it to a team.';
+  return `Delivered By: "${text}" is not linked to a team. The Managers of its service line will give it to a team.`;
 };
 
 /** "$250", or "$250.50" when there are cents. */

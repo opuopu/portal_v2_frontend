@@ -81,6 +81,14 @@ describe('ADR 0056: counts follow Close and reopen live', () => {
     expect(qc.getQueryData<WorkCounts>(COUNTS_KEY)?.myWork).toBe(3);
   }, 8000);
 
+  it('ADR 0106: an order moved to another team (projects_changed) loads the lists again at once', async () => {
+    const { view, publish } = mount();
+    await view.findByText('open 4');
+    state.open = 2;
+    publish({ type: 'projects_changed', teamId: 't1' });
+    await view.findByText('open 2', undefined, { timeout: 4000 });
+  }, 8000);
+
   it('a reopen by my own message (work_changed with my id) also reloads both counts', async () => {
     const { qc, view, publish } = mount();
     await view.findByText('open 4');
