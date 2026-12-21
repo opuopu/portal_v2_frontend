@@ -12,7 +12,7 @@ import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ThreadTurnLine, TurnButtons } from '@/components/work/ops-header';
 import { HeldByLine } from '@/components/work/search-groups';
 import type { PickerType, QcAction } from '@/components/work/work-composer';
-import { OpsName, TurnSlot } from '@/components/work/work-history';
+import { CopyIcon, OpsName, TurnSlot } from '@/components/work/work-history';
 import { api } from '@/lib/api';
 import { useFeatures } from '@/lib/auth/features';
 import { MESSAGES_KEY } from '@/lib/flow/keys';
@@ -99,13 +99,12 @@ export function OrderFrame(p: OrderFrameProps) {
   const underMessage = !log && !!turn?.latestItemId && view.items.some((i) => i.id === turn.latestItemId && (!p.older || i.orderId === order.orderId));
   const answers = canAnswer && answerTurn ? <TurnButtons projectId={projectId} turn={answerTurn} onDone={p.onTurn} /> : null;
 
-  const copy = (item: Item) => {
-    if (item.canSetStatus && item.status !== 'DONE') return p.onCopyForClient(item);
-    void navigator.clipboard.writeText(item.body).then(
+  const copyText = (text: string) =>
+    void navigator.clipboard.writeText(text).then(
       () => notify({ text: 'Copied' }),
       () => notify({ text: "Couldn't copy. Select the text and copy it.", error: true }),
     );
-  };
+  const copy = (item: Item) => (item.canSetStatus && item.status !== 'DONE' ? p.onCopyForClient(item) : copyText(item.body));
 
   const slots: { itemId: string; node: ReactNode }[] = [];
   if (pending)
@@ -195,6 +194,8 @@ export function OrderFrame(p: OrderFrameProps) {
           <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
             {order.client}
           </h1>
+          {/* Sales looks the client up on the marketplace by this name. */}
+          {inbox && side === 'SALES' && <CopyIcon label="Copy client name" onCopy={() => copyText(order.client)} className="-ml-2 mr-0 shrink-0 p-1.5" />}
           {inbox ? order.orderNumber && order.orderNumber !== order.client && <small className="f-small truncate max-[700px]:hidden">{order.orderNumber}</small> : <StatusChip status={order.status} sent={order.sent} />}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
           <div className="ml-auto flex shrink-0 items-center gap-1">

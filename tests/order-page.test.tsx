@@ -185,6 +185,21 @@ describe('order page', () => {
     expect(screen.queryByText('Ready to start')).toBeNull();
   });
 
+  it('Sales copies the client name at the top of a chat; Operation has no such icon', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    world.side = 'SALES';
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy client name' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Bright Dental'));
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    cleanup();
+    world.side = 'OPERATION';
+    open();
+    await pills();
+    expect(screen.queryByRole('button', { name: 'Copy client name' })).toBeNull();
+  });
+
   it('the order page has no messages: Send message opens the chat, and looking does not mark it read', async () => {
     openOrder();
     expect((await screen.findByRole('link', { name: 'Send message' })).getAttribute('href')).toBe('/messages?project=p1&order=o1');

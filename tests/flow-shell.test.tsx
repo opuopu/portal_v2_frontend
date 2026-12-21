@@ -87,7 +87,7 @@ describe('menu', () => {
   const P = ['Profiles', '/profiles'];
   const shift = ['My shift', '/my-shift'];
   const MENUS: [FlowRole, string[][]][] = [
-    ['SUPER_ADMIN', [D, ...rest, P, ['Settings', '/settings']]],
+    ['SUPER_ADMIN', [D, ...rest, ['BDT', '/bdt'], P, ['Settings', '/settings']]],
     ['VIEWER', [D, ...rest]],
     ['OPS_MANAGER', [D, ...rest]],
     ['OPS_LEADER', [['My team', '/dashboard'], ['Quality check', '/quality-check'], ...rest]],

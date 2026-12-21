@@ -288,7 +288,7 @@ export function StatusControl({ status, canSet, hint, onSet }: { status: ItemSta
  * The copy icon by the time, on every bubble: turns into a check for a moment after a click. The plain one says
  * "Copy", then "Copied"; Sales' "Copy for client" on a work update also marks it Done.
  */
-function CopyIcon({ onCopy, label = 'Copy' }: { onCopy: () => void; label?: string }) {
+export function CopyIcon({ onCopy, label = 'Copy', className }: { onCopy: () => void; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -304,7 +304,7 @@ function CopyIcon({ onCopy, label = 'Copy' }: { onCopy: () => void; label?: stri
         setDone(true);
         onCopy();
       }}
-      className="-m-1 rounded p-1 text-bubble-meta hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+      className={cn('-m-1 rounded p-1 text-bubble-meta hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35', className)}
     >
       {done ? <Check aria-hidden className="h-3.5 w-3.5 text-chip-done-ink" /> : <Copy aria-hidden className="h-3.5 w-3.5" />}
     </button>
