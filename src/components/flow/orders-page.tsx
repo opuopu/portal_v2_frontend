@@ -13,7 +13,7 @@ import { orderPath } from '@/lib/flow/old-links';
 import { isSales, useFlowRole } from '@/lib/flow/role';
 import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
 import type { FlowRole, OrdersTab } from '@/lib/flow/types';
-import { AddOrderDialog } from './add-order';
+import { AddOrderDialog, EditOrderDialog } from './add-order';
 import { BdtFilters, BdtOrdersTable } from './bdt-orders';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
@@ -35,6 +35,7 @@ function Orders() {
   const bdt = role === 'BDT';
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [maintenance, setMaintenance] = useState(false);
   const toast = useToast();
   const open = (id: string) => router.push(orderPath(id));
@@ -105,12 +106,22 @@ function Orders() {
       ) : (
         <div aria-busy={list.isPlaceholderData} className={list.isPlaceholderData ? 'opacity-60' : undefined}>
           <Box>
-            {bdt ? <BdtOrdersTable rows={rows} /> : <OrdersTable rows={rows} />}
+            {bdt ? <BdtOrdersTable rows={rows} onEdit={(o) => setEditing(o.orderId)} /> : <OrdersTable rows={rows} />}
           </Box>
           <Pager meta={meta} onPage={(page) => router.push(ordersHref({ ...query, page }))} />
         </div>
       )}
       {adding && <AddOrderDialog onClose={() => setAdding(false)} />}
+      {editing && (
+        <EditOrderDialog
+          orderId={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            toast.show('Order saved');
+          }}
+        />
+      )}
       {importing && (
         <KamImportDialog
           onClose={() => setImporting(false)}

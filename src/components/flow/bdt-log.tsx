@@ -30,7 +30,7 @@ const hrefOf = (projectId: string, orderId: string) => orderHref({ projectId, or
 function DeleteOrder({ row, onClose, onDone }: { row: BdtLogRow; onClose: () => void; onDone: () => void }) {
   const remove = useDeleteBdtOrder();
   return (
-    <Dialog title="Delete order" subtitle={`${row.orderNumber}, ${row.client}`} onClose={onClose}>
+    <Dialog title="Delete order" subtitle={[row.orderNumber, row.client].filter(Boolean).join(', ')} onClose={onClose}>
       <div className="space-y-3">
         <p>The order, its messages and its files are deleted for BDT and Sales. This can&apos;t be undone. Its line stays in this list as Deleted.</p>
         {remove.isError && (
@@ -100,10 +100,10 @@ export function BdtLog() {
                   <td>
                     {r.projectId ? (
                       <Link href={hrefOf(r.projectId, r.orderId)} className="f-name">
-                        {r.orderNumber}
+                        {r.orderNumber ?? 'Not added'}
                       </Link>
                     ) : (
-                      r.orderNumber
+                      (r.orderNumber ?? 'Not added')
                     )}
                   </td>
                   <td>{r.client}</td>
@@ -117,7 +117,7 @@ export function BdtLog() {
                     {(r.state === 'WIP' || r.state === 'DELIVERED') && (
                       <button
                         type="button"
-                        aria-label={`Delete order ${r.orderNumber}`}
+                        aria-label={`Delete order ${r.orderNumber ?? `of ${r.client}`}`}
                         title="Delete order"
                         onClick={() => setDeleting(r)}
                         className="inline-grid h-9 w-9 place-items-center rounded-md text-late hover:bg-chip-danger-bg focus-visible:outline-[3px] focus-visible:outline-amber"

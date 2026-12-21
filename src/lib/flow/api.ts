@@ -7,6 +7,7 @@ import { FLOW_KEY, MESSAGES_KEY, invalidateFlow } from './keys';
 import type { PageMeta } from '@/lib/ops/types';
 import type {
   BdtLogRow,
+  BdtOrderEdit,
   BdtOrderInput,
   Checklist,
   ConversationRow,
@@ -77,13 +78,30 @@ export const useConversations = (query: { tab: MessagesTab; q?: string; /** ADR 
 export const useBdtProfiles = ({ enabled = true }: On = {}) =>
   useQuery({ queryKey: ['bdt', 'profiles'], queryFn: () => api.request<Unit[]>('/work/bdt/profiles'), enabled });
 
-export function useAddBdtOrder() {
+export const BDT_PROFILE_MIN = 2;
+/** The profiles whose name holds what was typed; nothing below 2 letters. */
+export function useBdtProfileSearch(q: string) {
+  const term = q.trim();
+  return useQuery({
+    queryKey: ['bdt', 'profile-search', term.toLowerCase()],
+    queryFn: ({ signal }) => api.request<Unit[]>(`/work/bdt/profiles${queryOf({ q: term })}`, { signal }),
+    enabled: term.length >= BDT_PROFILE_MIN,
+  });
+}
+
+/** Read again each time the form opens: someone else in BDT may have edited the order. */
+export const useBdtOrder = (orderId: string) =>
+  useQuery({ queryKey: ['bdt', 'order', orderId], queryFn: () => api.request<BdtOrderEdit>(`/work/bdt/orders/${enc(orderId)}`), gcTime: 0, staleTime: Infinity });
+
+/** Adds a BDT order, or with `orderId` saves the changes of one. */
+export function useSaveBdtOrder(orderId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: BdtOrderInput) => api.request<{ projectId: string; orderId: string }>('/work/bdt/orders', { method: 'POST', body }),
+    mutationFn: (body: BdtOrderInput) => api.request<{ projectId: string; orderId: string }>(orderId ? `/work/bdt/orders/${enc(orderId)}` : '/work/bdt/orders', { method: orderId ? 'PUT' : 'POST', body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
       void qc.invalidateQueries({ queryKey: ['bdt', 'log'] });
+      void qc.invalidateQueries({ queryKey: ['bdt', 'profiles'] });
       invalidateFlow(qc);
     },
   });
