@@ -39,6 +39,8 @@ export type OrderRow = {
   /** Who has the order now, and what they do next. */
   withPerson: Person | null;
   nextStep: string;
+  /** ADR 0109: the Super Admin may delete the whole thread: it has no team. */
+  canDelete?: boolean;
 };
 
 /** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */

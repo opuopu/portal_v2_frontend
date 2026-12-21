@@ -26,6 +26,7 @@ import { setThreadArchived, type QuickPhrase } from '@/lib/work/ops-thread';
 import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2';
 import { EditOrderDialog } from '../add-order';
+import { DeleteThread } from '../delete-thread';
 import { ChecklistEditor } from './checklist-editor';
 import { DeliveryBox, QcDialog, TeamDialog } from './dialogs';
 import { InboxContext } from './inbox';
@@ -230,6 +231,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 </Link>
               </Button>
             )}
+            {order.canDelete && <DeleteThread thread={order} onDone={() => router.replace(inbox ? '/messages' : '/orders')} />}
             <RowMenu label="More actions" items={menu} />
           </div>
         </div>

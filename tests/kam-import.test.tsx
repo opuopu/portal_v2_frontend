@@ -19,7 +19,7 @@ import { api, ApiError } from '../src/lib/api';
 import { KamCard, KamImportDialog, SyncStatusNow } from '../src/components/work/kam-import';
 import { ProjectPane } from '../src/components/work/work-project';
 import { History } from '../src/components/work/work-history';
-import { dhakaTime, kamMoney, teamNote, type KamImportRow } from '../src/lib/work/kam-import';
+import { dhakaTime, orderLines, type KamImportRow } from '../src/lib/work/kam-import';
 import type { ProjectView } from '../src/lib/work/v2';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
@@ -40,6 +40,8 @@ const row = (extra: Partial<KamImportRow> = {}): KamImportRow => ({
   missing: [],
   existing: null,
   name: '12345 | AppCake | $250',
+  orderNumbers: ['FO2209'],
+  threads: [],
   ...extra,
 });
 
@@ -51,91 +53,69 @@ beforeEach(() => {
 describe('KAM import card', () => {
   const card = (r: KamImportRow) => render(<ul><KamCard row={r} busy={false} error="" onCreate={vi.fn()} onOpen={vi.fn()} /></ul>);
 
-  it('shows the fields with the ADR wording and an enabled Create', () => {
-    card(row());
-    expect(screen.getByText('Profile')).toBeTruthy();
-    expect(screen.getByText('Total Project Value')).toBeTruthy();
-    expect(screen.getByText('$250')).toBeTruthy();
-    const link = screen.getByRole('link', { name: 'https://docs.example.com/sheet' });
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toContain('noopener');
-    expect(screen.getByText('Sheet row 14 (info only)')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Create project' }) as HTMLButtonElement).disabled).toBe(false);
-  });
+  const old = { existing: { id: 'p9', name: 'Old' }, threads: [{ id: 'p9', name: 'Old', team: 'Code Crafters', orderNumber: 'FO1' }] };
+  const create = () => screen.getByRole('button', { name: 'Create thread' }) as HTMLButtonElement;
 
-  it('says how many rows share the key', () => {
-    card(row({ sheetRows: [9, 14, 20], rowCount: 3 }));
-    expect(screen.getByText(/3 rows in the sheet; showing the latest/)).toBeTruthy();
+  it('shows only the client, the profile and the order numbers, and one button', () => {
+    card(row({ orderNumbers: ['FO101', 'FO102'] }));
+    expect(screen.getByRole('listitem').textContent).toBe('112345AppCakeFO101FO102Create thread');
+    expect(create().disabled).toBe(false);
+    expect(orderLines(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
+    expect(orderLines(['a', 'b', 'c', 'd', 'e'])).toEqual(['a', 'b', '+3 more']);
   });
 
   it('blocks Create and lists the missing fields', () => {
     card(row({ missing: ['Amount', 'Instruction Sheet'], totalValueCents: null, instructionUrl: null }));
     expect(screen.getByRole('alert').textContent).toBe('Fill these in the KAM sheet first, then try again: Amount, Instruction Sheet.');
-    expect((screen.getByRole('button', { name: 'Create project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(create().disabled).toBe(true);
   });
 
-  it('shows Already in portal with Open project instead of Create', () => {
+  it('lists the threads of the client by team, and opens the one picked', () => {
     const onOpen = vi.fn();
-    render(<ul><KamCard row={row({ existing: { id: 'p9', name: 'Old' } })} busy={false} error="" onCreate={vi.fn()} onOpen={onOpen} /></ul>);
-    expect(screen.getByText('Already in portal')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open project' }));
-    expect(onOpen).toHaveBeenCalledWith('p9', 'Old');
+    const threads = [...old.threads, { id: 'p10', name: 'Two', team: 'Tech Code Solution', orderNumber: 'FO2' }, { id: 'p11', name: 'Three', team: null, orderNumber: 'FO3' }];
+    render(<ul><KamCard row={row({ ...old, threads })} busy={false} error="" onCreate={vi.fn()} onOpen={onOpen} /></ul>);
+    const list = within(screen.getByRole('list', { name: 'Threads' }));
+    expect(list.getAllByRole('button').map((b) => b.textContent)).toEqual(['Code CraftersOpen', 'Tech Code SolutionOpen', 'Needs a teamOpen']);
+    fireEvent.click(list.getAllByRole('button')[1]);
+    expect(onOpen).toHaveBeenCalledWith('p10', 'Two');
+    expect(screen.queryByRole('button', { name: 'Create thread' })).toBeNull();
+    expect(screen.getByText('No new order in the KAM sheet.')).toBeTruthy();
   });
 
-  // T-272: "New order" mark and "Create new thread".
-  const withNew = row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] });
+  it('two threads without a team carry their order number', () => {
+    card(row({ ...old, threads: [{ id: 'a', name: 'A', team: null, orderNumber: 'FO3' }, { id: 'b', name: 'B', team: null, orderNumber: 'FO4' }] }));
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Needs a teamFO3Open', 'Needs a teamFO4Open']);
+  });
+
+  const withNew = row({ ...old, newOrders: [{ orderNumber: 'FO2210', missing: [] }], orderNumbers: ['FO2210'] });
   const addCard = (r: KamImportRow, canAddOrder: boolean | undefined, onAddOrder = vi.fn()) => {
     render(<ul><KamCard row={r} busy={false} error="" onCreate={vi.fn()} onOpen={vi.fn()} canAddOrder={canAddOrder} onAddOrder={onAddOrder} /></ul>);
     return onAddOrder;
   };
 
-  it('marks a new order and lets Sales add it to the project', () => {
+  it('lets Sales make a thread for a new order of a known client; Ops and a Viewer cannot', () => {
     const onAddOrder = addCard(withNew, true);
-    expect(screen.getByText('New order')).toBeTruthy();
-    expect(screen.getByText('Already in portal')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Create new thread' }));
+    fireEvent.click(create());
     expect(onAddOrder).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides Create new thread for an Ops member and a Viewer', () => {
-    addCard(withNew, false);
-    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
-    cleanup();
-    addCard(withNew, undefined);
-    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
-  });
-
-  it('shows no mark or button without a new order', () => {
-    addCard(row({ existing: { id: 'p9', name: 'Old' }, newOrders: [] }), true);
-    expect(screen.queryByText('New order')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
+    for (const may of [false, undefined]) {
+      cleanup();
+      addCard(withNew, may);
+      expect(screen.queryByRole('button', { name: 'Create thread' })).toBeNull();
+    }
   });
 
   it('says what a new order still needs in the sheet', () => {
-    addCard(row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: ['Amount'] }] }), true);
+    addCard(row({ ...old, newOrders: [{ orderNumber: 'FO2210', missing: ['Amount'] }] }), true);
     expect(screen.getByRole('alert').textContent).toBe('Fill these in the KAM sheet first, then try again: Amount.');
   });
 
   it('disables a profile that is not in the portal', () => {
     card(row({ profileKnown: false, profileId: null }));
     expect(screen.getByText('This profile is not set up in the portal yet. Ask an admin to add it.')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Create project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(create().disabled).toBe(true);
   });
 
-  it('notes a missing or unmapped team but still allows Create', () => {
-    expect(teamNote({ deliveredBy: null, teamId: null })).toBe('Delivered By is empty. The Managers of its service line will give it to a team.');
-    expect(teamNote({ deliveredBy: 'Pixel Crew', teamId: null })).toBe('Delivered By: "Pixel Crew" is not linked to a team. The Managers of its service line will give it to a team.');
-    expect(teamNote({ deliveredBy: 'Tech Squad', teamId: 't1' })).toBeNull();
-    card(row({ deliveredBy: 'Pixel Crew', teamId: null, teamName: null }));
-    expect(screen.getByText(/"Pixel Crew" is not linked to a team/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Create project' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('formats money and Dhaka time', () => {
-    expect(kamMoney('25000')).toBe('$250');
-    expect(kamMoney('25050')).toBe('$250.50');
+  it('formats Dhaka time', () => {
     expect(dhakaTime('2026-12-01T04:42:00.000Z')).toBe('10:42');
   });
 });
@@ -143,15 +123,15 @@ describe('KAM import card', () => {
 describe('Import from KAM dialog', () => {
   const search = async (id = '12345') => {
     fireEvent.change(screen.getByLabelText('Client User ID'), { target: { value: id } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search KAM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   };
 
   it('uses the ADR placeholder and says when nothing matches', async () => {
     request.mockResolvedValue({ rows: [] });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByPlaceholderText("Type the client's user ID")).toBeTruthy();
+    expect(screen.getByPlaceholderText('Client User ID')).toBeTruthy();
     await search();
-    expect(await screen.findByText("No row in this month's KAM sheet has this Client User ID.")).toBeTruthy();
+    expect(await screen.findByText("Not in this month's KAM sheet.")).toBeTruthy();
     expect(request).toHaveBeenCalledWith('/work/kam-import?clientUserId=12345');
   });
 
@@ -172,8 +152,8 @@ describe('Import from KAM dialog', () => {
     const onCreated = vi.fn();
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={onCreated} />);
     await search();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Project created: 12345 | AppCake | $250', { id: 'p5', name: '12345 | AppCake | $250' }, true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create thread' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Thread created: 12345 | AppCake | $250', { id: 'p5', name: '12345 | AppCake | $250' }, true));
     expect(request).toHaveBeenCalledWith('/work/kam-import', { method: 'POST', body: { clientUserId: '12345', profileName: 'AppCake' } });
   });
 
@@ -186,8 +166,8 @@ describe('Import from KAM dialog', () => {
     const onCreated = vi.fn();
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={onCreated} />);
     await search();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Project created: N', { id: 'p5', name: 'N' }, false));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create thread' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Thread created: N', { id: 'p5', name: 'N' }, false));
   });
 
   it('adds the order by Client User ID, profile and order number, then reports the server text', async () => {
@@ -199,20 +179,20 @@ describe('Import from KAM dialog', () => {
     });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder onOrderAdded={onOrderAdded} />);
     await search();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create new thread' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create thread' }));
     await waitFor(() => expect(onOrderAdded).toHaveBeenCalledWith('Order #FO2210 added to 12345.', { id: 'p9', name: 'Old' }));
     expect(request).toHaveBeenCalledWith('/work/kam-import/order', { method: 'POST', body: { clientUserId: '12345', profileName: 'AppCake', orderNumber: 'FO2210' } });
     // The order is in the project now: the mark and the button go.
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull());
-    expect(screen.queryByText('New order')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Create thread' })).toBeNull());
+    expect(screen.getByText('No new order in the KAM sheet.')).toBeTruthy();
   });
 
   it('hides Create new thread in the dialog without the permission', async () => {
     request.mockResolvedValue({ rows: [row({ existing: { id: 'p9', name: 'Old' }, newOrders: [{ orderNumber: 'FO2210', missing: [] }] })] });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} />);
     await search();
-    expect(await screen.findByText('New order')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Create new thread' })).toBeNull();
+    expect(await screen.findByText('12345')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create thread' })).toBeNull();
   });
 
   it('shows the server sentence for a refused order and never technical text', async () => {
@@ -226,8 +206,8 @@ describe('Import from KAM dialog', () => {
     });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} canAddOrder />);
     await search();
-    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Create new thread' }));
-    await screen.findByRole('button', { name: 'Create new thread' });
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Create thread' }));
+    await screen.findByRole('button', { name: 'Create thread' });
     add();
     expect((await screen.findByRole('alert')).textContent).toBe('This profile belongs to another team. Only its own team can import it.');
     reply = () => {
@@ -235,7 +215,6 @@ describe('Import from KAM dialog', () => {
     };
     add();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('This order is already in the portal.'));
-    expect(screen.getByRole('button', { name: 'Open project' })).toBeTruthy();
     reply = () => {
       throw new ApiError(500, 'PrismaClientKnownRequestError: relation "Order" does not exist');
     };
@@ -244,23 +223,27 @@ describe('Import from KAM dialog', () => {
     expect(document.body.textContent).not.toMatch(/Prisma|relation/);
   });
 
-  it('shows the 422 message on the card, and turns a created:false reply into Already in portal', async () => {
+  it('shows the 422 message on the card, and after a created:false reply shows the thread someone else made', async () => {
+    let made = false;
+    const theirs = { existing: { id: 'p9', name: 'Old' }, threads: [{ id: 'p9', name: 'Old', team: 'Code Crafters', orderNumber: null }] };
     let reply: () => unknown = () => {
       throw new ApiError(422, 'Fill these in the KAM sheet first, then try again: Amount.');
     };
     request.mockImplementation(async (url: string, init?: { method?: string }) => {
-      if (url.startsWith('/work/kam-import?')) return { rows: [row()] };
+      if (url.startsWith('/work/kam-import?')) return { rows: [made ? row(theirs) : row()] };
       if (init?.method === 'POST') return reply();
       return [];
     });
     wrap(<KamImportDialog onClose={vi.fn()} onOpen={vi.fn()} onCreated={vi.fn()} />);
     await search();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create thread' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Fill these in the KAM sheet first, then try again: Amount.');
-    reply = () => ({ created: false, project: { id: 'p9', name: 'Old' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
-    expect(await screen.findByText('Already in portal')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open project' })).toBeTruthy();
+    reply = () => {
+      made = true;
+      return { created: false, project: { id: 'p9', name: 'Old' } };
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Create thread' }));
+    expect(await screen.findByRole('button', { name: /Code Crafters/ })).toBeTruthy();
   });
 });
 

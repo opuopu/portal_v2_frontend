@@ -107,6 +107,18 @@ export function useSaveBdtOrder(orderId?: string) {
   });
 }
 
+/** ADR 0109: the Super Admin deletes a wrong thread that has no team. `onDone` runs first, so a page of it can leave before the lists are read again. */
+export function useDeleteThread(projectId: string, onDone: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request<null>(`/flow/projects/${enc(projectId)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      onDone();
+      void qc.invalidateQueries({ predicate: (q) => !JSON.stringify(q.queryKey).includes(projectId) });
+    },
+  });
+}
+
 /** The Super Admin deletes a wrong BDT order, with its messages and files. */
 export function useDeleteBdtOrder() {
   const qc = useQueryClient();
