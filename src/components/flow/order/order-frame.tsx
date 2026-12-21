@@ -360,8 +360,10 @@ export function OrderFrame(p: OrderFrameProps) {
         <TeamDialog
           order={order}
           onClose={() => setDialog(null)}
-          onDone={(text, to) => {
+          onDone={(text, to, sees) => {
             saved(text);
+            // Given to a team of another Manager: the caller has no more part in it.
+            if (sees === false) return router.replace(inbox ? '/messages' : '/orders');
             // ADR 0106: the team may have a thread with this client already; the order is in that one now.
             if (to && to !== projectId) router.replace(inbox ? chatPath(to) : orderPath(to));
           }}

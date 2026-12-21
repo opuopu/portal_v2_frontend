@@ -73,7 +73,7 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
             <option value="">{teams.isError ? 'Could not load teams' : 'Choose a team'}</option>
             {(teams.data ?? []).map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {t.line ? `${t.name} (${t.line})` : t.name}
               </option>
             ))}
           </Select>

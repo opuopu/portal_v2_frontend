@@ -144,7 +144,7 @@ export const useOrderPage = (projectId: string, orderId?: string | null) =>
 export const useTeamChoices = (orderId: string | null) =>
   useQuery({
     queryKey: [...FLOW_KEY, 'team-choices', orderId],
-    queryFn: () => api.request<Unit[]>(`/flow/team-choices${queryOf({ orderId })}`),
+    queryFn: () => api.request<(Unit & { /** Of another Manager's service line: its name. */ line?: string })[]>(`/flow/team-choices${queryOf({ orderId })}`),
     enabled: !!orderId,
   });
 
@@ -152,7 +152,7 @@ export function useAssignTeam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, ...body }: { orderId: string; teamId: string; projectTypeId?: string }) =>
-      api.request<{ projectId?: string }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
+      api.request<{ projectId?: string; sees?: boolean }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });
 }
