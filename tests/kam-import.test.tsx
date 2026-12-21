@@ -351,6 +351,13 @@ describe('Sync from KAM in a project', () => {
 });
 
 describe('Portal Bot bubble', () => {
+  it('gives the same Instruction Sheet once in a thread; another link still shows', () => {
+    const sheet = (id: string, url: string, minute: string) => ({ id, itemId: null, type: 'INSTRUCTION_SHEET' as const, meta: { url }, at: `2026-12-01T04:${minute}:00.000Z`, actor: null });
+    const v = view({ events: [sheet('e1', 'https://docs.example.com/a', '10'), sheet('e2', 'https://docs.example.com/a', '20'), sheet('e3', 'https://docs.example.com/b', '30')] });
+    const { container } = render(<History view={v} focusId={null} actions={{} as never} />);
+    expect(within(container).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['https://docs.example.com/a', 'https://docs.example.com/b']);
+  });
+
   it('draws the INSTRUCTION_SHEET event as a bot bubble with a new-tab link', () => {
     const v = view({ events: [{ id: 'e1', itemId: null, type: 'INSTRUCTION_SHEET', meta: { url: 'https://docs.example.com/sheet' }, at: '2026-12-01T04:42:00.000Z', actor: null }] });
     const { container } = render(<History view={v} focusId={null} actions={{} as never} />);

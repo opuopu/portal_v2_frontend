@@ -25,7 +25,7 @@ import {
   type OrdersView,
 } from '@/lib/work/orders';
 import { withParam } from '@/lib/work/paging';
-import type { ProjectView } from '@/lib/work/v2';
+import { withoutRepeatedSheets, type ProjectView } from '@/lib/work/v2';
 
 // T-272 / ADR 0060 §2.6: order chips above the thread, the thread cut by order with closed orders folded, and
 // the Orders list of the Project panel. Wording: docs/03-design/v4-ui-wording.md §1.1 to §1.5.
@@ -67,7 +67,7 @@ function OrderLine({ order }: { order: OrderRow }) {
  */
 export function OrderedHistory({ view, orders, focusId, actions }: { view: ProjectView; orders: OrderRow[]; focusId: string | null; actions: BubbleActions }) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const runs = splitByOrder(view, orders);
+  const runs = splitByOrder({ ...view, events: withoutRepeatedSheets(view.events) }, orders);
   const toggle = (key: string, open: boolean) =>
     setOpened((cur) => {
       const next = new Set(cur);
