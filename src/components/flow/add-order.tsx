@@ -70,7 +70,13 @@ function Form({ order, onSaved }: { /** Set when an order is edited. */ order?: 
         <Input id="bdt-amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
       <Field id="bdt-link" label="SO doc" hint="(special order document link, optional)">
-        <Input id="bdt-link" type="url" autoComplete="off" maxLength={2000} placeholder="https://" value={documentUrl} onChange={(e) => setUrl(e.target.value)} />
+        <textarea
+          id="bdt-link"
+          rows={4}
+          autoComplete="off"
+          maxLength={2000} placeholder="https://" value={documentUrl} onChange={(e) => setUrl(e.target.value)}
+          className="block min-h-[104px] w-full resize-y rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground [overflow-wrap:anywhere] placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        />
       </Field>
       {error && (
         <p role="alert" className="text-sm text-late-text">
