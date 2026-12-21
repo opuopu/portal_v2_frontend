@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, type TurnAction } from '@/lib/work/ops-thread';
 import { fetchWorkStage, workStageKey, type ProjectWorkStage, type ThreadTurn } from '@/lib/work/sales-desk';
 import { REOPEN_MAX, REOPEN_MIN, reopenTicket, resolveError, resolveTicket } from '@/lib/work/tickets';
+import { ANSWER, SentButton } from '@/components/work/sent-button';
+import type { ProofFile } from '@/lib/work/proof';
 import { dayMonth, type ProjectHead, type ProjectView } from '@/lib/work/v2';
 
 // T-326 / ADR 0068: the Ops thread header. One component for Member, Lead and Manager; the server's ticket scope
@@ -299,7 +301,7 @@ const TURN_ERROR = "Couldn't save. Try again.";
 /**
  * Under the latest message (T-339 / ADR 0073): the receiver's Acknowledged and Done (the thread leaves their My
  * tickets and waits on nobody until the next message), Close for either side (ADR 0085: it ends the ticket, the thread
- * stays in Projects) and, for a Sales receiver, Sent to client.
+ * stays in Projects) and, for a Sales receiver, Sent (with its proof).
  */
 /** `onDone`: the thread pulls its new events, so the log line under the message shows at once (2026-12-14). */
 export function TurnButtons({ projectId, turn, onDone }: { projectId: string; turn: ThreadTurn; onDone?: () => void }) {
@@ -314,13 +316,16 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
   const offer = (action: TurnAction) => !pressed.has(action);
   const showSent = turn.canSendToClient && offer('SENT_TO_CLIENT');
   if (!offer('ACKNOWLEDGED') && !offer('DONE') && !showSent && !error) return null;
+  const post = async (action: TurnAction, proof?: ProofFile) => {
+    const r = await postTurn(projectId, action, proof);
+    done(r?.turn);
+    onDone?.();
+  };
   const act = async (action: TurnAction) => {
     setBusy(action);
     setError(null);
     try {
-      const r = await postTurn(projectId, action);
-      done(r?.turn);
-      onDone?.();
+      await post(action);
     } catch (e) {
       setError(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : TURN_ERROR);
     } finally {
@@ -333,7 +338,7 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
       type="button"
       disabled={busy !== null}
       onClick={() => void act(action)}
-      className={cn('h-10 rounded-md border-[1.5px] border-[var(--mw-btn-border)] bg-paper px-3 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60 min-[800px]:px-4', FOCUS)}
+      className={ANSWER}
     >
       {label}
     </button>
@@ -342,7 +347,7 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
     <div data-turn-buttons role="group" aria-label="Reply to this message" className="flex flex-wrap items-center gap-1.5">
       {offer('ACKNOWLEDGED') && btn('ACKNOWLEDGED', 'Acknowledged')}
       {offer('DONE') && btn('DONE', 'Done')}
-      {showSent && btn('SENT_TO_CLIENT', 'Sent to client')}
+      {showSent && <SentButton disabled={busy !== null} onSend={(proof) => post('SENT_TO_CLIENT', proof)} />}
       {error && (
         <span role="alert" className="text-xs text-chip-danger-ink">
           {error}

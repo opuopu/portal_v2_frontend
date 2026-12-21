@@ -92,7 +92,7 @@ describe('T-337 · Sent to client', () => {
     wrap(<TurnButtons projectId="p1" turn={turn} />);
     expect(await screen.findByRole('button', { name: 'Done' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeTruthy();
   });
 });
 

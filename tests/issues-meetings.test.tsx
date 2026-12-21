@@ -38,11 +38,14 @@ beforeEach(() => request.mockReset());
 afterEach(cleanup);
 
 describe('raise issue', () => {
-  it('needs remarks for Custom but not for the other reasons', () => {
+  it('needs a file, and remarks for Custom but not for the other reasons', () => {
     wrap(<RaiseIssueForm projectId="p1" onClose={() => {}} onDone={() => {}} />);
     const submit = screen.getByRole('button', { name: 'Raise issue' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Client may cancel' }));
+    // ADR 0103: nothing is raised without a screenshot or a file.
+    expect(submit.disabled).toBe(true);
+    fireEvent.drop(document.querySelector('[data-issue-drop]') as HTMLElement, { dataTransfer: { files: [new File(['x'], 'shot.png', { type: 'image/png' })] } });
     expect(submit.disabled).toBe(false);
     fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(submit.disabled).toBe(true);

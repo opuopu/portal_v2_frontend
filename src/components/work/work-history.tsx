@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
+import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info, Paperclip } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { avatarTint, Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -12,7 +12,8 @@ import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
-import { isTicketEvent, replyOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
+import { isTicketEvent, replyOf, sentProofOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
+import type { ProofFile } from '@/lib/work/proof';
 import {
   KIND_LABEL,
   SIDE_NAME,
@@ -167,7 +168,7 @@ export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']>
 const REPLY: Record<ReplyHow, { label: string; tone: string }> = {
   ACKNOWLEDGED: { label: 'Acknowledged', tone: 'bg-chip-ack-bg text-chip-ack-ink' },
   DONE: { label: 'Done', tone: 'bg-chip-done-bg text-chip-done-ink' },
-  SENT_TO_CLIENT: { label: 'Sent to client', tone: 'bg-chip-done-bg text-chip-done-ink' },
+  SENT_TO_CLIENT: { label: 'Sent', tone: 'bg-chip-done-bg text-chip-done-ink' },
 };
 
 /** The other side's answer on a message, in colour, so both sides see at a glance that it was handled. */
@@ -382,6 +383,38 @@ function Attachment({ a }: { a: AttachmentT }) {
   );
 }
 
+/** ADR 0103: "Sent by X, 4:41 PM · View proof". The proof is closed until clicked: a picture opens here, a PDF in its own tab. */
+function SentLine({ by, at, proof }: { by: string; at: string; proof: ProofFile | null }) {
+  const [open, setOpen] = useState(false);
+  const image = !!proof?.contentType.startsWith('image/');
+  return (
+    <div data-reply="SENT_TO_CLIENT" className="max-w-full">
+      <LogLine>
+        Sent by {by}, {clock(at)}
+        {proof && (
+          <>
+            {' · '}
+            <button
+              type="button"
+              aria-expanded={image ? open : undefined}
+              title={proof.name}
+              onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key))}
+              className="font-medium text-link underline"
+            >
+              {!image ? 'Open proof (PDF)' : open ? 'Hide proof' : 'View proof'}
+            </button>
+          </>
+        )}
+      </LogLine>
+      {proof && image && open && (
+        <div className="mt-1.5">
+          <Attachment a={{ id: proof.key, ...proof }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** ADR 0080: the same file tile on issue cards. */
 export const FileAttachment = Attachment;
 
@@ -477,6 +510,10 @@ export function ItemBubble({
   const turnHere = useSlot(item.id);
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
+  const proof = sentProofOf(events);
+  // ADR 0103: Sent is a log line under the message, with its proof one click away; the other answers are the chip.
+  const sentLine = reply?.how === 'SENT_TO_CLIENT' ? reply : null;
+  const chip = sentLine ? null : reply;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
@@ -490,7 +527,7 @@ export function ItemBubble({
   // The connector line shows only when something sits under the bubble.
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
-  const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere;
+  const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere || !!sentLine;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -504,7 +541,7 @@ export function ItemBubble({
           {first && !mine && <SenderName item={item} />}
           {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
           {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
-          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || reply) && (
+          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || chip) && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
                 <span className={cn('text-xs font-semibold whitespace-nowrap', title.ink)}>{title.title}</span>
@@ -514,7 +551,7 @@ export function ItemBubble({
                 <span className="text-xs text-bubble-meta">{KIND_LABEL[item.kind]}</span>
               )}
               <span className="flex shrink-0 items-center gap-1.5">
-                {reply && <ReplyChip {...reply} />}
+                {chip && <ReplyChip {...chip} />}
                 <ItemTicketState itemId={item.id} events={events} />
                 {/* Always there on a touch screen; on a desktop it shows on hover or keyboard focus. */}
                 {menu.length > 0 && (
@@ -574,6 +611,7 @@ export function ItemBubble({
               mine ? '-right-[2px] rounded-br-[10px] border-r-2' : '-left-[2px] rounded-bl-[10px] border-l-2',
             )}
           />
+          {sentLine && <SentLine by={sentLine.by} at={sentLine.at} proof={proof} />}
           {turnHere}
           {item.canTakeOver && (
             <button type="button" onClick={() => actions.onTakeOver(item)} className="text-xs text-brand underline">

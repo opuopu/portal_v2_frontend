@@ -632,7 +632,7 @@ describe('whose turn (T-333)', () => {
       </TurnSlot.Provider>,
     );
     expect(screen.getAllByRole('group', { name: 'Reply to this message' })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Sent to client' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sent' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'On it' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Noted' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeTruthy();
@@ -647,7 +647,7 @@ describe('whose turn (T-333)', () => {
         </TurnSlot.Provider>
       </QueryClientProvider>,
     );
-    expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeTruthy();
     // The sender: the thread waits on the other side, so nothing shows under the message.
     rerender(
       <QueryClientProvider client={new QueryClient()}>
@@ -684,10 +684,10 @@ describe('whose turn (T-333)', () => {
     // T-380: Noted, Resolved and Sent to client leave no grey line under the bubble; they are in the Full log.
     expect(screen.queryByText('Noted by Rafi')).toBeNull();
     expect(document.querySelector('[data-mark]')).toBeNull();
-    // The other side's answer is a coloured chip in the header.
+    // ADR 0103: Sent is a log line under the message, not a chip; with no proof there is nothing to open.
     const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
-    expect(chip?.textContent).toBe('Sent to client · Rina');
-    expect(chip?.getAttribute('title')).toMatch(/^Sent to client by Rina · /);
+    expect(chip?.textContent).toMatch(/^Sent by Rina, /);
+    expect(screen.queryByRole('button', { name: 'View proof' })).toBeNull();
     expect(screen.queryByText('Resolved by Rafi')).toBeNull();
     expect(screen.queryByText(/marked it|took over|ticket opened|Ticket closed/)).toBeNull();
     expect(threadLine({ type: 'TICKET_CLOSED', meta: { how: 'REPLY' }, actor: null } as never)).toBeNull();
@@ -695,6 +695,27 @@ describe('whose turn (T-333)', () => {
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'ACKNOWLEDGED', line: '✓ Acknowledged by Sumon' }, actor: null } as never)).toBe('✓ Acknowledged by Sumon');
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'DONE', by: 'Mita' }, actor: null } as never)).toBe('✓ Done by Mita');
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Rafi' }, actor: null } as never)).toBe('✓ Ticket closed by Rafi');
+  });
+
+  it('ADR 0103: the proof of Sent to client is on the message for everyone, closed until clicked', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const sent = (contentType: string, name: string) =>
+      [{ id: '6', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'SENT_TO_CLIENT', by: 'Rina', proof: { key: `SENT_PROOF/a/${name}`, name, contentType, size: 2048 } }, at: '2026-12-07T10:30:00.000Z', actor: null }] as never;
+    const show = (events: never) =>
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ItemBubble item={item({ mine: true, fromSide: 'OPERATION' })} events={events} mySide="OPERATION" first actions={actions} />
+        </QueryClientProvider>,
+      );
+    show(sent('image/png', 'sent.png'));
+    expect(screen.queryByText('sent.png')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View proof' }));
+    expect(screen.getByText('sent.png')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide proof' }));
+    expect(screen.queryByText('sent.png')).toBeNull();
+    cleanup();
+    show(sent('application/pdf', 'sent.pdf'));
+    expect(screen.getByRole('button', { name: 'Open proof (PDF)' })).toBeTruthy();
   });
 
   it('shows Acknowledged and Done as coloured chips, the latest answer winning; Close stays a grey line', () => {

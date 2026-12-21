@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { DeliveryProofPanel } from '@/components/ai/delivery-proof';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
@@ -10,7 +9,7 @@ import { QC_TICKS, QC_TICK_LABEL, type QcAction, type QcTick } from '@/component
 import { useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { OrderPage } from '@/lib/flow/types';
 import { postTurn } from '@/lib/work/ops-thread';
-import type { Item } from '@/lib/work/v2';
+import { SentButton } from '@/components/work/sent-button';
 import { sayError } from './order-files';
 
 /** Up to this many teams are shown as cards; more go in a select, which a long list does not push off the screen. */
@@ -145,54 +144,18 @@ export function QcDialog({ client, message, onAction, onClose }: { client: strin
   );
 }
 
-/**
- * Under a Delivery that is ready: Sales copies it, sends it to the client, adds the screenshot and says it was sent.
- * The order turns Delivered from the KAM sheet, so the button says what it does: it writes the "Sent to client" line.
- */
-export function DeliveryBox({ order, item, canMark, onCopy, onDone }: { order: OrderPage; item: Item; canMark: boolean; onCopy: (item: Item) => void; onDone: () => void }) {
+/** Under a Delivery that is ready: Sent, which asks for the proof (ADR 0103). Once sent, the log line on the message says so. */
+export function DeliveryBox({ order, onDone }: { order: OrderPage; onDone: () => void }) {
   const turnDone = useTurnDone(order.projectId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [marked, setMarked] = useState(false);
-  const sent = !!order.sent || marked;
-  const mark = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await postTurn(order.projectId, 'SENT_TO_CLIENT');
-      setMarked(true);
-      turnDone(r?.turn);
-      onDone();
-    } catch (e) {
-      setError(sayError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <div role="group" aria-label="Send this delivery" className="rounded-lg border border-line bg-paper p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => onCopy(item)}>
-          Copy message
-        </Button>
-        <DeliveryProofPanel projectId={order.projectId} orderId={order.orderId} />
-        {canMark && !sent && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark()}>
-            {busy ? 'Saving…' : 'Mark as sent to client'}
-          </Button>
-        )}
-        {sent && <span className="f-chip G">Sent to client</span>}
-      </div>
-      {!sent && (
-        <p className="mt-2 text-[13px] text-ink-2">
-          {order.details.sheetStatus === 'Maintenance' ? 'Mark it as sent and the order shows as Delivered.' : 'The order shows as Delivered once it is set in the KAM sheet.'}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-1 text-sm text-late">
-          {error}
-        </p>
-      )}
+    <div role="group" aria-label="Send this delivery" className="flex flex-wrap items-center gap-1.5">
+      <SentButton
+        onSend={async (proof) => {
+          const r = await postTurn(order.projectId, 'SENT_TO_CLIENT', proof);
+          turnDone(r?.turn);
+          onDone();
+        }}
+      />
     </div>
   );
 }
