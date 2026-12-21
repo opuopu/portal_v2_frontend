@@ -47,7 +47,7 @@ function Orders() {
   const lines = useOverview({ enabled: role === 'SUPER_ADMIN' || role === 'VIEWER' || role.startsWith('OPS_') }).data?.serviceLines ?? [];
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
-  const tabs: Choice<OrdersTab>[] = (role === 'BDT' ? BDT_TAB_ORDER : TAB_ORDER).map((t) => ({ value: t, label: role === 'BDT' && t === 'open' ? 'Active' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
+  const tabs: Choice<OrdersTab>[] = (role === 'BDT' ? BDT_TAB_ORDER : TAB_ORDER).map((t) => ({ value: t, label: role === 'BDT' && t === 'open' ? 'WIP' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
   const narrowed = [query.status && statusLabel(query.status), query.teamId && 'one team', query.assigneeId && 'one person'].filter(Boolean) as string[];
 
   return (
@@ -102,7 +102,7 @@ function Orders() {
       ) : (
         <div aria-busy={list.isPlaceholderData} className={list.isPlaceholderData ? 'opacity-60' : undefined}>
           <Box>
-            <OrdersTable rows={rows} />
+            <OrdersTable rows={rows} wip={role === 'BDT'} />
           </Box>
           <Pager meta={meta} onPage={(page) => router.push(ordersHref({ ...query, page }))} />
         </div>

@@ -38,11 +38,11 @@ describe('Add order', () => {
     wrap(<OrdersPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Add order' }));
     const save = await within(screen.getByRole('dialog', { name: 'Add order' })).findByRole('button', { name: 'Add order' });
-    expect(await screen.findByText('Active')).toBeTruthy();
+    expect(await screen.findByText('WIP')).toBeTruthy();
     expect(screen.queryByText('Overdue')).toBeNull();
     fireEvent.click(save);
-    expect(screen.getByRole('alert').textContent).toBe('Pick a profile from the list.');
-    fill('Profile', 'Shine_Studio');
+    expect(screen.getByRole('alert').textContent).toBe('Choose a profile.');
+    fill('Profile', 'pr1');
     fill('Client name', ' maria ');
     fill('Order ID', 'FO77');
     fill('Order amount ($)', 'abc');
@@ -113,4 +113,12 @@ it('a BDT message says BDT, not Operation', () => {
   cleanup();
   render(<OpsName.Provider value="BDT"><Side /></OpsName.Provider>);
   expect(document.body.textContent).toBe('BDT');
+});
+
+it('the Orders list says WIP until an order is delivered', async () => {
+  const row = (id: string, status: string) => ({ orderId: id, projectId: id, orderNumber: id, client: `client ${id}`, profile: 'shine_studio', service: '', phase: null, serviceLine: null, team: null, assignee: null, dueAt: null, overdue: false, step: 'WORK', status, stepLabel: '', progress: null, openIssue: false, withPerson: null, nextStep: '' });
+  requestFull.mockResolvedValue({ data: [row('a', 'inProgress'), row('b', 'readyToSend'), row('c', 'delivered')], meta: { page: 1, limit: 30, total: 3, totalPage: 1 } });
+  wrap(<OrdersPage />);
+  const chip = async (id: string) => (await screen.findByText(`client ${id}`)).closest('tr')!.querySelector('.f-chip')!.textContent;
+  expect([await chip('a'), await chip('b'), await chip('c')]).toEqual(['WIP', 'WIP', 'Delivered']);
 });

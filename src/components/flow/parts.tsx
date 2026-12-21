@@ -290,7 +290,7 @@ export function DueCell({ dueAt, overdue }: Pick<OrderRow, 'dueAt' | 'overdue'>)
 }
 
 /** Orders, one a row; a row opens its order. On a phone each order is a card. Put it inside a Box. */
-export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; label?: string }) {
+export function OrdersTable({ rows, label = 'Orders', wip }: { rows: OrderRow[]; label?: string; /** ADR 0104: for BDT an order is WIP until it is delivered. */ wip?: boolean }) {
   const router = useRouter();
   return (
     <div className="f-scroll">
@@ -334,7 +334,7 @@ export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; labe
                   <HandoffBars step={o.step} label={o.stepLabel} />
                 </td>
                 <td>
-                  <StatusChip status={o.status} sent={o.sent} />
+                  {wip && o.status !== 'delivered' ? <span className="f-chip Y">WIP</span> : <StatusChip status={o.status} sent={o.sent} />}
                 </td>
               </tr>
             );
