@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ADR 0104: the BDT screens.
 
-const { request, requestFull, s } = vi.hoisted(() => ({ request: vi.fn(), requestFull: vi.fn(), s: { role: 'BDT', push: vi.fn(), replace: vi.fn() } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: s.push, replace: s.replace }), useSearchParams: () => new URLSearchParams() }));
+const { request, requestFull, s } = vi.hoisted(() => ({ request: vi.fn(), requestFull: vi.fn(), s: { role: 'BDT', query: '', push: vi.fn(), replace: vi.fn() } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: s.push, replace: s.replace }), useSearchParams: () => new URLSearchParams(s.query) }));
 vi.mock('../src/lib/flow/role', async (real) => ({ ...(await real<object>()), useFlowRole: () => ({ role: s.role, loading: false }) }));
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
@@ -23,6 +23,7 @@ const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new 
 
 beforeEach(() => {
   s.role = 'BDT';
+  s.query = '';
   s.push.mockReset();
   s.replace.mockReset();
   request.mockReset().mockImplementation(async (url: string) =>
@@ -104,6 +105,10 @@ it('the BDT log keeps the line of a removed order', async () => {
   const row = (await screen.findByText('FO77')).closest('tr')!;
   expect(row.textContent).toContain('mariashine_studioBela');
   expect(within(row).getByText('Removed')).toBeTruthy();
+  await screen.findByRole('option', { name: 'shine_studio' });
+  fireEvent.change(screen.getByLabelText('Filter by profile'), { target: { value: 'pr1' } });
+  fireEvent.change(screen.getByLabelText('Search by Order ID or name'), { target: { value: 'maria' } });
+  await waitFor(() => expect(String(requestFull.mock.calls.at(-1)?.[0])).toMatch(/profileId=pr1.*q=maria|q=maria.*profileId=pr1/));
 });
 
 it('a BDT message says BDT, not Operation', () => {
@@ -116,9 +121,23 @@ it('a BDT message says BDT, not Operation', () => {
 });
 
 it('the Orders list says WIP until an order is delivered', async () => {
-  const row = (id: string, status: string) => ({ orderId: id, projectId: id, orderNumber: id, client: `client ${id}`, profile: 'shine_studio', service: '', phase: null, serviceLine: null, team: null, assignee: null, dueAt: null, overdue: false, step: 'WORK', status, stepLabel: '', progress: null, openIssue: false, withPerson: null, nextStep: '' });
+  const row = (id: string, status: string) => ({ orderId: id, projectId: id, orderNumber: id, client: `client ${id}`, profile: 'shine_studio', service: '', phase: null, serviceLine: null, team: null, assignee: null, orderDate: '2026-12-05', dueAt: null, overdue: false, step: 'WORK', status, stepLabel: '', progress: null, openIssue: false, withPerson: null, nextStep: '' });
   requestFull.mockResolvedValue({ data: [row('a', 'inProgress'), row('b', 'readyToSend'), row('c', 'delivered')], meta: { page: 1, limit: 30, total: 3, totalPage: 1 } });
   wrap(<OrdersPage />);
   const chip = async (id: string) => (await screen.findByText(`client ${id}`)).closest('tr')!.querySelector('.f-chip')!.textContent;
   expect([await chip('a'), await chip('b'), await chip('c')]).toEqual(['WIP', 'WIP', 'Delivered']);
+});
+
+it('BDT searches and filters its orders; everything is in the address', async () => {
+  s.query = 'tab=delivered&from=2026-12-01&to=2026-12-31';
+  requestFull.mockResolvedValue({ data: [], meta: { page: 1, limit: 30, total: 0, totalPage: 0 } });
+  wrap(<OrdersPage />);
+  await waitFor(() => expect(String(requestFull.mock.calls.at(-1)?.[0])).toContain('from=2026-12-01&to=2026-12-31'));
+  await screen.findByRole('option', { name: 'shine_studio' });
+  fireEvent.change(screen.getByLabelText('Filter by profile'), { target: { value: 'pr1' } });
+  expect(s.replace).toHaveBeenLastCalledWith('/orders?tab=delivered&profileId=pr1&from=2026-12-01&to=2026-12-31');
+  fireEvent.change(screen.getByLabelText('Search by Order ID or name'), { target: { value: ' FO77 ' } });
+  await waitFor(() => expect(s.replace).toHaveBeenLastCalledWith('/orders?tab=delivered&from=2026-12-01&to=2026-12-31&q=FO77'));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(s.replace).toHaveBeenLastCalledWith('/orders?tab=delivered');
 });

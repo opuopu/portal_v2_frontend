@@ -23,6 +23,8 @@ export type OrderRow = {
   team: Unit | null;
   assignee: Person | null;
   dueAt: string | null;
+  /** The day the order came in, YYYY-MM-DD. */
+  orderDate?: string | null;
   overdue: boolean;
   step: Step;
   status: StatusKey;

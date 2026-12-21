@@ -47,7 +47,7 @@ export const useOverview = ({ enabled = true }: On = {}) =>
 export const useSalesOverview = ({ enabled = true }: On = {}) =>
   useQuery({ queryKey: [...FLOW_KEY, 'sales-overview'], queryFn: () => api.request<SalesOverview>('/flow/sales-overview'), enabled });
 
-export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; q?: string; page?: number; limit?: number };
+export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; /** ADR 0104: the order date, both days included (YYYY-MM-DD). */ from?: string; to?: string; profileId?: string; q?: string; page?: number; limit?: number };
 
 /** One page of orders. The last page stays on screen while the next one loads. */
 export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) =>
@@ -89,11 +89,13 @@ export function useAddBdtOrder() {
   });
 }
 
-export const useBdtLog = (page: number, limit: number) =>
+/** The filters of BDT orders; `from` and `to` are whole days (YYYY-MM-DD), both included. */
+export type BdtFilter = { q?: string; profileId?: string; from?: string; to?: string };
+export const useBdtLog = (page: number, limit: number, filter: BdtFilter = {}) =>
   useQuery({
-    queryKey: ['bdt', 'log', page, limit],
+    queryKey: ['bdt', 'log', page, limit, filter],
     queryFn: async () => {
-      const r = await api.requestFull<{ items: BdtLogRow[] }, PageMeta>(`/work/bdt/log${queryOf({ page, limit })}`);
+      const r = await api.requestFull<{ items: BdtLogRow[] }, PageMeta>(`/work/bdt/log${queryOf({ page, limit, ...filter })}`);
       return { rows: r.data.items, meta: r.meta };
     },
     placeholderData: keepPreviousData,
