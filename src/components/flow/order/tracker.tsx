@@ -172,25 +172,10 @@ export function Tracker({ order, waiting }: { order: OrderPage; /** New orders t
         {!list && <p className="text-sm text-ink-2">{q.isError ? 'The tasks could not be loaded. Reload the page to try again.' : 'Loading…'}</p>}
         {list && !list.confirmedAt && (
           <>
-            <p className="mb-3 text-sm text-ink-2">{list.suggested.length ? 'Suggested. The member confirms this list before the work starts.' : 'No tasks yet.'}</p>
-            <div className={BOARD} style={{ maxWidth: byPart(list.suggested).length * 440 }}>
-            {byPart(list.suggested).map(([part, rows]) => (
-              <div key={part} className="overflow-hidden rounded-xl border border-line bg-card">
-                <h4 className="bg-wash px-4 py-3 text-sm font-semibold text-ink">{part}</h4>
-                <ul className="divide-y divide-[var(--row-line)] text-sm">
-                  {rows.map((t, i) => (
-                    <li key={i} className="flex justify-between gap-3 px-4 py-3">
-                      <span className="min-w-0">{t.task}</span>
-                      {ownDay(t) && <span className="shrink-0 text-ink-2">{niceDay(dayOf(ownDay(t) as string))}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            </div>
+            <p className="mb-3 text-sm text-ink-2">No tasks yet. The member adds them before the work starts.</p>
             {list.canConfirm && (
               <Button type="button" size="sm" variant="outline" onClick={() => setReviewing(true)}>
-                Review and confirm
+                Add tasks
               </Button>
             )}
           </>

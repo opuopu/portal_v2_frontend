@@ -194,7 +194,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
                         items={[
                           { label: 'Members', onSelect: () => setMembersOf(r.id) },
                           { label: 'Rename', onSelect: () => setAction({ id: r.id, kind: 'rename' }) },
-                          { label: lead ? (r.severalLeaders ? 'Add another leader' : `Change ${leaderOne}`) : `Add ${leaderOne}`, onSelect: () => setAction({ id: r.id, kind: 'lead' }) },
+                          { label: lead ? (r.severalLeaders ? `Add another ${kind === 'lines' ? leaderOne : 'leader'}` : `Change ${leaderOne}`) : `Add ${leaderOne}`, onSelect: () => setAction({ id: r.id, kind: 'lead' }) },
                           { label: 'Close', danger: true, onSelect: () => setAction({ id: r.id, kind: 'close' }) },
                         ]}
                       />
@@ -211,7 +211,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
       {acting && action && (
         <Dialog title={acting.name} onClose={done}>
           {action.kind === 'lead' ? (
-            <ChangeLead key={acting.id} teamId={acting.id} teamName={acting.name} startOpen several={acting.severalLeaders === true && leadersOf(acting).length > 0} hasLead={leadersOf(acting).length > 0} onClose={done} />
+            <ChangeLead who={kind === 'lines' ? leaderOne : undefined} key={acting.id} teamId={acting.id} teamName={acting.name} startOpen several={acting.severalLeaders === true && leadersOf(acting).length > 0} hasLead={leadersOf(acting).length > 0} onClose={done} />
           ) : (
             <UnitEdit key={`${acting.id}-${action.kind}`} unit={acting} start={action.kind} opsTeam={kind === 'teams' && side === 'OPERATION'} onClose={done} />
           )}

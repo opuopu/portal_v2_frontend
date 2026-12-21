@@ -169,5 +169,7 @@
   .f-orders tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
   .f-orders tbody tr:last-child { border-bottom: 0; }
   .f-orders td, .f-orders td:first-child, .f-orders td:last-child { min-width: 0; padding: 0; border: 0; }
-  .f-orders td:last-child { grid-row: 1; grid-column: 2; justify-self: end; }
+  .f-orders td.f-status { grid-row: 1; grid-column: 2; justify-self: end; }
+  .f-orders td.f-bin { grid-column: 2; justify-self: end; }
+  .f-orders td.f-bin:empty { display: none; }
 }

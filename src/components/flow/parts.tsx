@@ -9,6 +9,7 @@ import { orderPath } from '@/lib/flow/old-links';
 import type { FlowCounts, OrderRow, Person, RailStep, StatusKey, Step } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
+import { DeleteThread } from './delete-thread';
 
 // ADR 0102: the pieces every version 2 screen is made of. Their look is in src/app/flow.css; .f-job, .f-kam, .f-picks,
 // .f-pick, .f-table, .f-scroll, .f-link and .f-small are used as plain classes.
@@ -290,8 +291,9 @@ export function DueCell({ dueAt, overdue }: Pick<OrderRow, 'dueAt' | 'overdue'>)
 }
 
 /** Orders, one a row; a row opens its order. On a phone each order is a card. Put it inside a Box. */
-export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; label?: string }) {
+export function OrdersTable({ rows, label = 'Orders', onDeleted }: { rows: OrderRow[]; label?: string; /** With it, a thread the caller may delete has its bin at the end of the row. */ onDeleted?: () => void }) {
   const router = useRouter();
+  const bins = !!onDeleted && rows.some((o) => o.canDelete);
   return (
     <div className="f-scroll">
       <table aria-label={label} className="f-table f-orders">
@@ -302,6 +304,11 @@ export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; labe
                 {h}
               </th>
             ))}
+            {bins && (
+              <th scope="col">
+                <span className="sr-only">Delete</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -313,7 +320,7 @@ export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; labe
                 className="go"
                 onClick={(e) => {
                   // The client's name is a real link; a click on it, or on selected text, is not the row's.
-                  if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
+                  if ((e.target as HTMLElement).closest('a, button, [role=dialog]') || window.getSelection()?.toString()) return;
                   router.push(href);
                 }}
               >
@@ -333,9 +340,10 @@ export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; labe
                 <td>
                   <HandoffBars step={o.step} label={o.stepLabel} />
                 </td>
-                <td>
+                <td className="f-status">
                   <StatusChip status={o.status} sent={o.sent} />
                 </td>
+                {bins && <td className="f-bin">{o.canDelete && <DeleteThread thread={o} onDone={onDeleted} className="text-late" />}</td>}
               </tr>
             );
           })}

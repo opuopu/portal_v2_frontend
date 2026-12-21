@@ -12,13 +12,15 @@ import { rowLetter } from '@/lib/work/sidebar';
 import { Chip } from '@/components/ui/display';
 import { ChangeTeamDialog, syncError } from '@/components/work/kam-parts';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { chatPath, orderPath } from '@/lib/flow/old-links';
 import { api, ApiError } from '@/lib/api';
 import { HeldByLine, HolderChip } from '@/components/work/search-groups';
 import { SEARCH_TEXT } from '@/lib/work/search-groups';
 import { cn } from '@/lib/utils';
 import { AutoPageButton, Avatar, FullLog, History, PageButton, type BubbleActions } from '@/components/work/work-history';
 import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Changes, type HistoryPage, type PostReply } from '@/lib/work/history';
-import { KAM_TEXT, dhakaTime, type KamFillResult } from '@/lib/work/kam-import';
+import { KAM_TEXT, NO_TEAM_HELP, dhakaTime, noTeamLine, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
 import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnPanel, useTurnDone, useWorkStage } from '@/components/work/ops-header';
@@ -98,6 +100,14 @@ export function ProjectPane({
   // The order page has no messages on it, so it only peeks: reading is done in the chat, which asks again each time it
   // opens, because the order page may have left its answer in the cache.
   const inbox = useContext(InboxContext);
+  const router = useRouter();
+  // ADR 0106: an order given to another team lives in that team's thread.
+  const follow = (id: string | undefined): boolean => {
+    if (!id || id === projectId) return false;
+    void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+    router.replace(inbox ? chatPath(id) : orderPath(id));
+    return true;
+  };
   const chat = inbox || !order;
   const q = useQuery({
     queryKey: key,
@@ -236,8 +246,9 @@ export function ProjectPane({
           fresh.forEach((i) => counted.current.add(i.id));
           if (fresh.length) setUnseen((n) => n + fresh.length);
         }
-      } catch {
-        // The next poll tries again.
+      } catch (e) {
+        // The thread went to another team (ADR 0106): nothing of it stays on screen. Any other failure: the next poll tries again.
+        if (e instanceof ApiError && e.status === 404) void refetch();
       }
     };
     const t = setInterval(() => {
@@ -594,12 +605,16 @@ export function ProjectPane({
   // ADR 0058: fill empty fields (mainly the Operation team) from the KAM sheet. The reply's message is shown as-is.
   const [kamFilling, setKamFilling] = useState(false);
   const [kamSyncedAt, setKamSyncedAt] = useState<string | null>(null);
+  /** The client's orders with an empty Delivered By, named after a sync (ADR 0106). */
+  const [noTeam, setNoTeam] = useState<string[]>([]);
   const kamFill = async () => {
     setKamFilling(true);
     try {
       const r = await post<KamFillResult>(`/work/projects/${projectId}/kam-fill`);
       setKamSyncedAt(new Date().toISOString());
-      notify({ text: r.message });
+      if (r.noTeam?.length) setNoTeam(r.noTeam);
+      else notify({ text: r.message });
+      if (follow(r.projectId)) return;
       // The orders may have changed even when the project did not: Details, the steps and the lists ask again.
       await pull(false).catch(() => undefined);
       void qc.invalidateQueries({ queryKey: ordersKey(projectId) });
@@ -777,16 +792,29 @@ export function ProjectPane({
           onClose={() => setDialog(null)}
           onDone={(r) => {
             setDialog(null);
-            if (r.project) apply(r.project);
+            const moved = follow(r.projectId);
+            if (moved) notify({ text: `Team changed to ${r.teamName}` });
+            else if (r.project) apply(r.project);
             else void pull(false).catch(() => undefined);
             // The order's team and assignee change too (ADR 0075), and the list shows the team.
             void qc.invalidateQueries({ queryKey: workStageKey(projectId) });
             void qc.invalidateQueries({ queryKey: ['work', 'list'] });
             void qc.invalidateQueries({ queryKey: ['work', 'open-tab'] });
             void qc.invalidateQueries({ queryKey: ['work', 'search-groups'] });
-            notify({ text: `Team changed to ${r.teamName}` });
+            if (!moved) notify({ text: `Team changed to ${r.teamName}` });
           }}
         />
+      )}
+      {noTeam.length > 0 && (
+        <Dialog title="Orders without a team" onClose={() => setNoTeam([])}>
+          <p className="text-sm text-ink">{noTeamLine(noTeam)}</p>
+          <p className="mt-2 text-sm text-ink-2">{NO_TEAM_HELP}</p>
+          <div className="mt-5 flex justify-end">
+            <Button type="button" onClick={() => setNoTeam([])}>
+              OK
+            </Button>
+          </div>
+        </Dialog>
       )}
       {dialog === 'maintenance' && (
         <Dialog title="Move this delivered project to Maintenance?" onClose={() => setDialog(null)}>

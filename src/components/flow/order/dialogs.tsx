@@ -16,7 +16,7 @@ import { sayError } from './order-files';
 const CARDS_MAX = 8;
 
 /** The Operations Manager gives the order to a team, or to another one. */
-export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClose: () => void; onDone: (text: string) => void }) {
+export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClose: () => void; /** `projectId`: the thread the order is in now (ADR 0106). */ onDone: (text: string, projectId?: string, sees?: boolean) => void }) {
   const teams = useTeamChoices(order.orderId);
   const assign = useAssignTeam();
   const [teamId, setTeamId] = useState(order.team?.id ?? '');
@@ -33,7 +33,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
           <option value="">Choose a team</option>
           {teams.data.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name}
+              {t.line ? `${t.name} (${t.line})` : t.name}
             </option>
           ))}
         </Select>
@@ -46,6 +46,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
               <label key={t.id} className="f-pick">
                 <input type="radio" name="team" checked={teamId === t.id} onChange={() => setTeamId(t.id)} />
                 <b>{t.name}</b>
+                {t.line && <small className="f-small">{t.line}</small>}
               </label>
             ))}
           </div>
@@ -64,7 +65,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
         <Button
           type="button"
           disabled={!teamId || teamId === order.team?.id || assign.isPending}
-          onClick={() => assign.mutate({ orderId: order.orderId, teamId }, { onSuccess: () => onDone(`Given to ${teams.data?.find((t) => t.id === teamId)?.name ?? 'the team'}`) })}
+          onClick={() => assign.mutate({ orderId: order.orderId, teamId }, { onSuccess: (r) => onDone(`Given to ${teams.data?.find((t) => t.id === teamId)?.name ?? 'the team'}`, r?.projectId, r?.sees) })}
         >
           {assign.isPending ? 'Saving…' : 'Save'}
         </Button>

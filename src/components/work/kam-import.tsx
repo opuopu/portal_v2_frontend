@@ -2,24 +2,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Chip } from '@/components/ui/display';
+import { Avatar } from '@/components/ui/display';
 import { cn } from '@/lib/utils';
-import { isWebUrl } from '@/lib/projects/types';
 import type { SyncStatus } from '@/lib/sync/types';
 import {
   KAM_TEXT,
   blockedText,
   createdText,
-  kamMoney,
-  severalRowsText,
-  sheetRowsText,
+  orderLines,
   statusDoneText,
   statusLabel,
-  teamNote,
   type KamAddOrder,
   type KamImportCreate,
   type KamImportRow,
@@ -28,9 +24,6 @@ import {
 } from '@/lib/work/kam-import';
 
 // ADR 0058: Sales imports a project from the current month's KAM tab; the status sync only changes status.
-
-const FIELD =
-  'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35';
 
 /** The API's own message (422, 409, 503, 429), or a plain fallback. */
 const apiText = (e: unknown) => (e instanceof ApiError && e.status !== 0 && e.message ? e.message : "Couldn't reach the server. Try again.");
@@ -43,20 +36,7 @@ const addOrderText = (e: unknown) => (e instanceof ApiError && [403, 404, 409, 4
 
 export const SYNC_STATUS_QUERY_KEY = ['sync', 'status'] as const;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-2 text-sm">
-      <dt className="w-36 shrink-0 text-ink-2">{label}</dt>
-      <dd className="min-w-0 break-words text-ink">{children}</dd>
-    </div>
-  );
-}
-
-/**
- * One Client User ID + Profile group. Create is off while the row is blocked, exists, or the profile is unknown.
- * T-272: a project that is already in the portal and has a new Order Number in the sheet carries the "New order"
- * mark and, for people who may import (`canAddOrder`: Sales and Super Admin), "Add order to project".
- */
+/** One Client User ID + Profile group: who it is, the threads it has, and one button for what is new in the sheet. */
 export function KamCard({
   row,
   busy,
@@ -74,85 +54,66 @@ export function KamCard({
   canAddOrder?: boolean;
   onAddOrder?: () => void;
 }) {
-  const note = teamNote(row);
-  const newOrders = row.existing ? (row.newOrders ?? []) : [];
-  const hasNew = newOrders.length > 0;
-  const mayAdd = hasNew && canAddOrder && !!onAddOrder;
-  // What the new order still needs in the sheet, until the server has answered.
-  const waiting = newOrders.find((o) => o.missing.length > 0);
-  // A project that exists is not blocked by its first row; only its new order can be.
-  const blocked = !row.existing && row.missing.length > 0;
-  const canCreate = !row.existing && row.profileKnown && !blocked && !busy;
+  const known = !!row.existing;
+  const news = known ? (row.newOrders ?? []) : [];
+  const mayAdd = news.length > 0 && canAddOrder && !!onAddOrder;
+  // What the sheet still needs, until the server has answered. A client with a thread is held up only by its new order.
+  const missing = known ? (mayAdd ? (news.find((o) => o.missing.length > 0)?.missing ?? []) : []) : row.missing;
+  const problem = error || (!known && !row.profileKnown ? KAM_TEXT.profileMissing : missing.length > 0 ? blockedText(missing) : '');
+  const canCreate = !busy && row.profileKnown && row.missing.length === 0;
+  // Two threads without a team look the same, so those carry their order number.
+  const teamless = row.threads.filter((t) => !t.team).length;
   return (
-    <li aria-label={`${row.profileName} card`} className="rounded-lg bg-paper shadow-card p-3">
-      <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-        {row.name}
-        {hasNew && <Chip tone="done">{KAM_TEXT.newOrder}</Chip>}
-      </p>
-      <dl className="flex flex-col gap-1">
-        <Row label="Profile">{row.profileName}</Row>
-        <Row label="Total Project Value">{kamMoney(row.totalValueCents)}</Row>
-        <Row label="Instruction Sheet">
-          {row.instructionUrl && isWebUrl(row.instructionUrl) ? (
-            <a href={row.instructionUrl} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
-              {row.instructionUrl}
-            </a>
-          ) : (
-            row.instructionUrl || '—'
-          )}
-        </Row>
-        <Row label="Delivered By">
-          {row.deliveredBy?.trim() ? row.deliveredBy : '—'}
-          {row.teamName ? ` → ${row.teamName}` : ''}
-        </Row>
-      </dl>
-      <p className="mt-2 text-xs text-ink-3">
-        {sheetRowsText(row.sheetRows)}
-        {row.rowCount > 1 && ` · ${severalRowsText(row.rowCount)}`}
-      </p>
-      {note && <p className="mt-2 text-sm text-ink-2">{note}</p>}
-      {!row.profileKnown && (
-        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
-          {KAM_TEXT.profileMissing}
-        </p>
-      )}
-      {blocked && (
-        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
-          {blockedText(row.missing)}
-        </p>
-      )}
-      {mayAdd && waiting && !error && (
-        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
-          {blockedText(waiting.missing)}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
-          {error}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        {row.existing ? (
-          <>
-            <span className="text-sm text-ink-2">{KAM_TEXT.exists}</span>
-            <span aria-hidden className="text-ink-3">
-              ·
+    <li aria-label={`${row.profileName} card`} className="py-5 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <Avatar name={row.clientUserId} />
+        <div className="min-w-0">
+          <p className="font-semibold text-ink [overflow-wrap:anywhere]">{row.clientUserId}</p>
+          <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{row.profileName}</p>
+        </div>
+        <p aria-label="Order numbers" title={row.orderNumbers.join(', ')} className="ml-auto max-w-[45%] shrink-0 text-right text-sm text-ink-2">
+          {orderLines(row.orderNumbers).map((n) => (
+            <span key={n} className="block truncate">
+              {n}
             </span>
-            <button type="button" onClick={() => onOpen(row.existing!.id, row.existing!.name)} className="text-sm font-semibold text-brand underline underline-offset-2">
-              {KAM_TEXT.openProject}
-            </button>
-            {mayAdd && (
-              <button type="button" disabled={busy} onClick={onAddOrder} className={buttonVariants({ size: 'sm' })}>
-                {busy ? 'Adding…' : KAM_TEXT.addOrder}
-              </button>
-            )}
-          </>
-        ) : (
-          <button type="button" disabled={!canCreate} onClick={onCreate} className={buttonVariants({ size: 'sm' })}>
-            {busy ? 'Creating…' : KAM_TEXT.create}
-          </button>
-        )}
+          ))}
+        </p>
       </div>
+      {row.threads.length > 0 && (
+        <>
+          <p className="mt-5 mb-2 text-sm font-medium text-ink-2">Threads</p>
+          <ul aria-label="Threads" className="divide-y divide-[var(--row-line)] overflow-hidden rounded-xl border border-line">
+            {row.threads.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(t.id, t.name)}
+                  className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left font-medium text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 focus-visible:ring-inset"
+                >
+                  {t.team ? <span className="min-w-0 truncate">{t.team}</span> : <span className="f-chip Y">{KAM_TEXT.needsTeam}</span>}
+                  {!t.team && teamless > 1 && t.orderNumber && <span className="min-w-0 truncate text-sm font-normal text-ink-2">{t.orderNumber}</span>}
+                  <span className="ml-auto flex shrink-0 items-center gap-1 text-sm text-link">
+                    Open
+                    <ChevronRight aria-hidden className="h-4 w-4" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {problem && (
+        <p role="alert" className="mt-4 text-sm text-chip-danger-ink">
+          {problem}
+        </p>
+      )}
+      {!known || mayAdd ? (
+        <Button type="button" className="mt-5 h-12 w-full text-base" disabled={known ? busy : !canCreate} onClick={known ? onAddOrder : onCreate}>
+          {busy ? 'Creating…' : KAM_TEXT.create}
+        </Button>
+      ) : (
+        news.length === 0 && <p className="mt-5 text-center text-sm text-ink-2">{KAM_TEXT.nothingNew}</p>
+      )}
     </li>
   );
 }
@@ -229,8 +190,8 @@ export function KamImportDialog({
         body: { clientUserId: row.clientUserId, profileName: row.profileName },
       });
       if (!r.created) {
-        // Someone else made it first: show it as already in the portal.
-        setRows((l) => (l ?? []).map((x) => (keyOf(x) === k ? { ...x, existing: r.project } : x)));
+        // Someone else made it first: read it again, now with its thread.
+        await search();
         return;
       }
       let visible = true;
@@ -239,7 +200,7 @@ export function KamImportDialog({
       } catch {
         visible = false;
       }
-      onCreated(createdText(r.project.name), r.project, visible);
+      onCreated(createdText(r.threads && r.threads > 1 ? row.clientUserId : r.project.name, r.threads), r.project, visible);
     } catch (err) {
       setCardError((m) => ({ ...m, [k]: apiText(err) }));
     } finally {
@@ -247,7 +208,7 @@ export function KamImportDialog({
     }
   };
 
-  // T-272: POST /work/kam-import/order. One new order is named; several are all added in one go.
+  // ADR 0106: POST /work/kam-import/order. One new order is named; several each get their thread in one go.
   const addOrder = async (row: KamImportRow) => {
     const k = keyOf(row);
     const news = row.newOrders ?? [];
@@ -283,15 +244,25 @@ export function KamImportDialog({
   };
 
   return (
-    <Dialog title="Add a new order" subtitle="Find it in the KAM sheet by the client's user ID." onClose={onClose}>
-      <form onSubmit={(e) => void search(e)} className="flex items-end gap-2" noValidate>
-        <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-ink">
-          <label htmlFor="kam-client">{KAM_TEXT.searchLabel}</label>
-          <input id="kam-client" className={FIELD} placeholder={KAM_TEXT.searchPlaceholder} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-        <Button type="submit" disabled={searching || !query.trim()}>
+    <Dialog title="New order" onClose={onClose}>
+      <form onSubmit={(e) => void search(e)} className="relative" noValidate>
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 h-[18px] w-[18px] -translate-y-1/2 text-ink-2" />
+        <input
+          id="kam-client"
+          aria-label={KAM_TEXT.searchLabel}
+          className="h-12 w-full rounded-[10px] border border-input bg-background pr-24 pl-11 text-base text-ink placeholder:text-ink-2 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+          placeholder={KAM_TEXT.searchPlaceholder}
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={searching || !query.trim()}
+          className="absolute top-[5px] right-[5px] h-[38px] rounded-md bg-mint px-4 text-sm font-medium text-pine hover:bg-done-tint focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 disabled:opacity-60"
+        >
           {KAM_TEXT.searchButton}
-        </Button>
+        </button>
       </form>
       {searchError && (
         <p role="alert" className="mt-3 text-sm text-chip-danger-ink">
@@ -303,9 +274,9 @@ export function KamImportDialog({
           {notHeld}
         </p>
       )}
-      {rows && rows.length === 0 && !notHeld && <p className="mt-3 text-sm text-ink-2">{KAM_TEXT.noMatch}</p>}
+      {rows && rows.length === 0 && !notHeld && <p className="mt-5 text-center text-sm text-ink-2">{KAM_TEXT.noMatch}</p>}
       {rows && rows.length > 0 && (
-        <ul aria-label="KAM rows" className="mt-3 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
+        <ul aria-label="KAM rows" className="mt-5 divide-y divide-[var(--row-line)]">
           {rows.map((r) => (
             <KamCard
               key={keyOf(r)}
@@ -320,13 +291,10 @@ export function KamImportDialog({
           ))}
         </ul>
       )}
-      {onMaintenance && rows && (
-        <p className="mt-3 text-sm text-ink-2">
-          Not in the KAM sheet?{' '}
-          <button type="button" onClick={onMaintenance} className="font-semibold text-ink underline underline-offset-2">
-            Add maintenance project
-          </button>
-        </p>
+      {onMaintenance && rows && rows.length === 0 && (
+        <button type="button" onClick={onMaintenance} className="mx-auto mt-1 flex min-h-10 items-center text-sm font-medium text-link hover:underline">
+          Add maintenance project
+        </button>
       )}
     </Dialog>
   );

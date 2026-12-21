@@ -509,12 +509,25 @@ export type TimelineEntry =
   | { kind: 'bot'; key: string; url: string; label?: string; at: string }
   | { kind: 'item'; key: string; item: Item; first: boolean };
 
+/** The Portal Bot gives a link once in a thread: a later order with the same Instruction Sheet does not repeat it. */
+export const withoutRepeatedSheets = (events: WorkEvent[]): WorkEvent[] => {
+  const seen = new Set<string>();
+  const again = new Set<string>();
+  for (const e of [...events].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())) {
+    const url = e.type === 'INSTRUCTION_SHEET' ? metaStr(e, 'url')?.trim() : null;
+    if (!url) continue;
+    if (seen.has(url)) again.add(e.id);
+    seen.add(url);
+  }
+  return again.size ? events.filter((e) => !again.has(e.id)) : events;
+};
+
 /** Items and notes in time order, with a date separator per day. Items of one person in a row stack as a run. */
 export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntry[] => {
   type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; bot?: { key: string; url: string; label?: string }; item?: Item };
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
-  for (const e of view.events) {
+  for (const e of withoutRepeatedSheets(view.events)) {
     // The ticket's open and close lines are centred notes even though they name the message they belong to.
     if (e.itemId !== null && !isTicketNote(e)) continue;
     if (e.type === 'INSTRUCTION_SHEET') {

@@ -13,7 +13,7 @@ import { sayError } from './order-files';
 
 type Row = TaskDraft & { key: number };
 
-/** The suggested tasks of an order, to change and confirm before the work starts. */
+/** The member writes the tasks of the order here, before the work starts. Nothing is suggested (ADR 0108). */
 export function ChecklistEditor({ orderId, dueAt, onDone }: { orderId: string; dueAt: string | null; onDone?: () => void }) {
   const q = useChecklist(orderId);
   if (!q.data)
@@ -23,13 +23,13 @@ export function ChecklistEditor({ orderId, dueAt, onDone }: { orderId: string; d
       </p>
     );
   if (q.data.confirmedAt) return null;
-  return <Rows key={orderId} orderId={orderId} dueAt={dueAt} suggested={q.data.suggested} typeName={q.data.projectType?.name ?? null} onDone={onDone} />;
+  return <Rows key={orderId} orderId={orderId} dueAt={dueAt} onDone={onDone} />;
 }
 
-function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string; dueAt: string | null; suggested: TaskDraft[]; typeName: string | null; onDone?: () => void }) {
+function Rows({ orderId, dueAt, onDone }: { orderId: string; dueAt: string | null; onDone?: () => void }) {
   const confirm = useConfirmChecklist(orderId);
-  const [rows, setRows] = useState<Row[]>(() => suggested.map((t, key) => ({ ...t, key })));
-  const [next, setNext] = useState(suggested.length);
+  const [rows, setRows] = useState<Row[]>([{ key: 0, part: '', task: '', dueDate: null }]);
+  const [next, setNext] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const last = lastTaskDay(dueAt);
   const set = (key: number, patch: Partial<TaskDraft>) => {
@@ -55,7 +55,7 @@ function Rows({ orderId, dueAt, suggested, typeName, onDone }: { orderId: string
       }}
     >
       <p className="mb-3 text-sm text-ink-2">
-        {typeName ? `Suggested for ${typeName}. ` : ''}Change what you need, then confirm.{dueAt ? (last ? ` Every date is on or before ${niceDay(dueAt)}.` : ' The due date has passed, so pick new dates.') : ''}
+        Add the tasks for this order, then confirm.{dueAt ? (last ? ` Every date is on or before ${niceDay(dueAt)}.` : ' The due date has passed, so pick new dates.') : ''}
       </p>
       <ul className="grid gap-2 max-[700px]:gap-4">
         {rows.map((r, i) => (

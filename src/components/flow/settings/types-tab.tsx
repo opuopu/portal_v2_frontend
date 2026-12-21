@@ -7,7 +7,7 @@ import { useAddProjectType, useEditProjectType, useProjectTypes, useRemoveProjec
 import type { ProjectType } from '@/lib/flow/types';
 import { errorText } from '@/lib/org/org';
 import { PageError, PageLoading } from '../admin/states';
-import { listToCommas, listToLines, tasksToText, textToList, textToTasks } from '../admin/text';
+import { listToCommas, listToLines, textToList } from '../admin/text';
 import { useToast } from '../admin/toast';
 import { Box, EmptyState } from '../parts';
 import { SaveBar, useDirty } from './dirty';
@@ -21,20 +21,18 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
   const edit = useEditProjectType();
   const remove = useRemoveProjectType();
   const toast = useToast();
-  const start = { name: type.name, words: listToCommas(type.matchWords), tasks: tasksToText(type.tasks), files: listToLines(type.requiredFiles) };
+  const start = { name: type.name, words: listToCommas(type.matchWords), files: listToLines(type.requiredFiles) };
   const [v, setV] = useState(start);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const dirty = isNew || v.name !== start.name || v.words !== start.words || v.tasks !== start.tasks || v.files !== start.files;
-  useDirty(`type-${type.id || 'new'}`, dirty && (!isNew || v.name !== '' || v.tasks !== '' || v.words !== '' || v.files !== ''));
+  const dirty = isNew || v.name !== start.name || v.words !== start.words || v.files !== start.files;
+  useDirty(`type-${type.id || 'new'}`, dirty && (!isNew || v.name !== '' || v.words !== '' || v.files !== ''));
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
 
   const onSave = () => {
-    const { tasks, bad } = textToTasks(v.tasks);
     if (!v.name.trim()) return setError('Give the project type a name.');
-    if (bad.length > 0) return setError(`Line ${bad.join(', ')} of the checklist needs the form "Part: Task".`);
     setError('');
-    const body = { name: v.name.trim(), matchWords: textToList(v.words, true), tasks, requiredFiles: textToList(v.files) };
+    const body = { name: v.name.trim(), matchWords: textToList(v.words, true), tasks: type.tasks, requiredFiles: textToList(v.files) };
     const fail = (e: unknown) => setError(errorText(e));
     if (isNew) add.mutate(body, { onSuccess: () => (toast.show('Project type added'), onSaved('')), onError: fail });
     else edit.mutate({ id: type.id, ...body }, { onSuccess: () => toast.show('Project type saved'), onError: fail });
@@ -58,19 +56,6 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
         </div>
       </div>
       <div className="space-y-1.5">
-        <label htmlFor="pt-tasks" className="text-sm font-medium">
-          Checklist, one task per line as &ldquo;Part: Task&rdquo;
-        </label>
-        <textarea
-          id="pt-tasks"
-          rows={9}
-          placeholder={'Design: First sketches\nDesign: Colour options'}
-          className="w-full rounded-md border border-input bg-paper p-3 text-sm focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-          value={v.tasks}
-          onChange={set('tasks')}
-        />
-      </div>
-      <div className="space-y-1.5">
         <label htmlFor="pt-files" className="text-sm font-medium">
           Required files, one per line
         </label>
@@ -91,7 +76,7 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {confirming ? (
             <>
-              <span>Switch off {type.name}? Orders that use it keep their checklist.</span>
+              <span>Switch off {type.name}? Orders that use it keep their files.</span>
               <Button type="button" size="sm" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(type.id, { onSuccess: onGone, onError: (e) => setError(errorText(e)) })}>
                 Switch off
               </Button>
@@ -112,7 +97,7 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
   );
 }
 
-/** Project types: what each kind of order is called, which service names it matches, its checklist and its required files. */
+/** Project types: what each kind of order is called, which service names it matches and its required files. */
 export function TypesTab() {
   const q = useProjectTypes();
   const [picked, setPicked] = useState<string | null>(null);
@@ -131,7 +116,7 @@ export function TypesTab() {
       }
     >
       {types.length === 0 && picked !== 'new' ? (
-        <EmptyState title="No project types yet" text="Add one to give orders a suggested checklist." />
+        <EmptyState title="No project types yet" text="Add one to say which files an order needs." />
       ) : (
         <div className="grid gap-6 md:grid-cols-[220px_1fr]">
           <ul aria-label="Project types" className="flex gap-2 overflow-x-auto md:flex-col">

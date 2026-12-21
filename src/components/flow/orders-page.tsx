@@ -106,7 +106,7 @@ function Orders() {
       ) : (
         <div aria-busy={list.isPlaceholderData} className={list.isPlaceholderData ? 'opacity-60' : undefined}>
           <Box>
-            {bdt ? <BdtOrdersTable rows={rows} onEdit={(o) => setEditing(o.orderId)} /> : <OrdersTable rows={rows} />}
+            {bdt ? <BdtOrdersTable rows={rows} onEdit={(o) => setEditing(o.orderId)} /> : <OrdersTable rows={rows} onDeleted={() => toast.show('Thread deleted')} />}
           </Box>
           <Pager meta={meta} onPage={(page) => router.push(ordersHref({ ...query, page }))} />
         </div>

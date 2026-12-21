@@ -26,6 +26,7 @@ import { setThreadArchived, type QuickPhrase } from '@/lib/work/ops-thread';
 import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2';
 import { EditOrderDialog } from '../add-order';
+import { DeleteThread } from '../delete-thread';
 import { ChecklistEditor } from './checklist-editor';
 import { DeliveryBox, QcDialog, TeamDialog } from './dialogs';
 import { InboxContext } from './inbox';
@@ -139,6 +140,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const sheetUrl = order.details.instructionUrl;
   const writes = !!side && !view.archived;
   const closed = order.status === 'delivered' || order.status === 'cancelled';
+  const needsTeam = !!inbox && !order.team && !order.bdt && !closed;
   const menu: MenuItem[] = [
     ...(order.can.checkQc && order.status === 'inQc' ? [{ label: 'Check this delivery', onSelect: () => setDialog('qc') }] : []),
     ...(order.can.editBdt ? [{ label: 'Edit order', onSelect: () => setDialog('edit') }] : []),
@@ -229,6 +231,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 </Link>
               </Button>
             )}
+            {order.canDelete && <DeleteThread thread={order} onDone={() => router.replace(inbox ? '/messages' : '/orders')} />}
             <RowMenu label="More actions" items={menu} />
           </div>
         </div>
@@ -257,6 +260,17 @@ export function OrderFrame(p: OrderFrameProps) {
         </div>}
         {side && !inbox && <ThreadTurnLine projectId={projectId} onJump={(id) => router.push(chatPath(projectId, id ? { item: id } : {}))} />}
       </header>
+      {/* ADR 0106: until it has a team, the Managers of its service line and Sales write here. */}
+      {needsTeam && (
+        <div role="status" data-needs-team className="flex shrink-0 items-center gap-3 border-b border-line bg-[var(--note-amber)] px-5 py-2 text-sm text-[var(--note-amber-ink)] max-[700px]:px-4">
+          <b className="font-semibold">Needs a team</b>
+          {order.can.assignTeam && (
+            <Button type="button" size="sm" className="ml-auto" onClick={() => setDialog('team')}>
+              Give to a team
+            </Button>
+          )}
+        </div>
+      )}
       {side === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
       {inbox ? (
@@ -319,7 +333,7 @@ export function OrderFrame(p: OrderFrameProps) {
               {order.can.confirmChecklist && (
                 <section aria-label="Checklist to confirm">
                   <button type="button" aria-expanded={checklistOpen} onClick={() => setChecklistOpen(!checklistOpen)} className="flex w-full items-center justify-between gap-3 text-left font-semibold">
-                    Confirm the checklist to start work
+                    Add the tasks to start work
                     <ChevronDown aria-hidden className={cn('h-4 w-4 text-ink-2', checklistOpen && 'rotate-180')} />
                   </button>
                   {/* Hidden, not removed: rows already changed stay as they are. */}
@@ -344,7 +358,19 @@ export function OrderFrame(p: OrderFrameProps) {
           onDone={saved}
         />
       )}
-      {dialog === 'team' && <TeamDialog order={order} onClose={() => setDialog(null)} onDone={saved} />}
+      {dialog === 'team' && (
+        <TeamDialog
+          order={order}
+          onClose={() => setDialog(null)}
+          onDone={(text, to, sees) => {
+            saved(text);
+            // Given to a team of another Manager: the caller has no more part in it.
+            if (sees === false) return router.replace(inbox ? '/messages' : '/orders');
+            // ADR 0106: the team may have a thread with this client already; the order is in that one now.
+            if (to && to !== projectId) router.replace(inbox ? chatPath(to) : orderPath(to));
+          }}
+        />
+      )}
       {dialog === 'helpers' && <HelperDialog projectId={projectId} clientName={order.client} client={api} onClose={() => setDialog(null)} />}
       {dialog === 'edit' && <EditOrderDialog orderId={order.orderId} onClose={() => setDialog(null)} onSaved={() => saved('Order saved')} />}
       {dialog === 'qc' && <QcDialog client={order.client} message={pending?.body ?? null} onAction={p.onQc} onClose={() => setDialog(null)} />}

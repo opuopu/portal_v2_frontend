@@ -39,6 +39,8 @@ export type OrderRow = {
   /** Who has the order now, and what they do next. */
   withPerson: Person | null;
   nextStep: string;
+  /** ADR 0109: the Super Admin may delete the whole thread: it has no team. */
+  canDelete?: boolean;
 };
 
 /** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */
@@ -51,6 +53,8 @@ export type ConversationRow = {
   name: string;
   orderNumber: string;
   profile?: string | null;
+  /** ADR 0106: a client may have a thread with each of several teams. Null for people of one team; 'Needs a team' without one. */
+  team?: string | null;
   /** ADR 0104: an order BDT added. */
   bdt?: boolean;
   unread: number;
@@ -125,8 +129,8 @@ export type OrderPage = OrderRow & {
 
 export type TaskDraft = { part: string; task: string; dueDate: string | null };
 export type OrderTask = TaskDraft & { id: string; doneAt: string | null; doneBy: string | null };
-/** GET /flow/orders/:orderId/checklist. Before it is confirmed `tasks` is empty and `suggested` is filled. */
-export type Checklist = { confirmedAt: string | null; confirmedBy: string | null; projectType: Unit | null; tasks: OrderTask[]; suggested: TaskDraft[]; canConfirm: boolean; canEdit: boolean };
+/** GET /flow/orders/:orderId/checklist. Before it is confirmed `tasks` is empty: the member writes the tasks (ADR 0108). */
+export type Checklist = { confirmedAt: string | null; confirmedBy: string | null; projectType: Unit | null; tasks: OrderTask[]; canConfirm: boolean; canEdit: boolean };
 /** POST /flow/orders/:orderId/checklist/confirm { tasks: TaskDraft[] } ; POST …/tasks TaskDraft ; DELETE …/tasks/:taskId ; POST …/tasks/:taskId/done { done: boolean }. Each answers Checklist. */
 
 /** GET /flow/orders/:orderId/files ; PUT …/files { label, url } or { label, key, name, contentType, size } ; DELETE …/files/:id. Each answers OrderFiles. */

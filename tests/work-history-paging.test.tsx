@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, replace: (to: string) => window.history.replaceState(null, '', to) }) }));
 import { cmpEventId, mergeChanges, mergeItems, mergeOwn, mergePage, mergePosted, newItemCount, replaceWindow, useDebounced, type Changes } from '../src/lib/work/history';
 import type { Item, ProjectView, WorkEvent } from '../src/lib/work/v2';
 vi.mock('../src/lib/auth/session', async (orig) => ({ ...(await orig<typeof import('../src/lib/auth/session')>()), useSession: () => ({ user: { id: 'me' } }) }));

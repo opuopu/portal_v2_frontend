@@ -179,6 +179,12 @@ export function NotificationsProvider({
         emitWorkNotice(typeof d.projectId === 'string' ? d.projectId : null, !(typeof d.byId === 'string' && d.byId === meId.current), 'changed');
         return;
       }
+      // ADR 0106: an order moved to another team. Lists and an open thread load again, so the old team's page drops it at once.
+      if (d && d.type === 'projects_changed') {
+        void qc.invalidateQueries({ queryKey: ['work'] });
+        countsLater.schedule();
+        return;
+      }
       // T-282: a holder changed. Shift screens, lists, counts, search and the holding line refetch at once, so a
       // person who lost the profile sees its projects leave without a refresh.
       // T-311: an AI result is ready (ids only); the open panel reads it.

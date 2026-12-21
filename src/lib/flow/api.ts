@@ -107,6 +107,18 @@ export function useSaveBdtOrder(orderId?: string) {
   });
 }
 
+/** ADR 0109: the Super Admin deletes a wrong thread that has no team. `onDone` runs first, so a page of it can leave before the lists are read again. */
+export function useDeleteThread(projectId: string, onDone: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request<null>(`/flow/projects/${enc(projectId)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      onDone();
+      void qc.invalidateQueries({ predicate: (q) => !JSON.stringify(q.queryKey).includes(projectId) });
+    },
+  });
+}
+
 /** The Super Admin deletes a wrong BDT order, with its messages and files. */
 export function useDeleteBdtOrder() {
   const qc = useQueryClient();
@@ -144,7 +156,7 @@ export const useOrderPage = (projectId: string, orderId?: string | null) =>
 export const useTeamChoices = (orderId: string | null) =>
   useQuery({
     queryKey: [...FLOW_KEY, 'team-choices', orderId],
-    queryFn: () => api.request<Unit[]>(`/flow/team-choices${queryOf({ orderId })}`),
+    queryFn: () => api.request<(Unit & { /** Of another Manager's service line: its name. */ line?: string })[]>(`/flow/team-choices${queryOf({ orderId })}`),
     enabled: !!orderId,
   });
 
@@ -152,7 +164,7 @@ export function useAssignTeam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, ...body }: { orderId: string; teamId: string; projectTypeId?: string }) =>
-      api.request<unknown>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
+      api.request<{ projectId?: string; sees?: boolean }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });
 }
