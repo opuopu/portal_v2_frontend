@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 import { NOBODY_HOLDING, invalidateTurn, lateByText, lateDaysOf, postTurn, type TurnAction } from '@/lib/work/ops-thread';
 import { fetchWorkStage, workStageKey, type ProjectWorkStage, type ThreadTurn } from '@/lib/work/sales-desk';
 import { REOPEN_MAX, REOPEN_MIN, reopenTicket, resolveError, resolveTicket } from '@/lib/work/tickets';
+import { ProofPicker } from '@/components/work/proof-picker';
+import { uploadProof, type ProofFile } from '@/lib/work/proof';
 import { dayMonth, type ProjectHead, type ProjectView } from '@/lib/work/v2';
 
 // T-326 / ADR 0068: the Ops thread header. One component for Member, Lead and Manager; the server's ticket scope
@@ -305,6 +307,7 @@ const TURN_ERROR = "Couldn't save. Try again.";
 export function TurnButtons({ projectId, turn, onDone }: { projectId: string; turn: ThreadTurn; onDone?: () => void }) {
   const done = useTurnDone(projectId);
   const [busy, setBusy] = useState<TurnAction | null>(null);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // T-337: Sent to client is part of FEATURE_CLIENT_UPDATES (the server also sends canSendToClient false).
   // Close lives in the thread's ⋯ menu (always there); under the message only the receiver's answers show.
@@ -314,11 +317,11 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
   const offer = (action: TurnAction) => !pressed.has(action);
   const showSent = turn.canSendToClient && offer('SENT_TO_CLIENT');
   if (!offer('ACKNOWLEDGED') && !offer('DONE') && !showSent && !error) return null;
-  const act = async (action: TurnAction) => {
+  const act = async (action: TurnAction, proof?: ProofFile) => {
     setBusy(action);
     setError(null);
     try {
-      const r = await postTurn(projectId, action);
+      const r = await postTurn(projectId, action, proof);
       done(r?.turn);
       onDone?.();
     } catch (e) {
@@ -332,7 +335,7 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
       key={action}
       type="button"
       disabled={busy !== null}
-      onClick={() => void act(action)}
+      onClick={() => (action === 'SENT_TO_CLIENT' ? setAsking(true) : void act(action))}
       className={cn('h-10 rounded-md border-[1.5px] border-[var(--mw-btn-border)] bg-paper px-3 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60 min-[800px]:px-4', FOCUS)}
     >
       {label}
@@ -348,6 +351,51 @@ export function TurnButtons({ projectId, turn, onDone }: { projectId: string; tu
           {error}
         </span>
       )}
+      {asking && (
+        <SentProofDialog
+          onClose={() => setAsking(false)}
+          onSave={async (proof) => {
+            setAsking(false);
+            await act('SENT_TO_CLIENT', proof);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** ADR 0103: Sent to client asks for the screenshot of the sent message before it is saved. */
+function SentProofDialog({ onClose, onSave }: { onClose: () => void; onSave: (proof: ProofFile) => Promise<void> }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(await uploadProof(file, 'SENT_PROOF'));
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : TURN_ERROR);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title="Sent to client" subtitle="Add the proof, then save" onClose={onClose}>
+      <ProofPicker file={file} onChange={setFile} label="Proof that it was sent" />
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-late">
+          {error}
+        </p>
+      )}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={busy || !file} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Mark as sent'}
+        </Button>
+      </div>
+    </Dialog>
   );
 }

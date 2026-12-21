@@ -1,7 +1,9 @@
+import { invalidateFlow } from '@/lib/flow/keys';
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { WORK_STAGE_KEY, type ThreadTurn } from '@/lib/work/sales-desk';
 import { invalidateTickets } from '@/lib/work/tickets';
+import type { ProofFile } from '@/lib/work/proof';
 import { COUNTS_KEY, type Side } from '@/lib/work/v2';
 
 // T-326 / ADR 0068: the Ops thread header, the composer's quick replies with an action, and the My tickets list
@@ -267,12 +269,15 @@ export const remindersText = (n: number, side: TicketSide | null | undefined): s
 
 /** T-339 / ADR 0073: the receiver's Acknowledged and Done, Clear for either side, Sent to client for Sales. */
 export type TurnAction = 'ACKNOWLEDGED' | 'DONE' | 'CLEAR' | 'SENT_TO_CLIENT';
-export const postTurn = (projectId: string, action: TurnAction) => api.request<{ turn: ThreadTurn }>(`/work/projects/${projectId}/turn`, { method: 'POST', body: { action } });
+/** ADR 0103: Sent to client takes the proof screenshot (uploaded first with purpose SENT_PROOF); the others take none. */
+export const postTurn = (projectId: string, action: TurnAction, proof?: ProofFile) =>
+  api.request<{ turn: ThreadTurn }>(`/work/projects/${projectId}/turn`, { method: 'POST', body: proof ? { action, proof } : { action } });
 
 /** After a turn action, a Resolve or a Reopen: the header, the list, the badge and the ticket cards ask again. */
 export function invalidateTurn(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: WORK_STAGE_KEY });
   void qc.invalidateQueries({ queryKey: MY_TICKET_LIST_KEY });
   void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+  invalidateFlow(qc);
   invalidateTickets(qc);
 }

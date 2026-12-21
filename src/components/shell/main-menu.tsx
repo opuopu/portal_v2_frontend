@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useOverview } from '@/lib/flow/api';
 import type { FlowRole } from '@/lib/flow/types';
@@ -19,11 +19,13 @@ const PROFILES: Entry = { label: 'Profiles', href: '/profiles', icon: UserRound 
 const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', icon: ClipboardCheck };
 const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
 const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
+// ADR 0103: for the Super Admin and a Viewer.
+const PROOF_LOG: Entry = { label: 'Proof log', href: '/proof-log', icon: ShieldCheck };
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
 const MENU: Record<FlowRole, Entry[]> = {
-  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES, SETTINGS],
-  VIEWER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
+  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, PROOF_LOG, MEETINGS, PROFILES, SETTINGS],
+  VIEWER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, PROOF_LOG, MEETINGS],
   OPS_MANAGER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, MESSAGES, ISSUES, MEETINGS],

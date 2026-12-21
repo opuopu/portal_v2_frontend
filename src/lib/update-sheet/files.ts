@@ -5,7 +5,7 @@ type UploadTicket = { url: string; key: string; method: string; headers: Record<
 /** Uploads straight to S3 with a presigned URL and returns the key to store on the entry. */
 export async function uploadAttachment(
   file: File,
-  purpose: 'UPDATE_SHEET_ATTACHMENT' | 'COMPLAINT_DOC' | 'WORK_ATTACHMENT' | 'ISSUE_ATTACHMENT' = 'UPDATE_SHEET_ATTACHMENT',
+  purpose: 'UPDATE_SHEET_ATTACHMENT' | 'COMPLAINT_DOC' | 'WORK_ATTACHMENT' | 'ISSUE_ATTACHMENT' | 'SENT_PROOF' = 'UPDATE_SHEET_ATTACHMENT',
 ): Promise<string> {
   const ticket = await api.request<UploadTicket>('/files/upload-url', {
     method: 'POST',

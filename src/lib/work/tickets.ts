@@ -1,3 +1,4 @@
+import type { ProofFile } from '@/lib/work/proof';
 import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api';
 import type { WorkEvent } from '@/lib/work/v2';
@@ -155,6 +156,15 @@ export const REOPEN_MAX = 500;
  */
 export type ReplyHow = 'ACKNOWLEDGED' | 'DONE' | 'SENT_TO_CLIENT';
 const REPLY_HOWS: readonly string[] = ['ACKNOWLEDGED', 'DONE', 'SENT_TO_CLIENT'];
+
+/** ADR 0103: the file Sales added with the latest Sent to client on this message; null when there is none. */
+export const sentProofOf = (events: Pick<WorkEvent, 'type' | 'meta'>[]): ProofFile | null => {
+  for (const e of [...events].reverse()) {
+    const p = e.meta?.proof as Partial<ProofFile> | undefined;
+    if (e.type === 'TURN_CLEARED' && e.meta?.how === 'SENT_TO_CLIENT' && p?.key && p.name && p.contentType) return { key: p.key, name: p.name, contentType: p.contentType, size: p.size ?? 0 };
+  }
+  return null;
+};
 
 /**
  * The other side's answer on one message, for the coloured chip on the bubble: the furthest one (Sent to client, then

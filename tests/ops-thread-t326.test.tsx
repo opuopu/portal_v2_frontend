@@ -697,6 +697,27 @@ describe('whose turn (T-333)', () => {
     expect(threadLine({ type: 'TURN_CLEARED', meta: { how: 'CLEARED', by: 'Rafi' }, actor: null } as never)).toBe('✓ Ticket closed by Rafi');
   });
 
+  it('ADR 0103: the proof of Sent to client is on the message for everyone, closed until clicked', () => {
+    const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
+    const sent = (contentType: string, name: string) =>
+      [{ id: '6', itemId: 'i1', type: 'TURN_CLEARED', meta: { how: 'SENT_TO_CLIENT', by: 'Rina', proof: { key: `SENT_PROOF/a/${name}`, name, contentType, size: 2048 } }, at: '2026-12-07T10:30:00.000Z', actor: null }] as never;
+    const show = (events: never) =>
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ItemBubble item={item({ mine: true, fromSide: 'OPERATION' })} events={events} mySide="OPERATION" first actions={actions} />
+        </QueryClientProvider>,
+      );
+    show(sent('image/png', 'sent.png'));
+    expect(screen.queryByText('sent.png')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View proof' }));
+    expect(screen.getByText('sent.png')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide proof' }));
+    expect(screen.queryByText('sent.png')).toBeNull();
+    cleanup();
+    show(sent('application/pdf', 'sent.pdf'));
+    expect(screen.getByRole('button', { name: 'Open proof (PDF)' })).toBeTruthy();
+  });
+
   it('shows Acknowledged and Done as coloured chips, the latest answer winning; Close stays a grey line', () => {
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const ev = (how: string, id: string) => ({ id, itemId: 'i1', type: 'TURN_CLEARED', meta: { how, by: 'Sabbir Khan' }, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;

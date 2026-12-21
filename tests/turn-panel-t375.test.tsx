@@ -113,9 +113,32 @@ describe('TurnPanel', () => {
 
   it('posts the pressed answer to the turn route', async () => {
     request.mockResolvedValue({ turn: turn({ canAct: false }) });
+    panel(turn());
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'DONE' } }));
+  });
+
+  it('ADR 0103: Sent to client asks for the proof first and sends it with the answer', async () => {
+    const { uploadAttachment } = await import('../src/lib/update-sheet/files');
+    (uploadAttachment as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('SENT_PROOF/me/k-sent.png');
+    request.mockResolvedValue({ turn: turn({ canAct: false }) });
     panel(turn({ canSendToClient: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Sent to client' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'SENT_TO_CLIENT' } }));
+    const dialog = screen.getByRole('dialog', { name: 'Sent to client' });
+    const save = within(dialog).getByRole('button', { name: 'Mark as sent' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    const file = new File(['x'], 'sent.png', { type: 'image/png' });
+    fireEvent.change(within(dialog).getByLabelText('Proof that it was sent'), { target: { files: [file] } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', {
+        method: 'POST',
+        body: { action: 'SENT_TO_CLIENT', proof: { key: 'SENT_PROOF/me/k-sent.png', name: 'sent.png', contentType: 'image/png', size: 1 } },
+      }),
+    );
+    expect(uploadAttachment).toHaveBeenCalledWith(file, 'SENT_PROOF');
   });
 });
 

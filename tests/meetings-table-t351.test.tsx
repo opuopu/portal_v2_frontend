@@ -24,8 +24,8 @@ const person = { id: 'u', fullName: 'Nadia Rahman' };
 const meetingsCalls = () => request.mock.calls.map((c) => c[0] as string).filter((u) => u?.startsWith('/work/meetings?'));
 
 const items = [
-  { id: 'm1', scheduledAt: '2026-12-20T10:00:00Z', note: 'Agenda: logo', link: 'https://zoom.example.test/j/1', joins: [{ id: 'a', fullName: 'Rakib Hasan' }], scheduledBy: person, project: { id: 'p1', orderNumber: 'ORD-1', name: 'Harbor site', clientName: 'Harbor Bites', profileName: 'ProfX' }, canChange: true },
-  { id: 'm2', scheduledAt: '2026-12-21T10:00:00Z', note: null, link: null, scheduledBy: person, project: { id: 'p2', orderNumber: 'ORD-2', name: 'Acme app', clientName: 'Acme', profileName: 'ProfY' }, canChange: false },
+  { id: 'm1', scheduledAt: '2030-12-20T10:00:00Z', note: 'Agenda: logo', link: 'https://zoom.example.test/j/1', joins: [{ id: 'a', fullName: 'Rakib Hasan' }], scheduledBy: person, project: { id: 'p1', orderNumber: 'ORD-1', name: 'Harbor site', clientName: 'Harbor Bites', profileName: 'ProfX' }, canChange: true },
+  { id: 'm2', scheduledAt: '2030-12-21T10:00:00Z', note: null, link: null, scheduledBy: person, project: { id: 'p2', orderNumber: 'ORD-2', name: 'Acme app', clientName: 'Acme', profileName: 'ProfY' }, canChange: false },
 ];
 
 beforeEach(() => {
@@ -78,7 +78,7 @@ describe('meetings table (T-351)', () => {
       expect(cards[0].hasAttribute('data-today')).toBe(true);
       expect(cards[1].hasAttribute('data-today')).toBe(false);
     } finally {
-      items[0] = { ...items[0], scheduledAt: '2026-12-20T10:00:00Z' };
+      items[0] = { ...items[0], scheduledAt: '2030-12-20T10:00:00Z' };
     }
   });
 

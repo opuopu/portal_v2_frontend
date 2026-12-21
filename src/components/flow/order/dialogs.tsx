@@ -11,6 +11,8 @@ import { useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { OrderPage } from '@/lib/flow/types';
 import { postTurn } from '@/lib/work/ops-thread';
 import type { Item } from '@/lib/work/v2';
+import { ProofPicker } from '@/components/work/proof-picker';
+import { uploadProof } from '@/lib/work/proof';
 import { sayError } from './order-files';
 
 /** Up to this many teams are shown as cards; more go in a select, which a long list does not push off the screen. */
@@ -154,12 +156,15 @@ export function DeliveryBox({ order, item, canMark, onCopy, onDone }: { order: O
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [marked, setMarked] = useState(false);
+  const [proof, setProof] = useState<File | null>(null);
   const sent = !!order.sent || marked;
   const mark = async () => {
+    if (!proof) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await postTurn(order.projectId, 'SENT_TO_CLIENT');
+      // ADR 0103: Sent to client needs the screenshot of the sent message as proof.
+      const r = await postTurn(order.projectId, 'SENT_TO_CLIENT', await uploadProof(proof, 'SENT_PROOF'));
       setMarked(true);
       turnDone(r?.turn);
       onDone();
@@ -177,12 +182,17 @@ export function DeliveryBox({ order, item, canMark, onCopy, onDone }: { order: O
         </Button>
         <DeliveryProofPanel projectId={order.projectId} orderId={order.orderId} />
         {canMark && !sent && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark()}>
+          <Button type="button" size="sm" variant="outline" disabled={busy || !proof} onClick={() => void mark()}>
             {busy ? 'Saving…' : 'Mark as sent to client'}
           </Button>
         )}
         {sent && <span className="f-chip G">Sent to client</span>}
       </div>
+      {canMark && !sent && (
+        <div className="mt-3">
+          <ProofPicker file={proof} onChange={setProof} label="Proof that it was sent" />
+        </div>
+      )}
       {!sent && (
         <p className="mt-2 text-[13px] text-ink-2">
           {order.details.sheetStatus === 'Maintenance' ? 'Mark it as sent and the order shows as Delivered.' : 'The order shows as Delivered once it is set in the KAM sheet.'}

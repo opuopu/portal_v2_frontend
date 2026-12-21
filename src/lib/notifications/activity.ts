@@ -104,7 +104,7 @@ export function activityLine(n: Pick<AppNotification, 'type' | 'payload'>): { wh
       case 'MEETING_CANCELLED':
         return [actor, 'cancelled a meeting'];
       case 'MEETING_REMINDER':
-        return [SYSTEM_WHO, 'reminds you: meeting in 30 minutes'];
+        return [SYSTEM_WHO, `reminds you: meeting in ${typeof p.minutes === 'number' ? p.minutes : 30} minutes`];
       case 'PROJECT_TEAM_CHANGED':
         return [actor || SHEET_WHO, 'assigned a new project to your team'];
       case 'PROJECT_BULK_ASSIGNED':

@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info } from 'lucide-react';
+import { Calendar, Check, ChevronDown, CircleCheck, Copy, FileText, Flag, ImageIcon, Info, Paperclip } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { avatarTint, Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -12,7 +12,8 @@ import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
-import { isTicketEvent, replyOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
+import { isTicketEvent, replyOf, sentProofOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
+import type { ProofFile } from '@/lib/work/proof';
 import {
   KIND_LABEL,
   SIDE_NAME,
@@ -382,6 +383,31 @@ function Attachment({ a }: { a: AttachmentT }) {
   );
 }
 
+/** ADR 0103: the proof of Sent to client on its message. Closed until clicked: a picture opens here, a PDF in its own tab. */
+function SentProof({ proof }: { proof: ProofFile }) {
+  const [open, setOpen] = useState(false);
+  const image = proof.contentType.startsWith('image/');
+  return (
+    <div className="mt-1.5" data-sent-proof>
+      <button
+        type="button"
+        aria-expanded={image ? open : undefined}
+        title={proof.name}
+        onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key))}
+        className="inline-flex max-w-full items-center gap-1 text-xs font-medium text-link underline"
+      >
+        <Paperclip aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        {image && open ? 'Hide proof' : image ? 'View proof' : 'Open proof (PDF)'}
+      </button>
+      {image && open && (
+        <div className="mt-1.5">
+          <Attachment a={{ id: proof.key, ...proof }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** ADR 0080: the same file tile on issue cards. */
 export const FileAttachment = Attachment;
 
@@ -477,6 +503,7 @@ export function ItemBubble({
   const turnHere = useSlot(item.id);
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
+  const proof = sentProofOf(events);
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
@@ -545,6 +572,7 @@ export function ItemBubble({
           {/* Files and the ticket card: when there are any, they leave a line under them for the time. */}
           <div className={cn(showBody && '[&:not(:empty)]:pb-5')}>
             <Files item={item} />
+            {proof && <SentProof proof={proof} />}
             <ItemTicket itemId={item.id} events={events} />
           </div>
           {/* The copy icon and the time float at the bottom right, over the end of the last line. */}
