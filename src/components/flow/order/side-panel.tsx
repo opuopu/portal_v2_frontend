@@ -30,6 +30,8 @@ const TABS = [
   { value: 'activity', label: 'Activity' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
+/** ADR 0104: a BDT order has no checklist, required files or meetings. */
+const BDT_TABS = TABS.filter((t) => t.value === 'details' || t.value === 'activity');
 
 export type SidePanelProps = {
   order: OrderPage;
@@ -42,7 +44,7 @@ export type SidePanelProps = {
 
 /** Beside the checklist, or with `fill` the whole page under the header. */
 export function SidePanel({ fill, ...p }: SidePanelProps & { fill: boolean }) {
-  const [tab, setTab] = useState<Tab>('tracker');
+  const [tab, setTab] = useState<Tab>(p.order.bdt ? 'details' : 'tracker');
   const { order, view } = p;
   return (
     <aside
@@ -50,7 +52,7 @@ export function SidePanel({ fill, ...p }: SidePanelProps & { fill: boolean }) {
       className={cn('flex min-h-0 flex-col bg-paper', fill ? 'min-w-0 flex-1' : 'w-[380px] shrink-0 border-l border-line max-[1080px]:w-full max-[1080px]:border-t max-[1080px]:border-l-0')}
     >
       <div className="px-5 pt-3 max-[700px]:px-4 [&_.f-tabs]:mb-0 [&_.f-tabs]:gap-4 [&_.f-tabs_button]:text-[13px]">
-        <Tabs label="Order panel" options={[...TABS]} value={tab} onChange={setTab} />
+        <Tabs label="Order panel" options={order.bdt ? BDT_TABS : [...TABS]} value={tab} onChange={setTab} />
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-[700px]:px-4">
         {tab === 'tracker' && <Tracker key={order.orderId} order={order} waiting={view.mySide === 'SALES' ? (p.orders?.waiting ?? []).map(waitingText) : []} />}
@@ -76,12 +78,12 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
       </a>
     ) : null;
   const rows: [string, React.ReactNode][] = [
-    ['Service', d.service],
-    ['Sheet status', d.sheetStatus],
+    ['Service', order.bdt ? null : d.service],
+    ['Sheet status', order.bdt ? null : d.sheetStatus],
     ['Service line', order.serviceLine?.name],
     ['Team', order.team?.name ?? 'No team yet'],
     ['Team Lead', s?.lead?.name],
-    ['Assigned to', order.assignee?.name ?? 'Nobody yet'],
+    [order.bdt ? 'Added by' : 'Assigned to', order.assignee?.name ?? 'Nobody yet'],
     ['Sales person', order.salesPerson],
     ['Profile', view.holding ? (
         <span key="holder" className="flex flex-wrap items-center gap-2">
@@ -92,11 +94,11 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
         order.profile
       )],
     ['Started', order.startedAt && niceDay(order.startedAt)],
-    ['Due', order.dueAt ? niceDay(order.dueAt) : 'No due date'],
+    ['Due', order.dueAt ? niceDay(order.dueAt) : order.bdt ? null : 'No due date'],
     ['Internal date', inner && niceDay(inner)],
-    ['Instruction sheet', link(d.instructionUrl, 'Open the sheet') ?? d.instructionUrl ?? 'Not added'],
+    [order.bdt ? 'Special order document' : 'Instruction sheet', link(d.instructionUrl, order.bdt ? 'Open the document' : 'Open the sheet') ?? d.instructionUrl ?? 'Not added'],
     ['Order link', link(d.orderLink, 'Open the order')],
-    ['Last synced', syncNote ?? (d.lastSyncedAt && niceWhen(d.lastSyncedAt))],
+    ['Last synced', order.bdt ? null : syncNote ?? (d.lastSyncedAt && niceWhen(d.lastSyncedAt))],
   ];
   return (
     <div>

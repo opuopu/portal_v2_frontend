@@ -94,7 +94,7 @@ describe('menu', () => {
     ['OPS_MEMBER', [['My work', '/dashboard'], ...rest]],
     ['SALES_MEMBER', [D, shift, ...rest]],
     ['SALES_LEADER', [D, shift, ...rest, P]],
-    ['BDT', [P]],
+    ['BDT', [['Orders', '/orders'], ['Messages', '/messages']]],
   ];
   it.each(MENUS)('%s', async (role, items) => {
     const nav = await shell(role);
@@ -199,7 +199,7 @@ describe('shift', () => {
 });
 
 describe('addresses', () => {
-  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/profiles']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
+  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/orders']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
     s.access = ACCESS[role];
     show(<Landing />);
     await waitFor(() => expect(s.replace).toHaveBeenCalledWith(to));

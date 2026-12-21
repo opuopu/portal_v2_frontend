@@ -46,12 +46,15 @@ export type ConversationRow = {
   clientName: string;
   name: string;
   orderNumber: string;
+  profile?: string | null;
+  /** ADR 0104: an order BDT added. */
+  bdt?: boolean;
   unread: number;
   /** Null while nobody has written on the project. */
   last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string } | null;
 };
 /** `unread` counts messages over every project; `archivedUnread` those of them in archived ones. */
-export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number };
+export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number; /** Running BDT orders the person sees, and their unread messages. */ bdt?: number; bdtUnread?: number };
 export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<OrdersTab, number> };
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
@@ -103,6 +106,8 @@ export type SalesOverview = {
 export type RailStep = { step: Step; label: string; by: string | null; state: 'done' | 'now' | 'todo' };
 /** GET /flow/projects/:projectId?orderId= : the order page's header, for anyone who may open the project. */
 export type OrderPage = OrderRow & {
+  /** ADR 0104: added by BDT. Its Operation side is BDT, and it has no team, checklist, QC, issues or meetings. */
+  bdt?: boolean;
   salesPerson: string | null;
   team: Unit | null;
   rail: RailStep[];
@@ -133,3 +138,8 @@ export type RestrictedWords = { words: string[] };
 
 /** GET /shifts/profile-search?q= (at least 5 letters, at most 5 answers). Only profiles the caller may take. */
 export type ProfileHit = { id: string; name: string; state: 'FREE' | 'MINE' | 'TAKEN' };
+
+/** POST /work/bdt/orders (BDT and Super Admin). */
+export type BdtOrderInput = { profileId: string; clientName: string; orderId: string; amount: number; documentUrl?: string };
+/** GET /work/bdt/log (Super Admin): what stays of a BDT order after it is removed, 30 days after delivery. */
+export type BdtLogRow = { id: string; orderNumber: string | null; client: string | null; profile: string | null; addedBy: string | null; addedAt: string; state: 'WIP' | 'DELIVERED' | 'REMOVED' };

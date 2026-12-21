@@ -26,6 +26,8 @@ const PILLS: Record<Side, Pill[]> = {
   OPERATION: ['MESSAGE', 'DRAFT', 'DELIVERY', 'REQUEST_INFO', 'MEETING'],
   SALES: ['MESSAGE', 'ISSUE', 'MEETING'],
 };
+/** ADR 0104: a BDT order has two things to send, an update and the Delivery; Sales only writes back. */
+const BDT_PILLS: Record<Side, Pill[]> = { OPERATION: ['MESSAGE', 'DELIVERY'], SALES: ['MESSAGE'] };
 const label = (p: Pill) => (p === 'ISSUE' ? 'Issue' : p === 'REQUEST_INFO' ? 'Ask Sales' : PICKER_LABEL[p]);
 const PLACEHOLDER: Partial<Record<PickerType, string>> = {
   REQUEST_INFO: 'What do you need to know from Sales?',
@@ -140,6 +142,8 @@ export type ComposerProps = {
   side: Side;
   /** A Lead or Manager: their Delivery goes straight to Sales. */
   lead: boolean;
+  /** ADR 0104: an order of BDT. */
+  bdt?: boolean;
   orderId: string;
   client: string;
   /** Never read as a phone number. */
@@ -156,7 +160,7 @@ export type ComposerProps = {
   loadPeople: () => Promise<MeetingPerson[]>;
 };
 
-export function OrderComposer({ side, lead, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
+export function OrderComposer({ side, lead, bdt = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
   const [text, setText] = useState(seed && !forClient(seed.type) ? seed.text : '');
   const [attached, setAttached] = useState<File[]>(files ?? []);
@@ -214,7 +218,9 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
   const hasSomething = longEnough(text) || attached.length > 0;
   const enough = type === 'MEETING' ? textOk && meeting.time !== '' : type === 'DAILY_LOG' ? longEnough(text) : textOk && hasSomething;
   const canSend = enough && !sending && !busy;
-  const pills: Pill[] = PILLS[side].includes(type) ? PILLS[side] : [...PILLS[side], type];
+  const own = (bdt ? BDT_PILLS : PILLS)[side];
+  const pills: Pill[] = own.includes(type) ? own : [...own, type];
+  const other = side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
 
   const add = (list: File[]) => {
     const { ok, rejected } = filterFiles(list);
@@ -293,11 +299,11 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
                   p === type ? 'border-pine bg-pine text-white' : 'border-line bg-paper text-ink-2 hover:text-ink',
                 )}
               >
-                {label(p)}
+                {bdt && side === 'OPERATION' && p === 'MESSAGE' ? 'Send update' : label(p)}
               </button>
             ))}
           </div>
-          {phrases.length > 0 && <RowMenu label="Quick reply" text="Quick reply" disabled={busy} items={phrases.map((p) => ({ label: p.text, onSelect: () => onQuick(p) }))} />}
+          {phrases.length > 0 && !bdt && <RowMenu label="Quick reply" text="Quick reply" disabled={busy} items={phrases.map((p) => ({ label: p.text, onSelect: () => onQuick(p) }))} />}
         </div>
         {type === 'DAILY_LOG' && <ProgressSlider value={progress} onChange={setProgress} />}
         {type === 'MEETING' && <MeetingFields value={meeting} onChange={setMeeting} people={people} />}
@@ -309,7 +315,7 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-label={type === 'MESSAGE' ? 'Message' : `${label(type)} text`}
-            placeholder={PLACEHOLDER[type] ?? `Write to ${side === 'OPERATION' ? 'Sales' : 'Operation'}`}
+            placeholder={PLACEHOLDER[type] ?? `Write to ${other}`}
             className={cn(AREA, 'field-sizing-content max-h-64 min-h-[112px] flex-1')}
           />
           <Button type="button" disabled={!canSend} onClick={() => void send()}>
@@ -330,7 +336,8 @@ export function OrderComposer({ side, lead, orderId, client, orderNumbers, phras
           type={writing}
           orderId={orderId}
           client={client}
-          lead={lead}
+          lead={lead || bdt}
+          bdt={bdt}
           orderNumbers={orderNumbers}
           draft={kept[writing]}
           onDraft={(patch) => keep(writing, (c) => ({ ...c, ...patch }))}
@@ -366,6 +373,7 @@ function ClientDialog({
   orderId,
   client,
   lead,
+  bdt,
   orderNumbers,
   draft,
   onDraft,
@@ -376,6 +384,8 @@ function ClientDialog({
   orderId: string;
   client: string;
   lead: boolean;
+  /** No required files on a BDT order. */
+  bdt: boolean;
   orderNumbers: string[];
   draft: ClientText;
   onDraft: (patch: Partial<ClientText>) => void;
@@ -383,13 +393,14 @@ function ClientDialog({
   onClose: (sent: boolean) => void;
 }) {
   const delivery = type === 'DELIVERY';
-  const files = useOrderFiles(delivery ? orderId : null);
+  const needsFiles = delivery && !bdt;
+  const files = useOrderFiles(needsFiles ? orderId : null);
   const check = useWordCheck(draft.text, orderNumbers, true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const missing = delivery ? (files.data?.missing ?? 0) : 0;
+  const missing = needsFiles ? (files.data?.missing ?? 0) : 0;
   // When the list cannot be read the server still checks the files, so only a known gap (or a list on its way) holds it.
-  const held = delivery && (missing > 0 || files.isPending);
+  const held = needsFiles && (missing > 0 || files.isPending);
   // A Draft may be only a picture.
   const enough = longEnough(draft.text) || (!delivery && !draft.text.trim() && draft.files.length > 0);
   const canSend = enough && !held && !sending;
@@ -430,7 +441,7 @@ function ClientDialog({
           }
         }}
       >
-        {delivery && (
+        {needsFiles && (
           <div className="mb-4">
             <h3 className="text-sm font-semibold text-ink">Required files</h3>
             <OrderFileList orderId={orderId} />
@@ -446,7 +457,7 @@ function ClientDialog({
           Add images or PDFs to the message
         </div>
         <Attached files={draft.files} onRemove={(i) => onDraft({ files: draft.files.filter((_, j) => j !== i) })} />
-        <ReadyTick value={draft.ready} onChange={(ready) => onDraft({ ready })} />
+        {!bdt && <ReadyTick value={draft.ready} onChange={(ready) => onDraft({ ready })} />}
         {error && (
           <p role="alert" className="mt-2 text-sm text-late">
             {error}

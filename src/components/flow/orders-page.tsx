@@ -13,6 +13,7 @@ import { orderPath } from '@/lib/flow/old-links';
 import { isSales, useFlowRole } from '@/lib/flow/role';
 import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
 import type { FlowRole, OrdersTab } from '@/lib/flow/types';
+import { AddOrderDialog } from './add-order';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
@@ -21,6 +22,9 @@ import { Box, EmptyState, OrdersTable, PageHead, Tabs, statusLabel, type Choice 
 const TAB_LABEL: Record<OrdersTab, string> = { open: 'Open', overdue: 'Overdue', soon: 'Due in 3 days', issues: 'With issues', delivered: 'Delivered', all: 'All' };
 const TAB_ORDER: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'all'];
 
+/** ADR 0104: BDT orders have no due date and no issues. */
+const BDT_TAB_ORDER: OrdersTab[] = ['open', 'delivered'];
+
 /** Sales and the Super Admin start an order by hand, from the KAM sheet. */
 export const mayStartOrder = (role: FlowRole): boolean => isSales(role) || role === 'SUPER_ADMIN';
 
@@ -28,6 +32,7 @@ function Orders() {
   const router = useRouter();
   const { role } = useFlowRole();
   const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const toast = useToast();
   const open = (id: string) => router.push(orderPath(id));
@@ -42,7 +47,7 @@ function Orders() {
   const lines = useOverview({ enabled: role === 'SUPER_ADMIN' || role === 'VIEWER' || role.startsWith('OPS_') }).data?.serviceLines ?? [];
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
-  const tabs: Choice<OrdersTab>[] = TAB_ORDER.map((t) => ({ value: t, label: TAB_LABEL[t], count: meta?.tabs?.[t] }));
+  const tabs: Choice<OrdersTab>[] = (role === 'BDT' ? BDT_TAB_ORDER : TAB_ORDER).map((t) => ({ value: t, label: role === 'BDT' && t === 'open' ? 'Active' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
   const narrowed = [query.status && statusLabel(query.status), query.teamId && 'one team', query.assigneeId && 'one person'].filter(Boolean) as string[];
 
   return (
@@ -51,6 +56,11 @@ function Orders() {
         {mayStartOrder(role) && (
           <Button type="button" variant="outline" onClick={() => setImporting(true)}>
             New order
+          </Button>
+        )}
+        {role === 'BDT' && (
+          <Button type="button" onClick={() => setAdding(true)}>
+            Add order
           </Button>
         )}
       </PageHead>
@@ -97,6 +107,7 @@ function Orders() {
           <Pager meta={meta} onPage={(page) => router.push(ordersHref({ ...query, page }))} />
         </div>
       )}
+      {adding && <AddOrderDialog onClose={() => setAdding(false)} />}
       {importing && (
         <KamImportDialog
           onClose={() => setImporting(false)}

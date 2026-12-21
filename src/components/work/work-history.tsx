@@ -6,7 +6,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { avatarTint, Chip } from '@/components/ui/display';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
 import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { cn } from '@/lib/utils';
@@ -48,11 +48,19 @@ const TEXT = 'whitespace-pre-wrap text-sm leading-[1.45] text-chat-text';
 const META_ROOM = 78;
 const META = 'flex items-center gap-1.5 text-xs leading-none whitespace-nowrap text-bubble-meta';
 
+/** ADR 0104: a BDT order runs between Sales and BDT, so its Operation side reads "BDT". The order page sets it. */
+export const OpsName = createContext<string>(SIDE_NAME.OPERATION);
+const useSideName = () => {
+  const ops = useContext(OpsName);
+  return (side: Side): string => (side === 'OPERATION' ? ops : SIDE_NAME[side]);
+};
+
 /** The sender's first name in their side's colour, then the side in grey. */
 function SenderName({ item }: { item: Item }) {
+  const sideName = useSideName();
   return (
     <p className={cn('text-xs leading-[1.4] font-medium', NAME_INK[item.fromSide])}>
-      {firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {SIDE_NAME[item.fromSide]}</span>
+      {firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {sideName(item.fromSide)}</span>
     </p>
   );
 }
@@ -341,6 +349,10 @@ export function useDownloadUrl(key: string) {
   });
 }
 
+/** ADR 0104: old screenshots and PDFs are removed after a while; the server then answers 410. */
+export const notKept = (e: unknown): boolean => e instanceof ApiError && e.status === 410;
+const NOT_KEPT = 'No longer kept';
+
 function formatSize(n: number) {
   if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -349,6 +361,17 @@ function formatSize(n: number) {
 function Attachment({ a }: { a: AttachmentT }) {
   const isImage = a.contentType.startsWith('image/');
   const q = useDownloadUrl(a.key);
+  if (notKept(q.error)) {
+    return (
+      <span className="flex h-10 w-[220px] max-w-full items-center gap-2 rounded-lg bg-surface px-2.5 text-left">
+        <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-3" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm text-ink-2">{a.name}</span>
+          <span className="block text-xs text-ink-3">{NOT_KEPT}</span>
+        </span>
+      </span>
+    );
+  }
   if (!isImage) {
     return (
       <button
@@ -386,19 +409,21 @@ function Attachment({ a }: { a: AttachmentT }) {
 /** ADR 0103: "Sent by X, 4:41 PM · View proof". The proof is closed until clicked: a picture opens here, a PDF in its own tab. */
 function SentLine({ by, at, proof }: { by: string; at: string; proof: ProofFile | null }) {
   const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState(false);
   const image = !!proof?.contentType.startsWith('image/');
   return (
     <div data-reply="SENT_TO_CLIENT" className="max-w-full">
       <LogLine>
         Sent by {by}, {clock(at)}
-        {proof && (
+        {proof && gone && ` · ${NOT_KEPT}`}
+        {proof && !gone && (
           <>
             {' · '}
             <button
               type="button"
               aria-expanded={image ? open : undefined}
               title={proof.name}
-              onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key))}
+              onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key).catch((e: unknown) => setGone(notKept(e))))}
               className="font-medium text-link underline"
             >
               {!image ? 'Open proof (PDF)' : open ? 'Hide proof' : 'View proof'}
@@ -508,6 +533,7 @@ export function ItemBubble({
   }, [focused]);
   const mine = item.mine;
   const turnHere = useSlot(item.id);
+  const sideName = useSideName();
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
   const proof = sentProofOf(events);
@@ -618,8 +644,8 @@ export function ItemBubble({
               Take over
             </button>
           )}
-          {notOpened && <LogLine>Not opened by {SIDE_NAME[otherSide(item.fromSide)]} yet</LogLine>}
-          {seen && <LogLine>Seen by {SIDE_NAME[otherSide(item.fromSide)]}</LogLine>}
+          {notOpened && <LogLine>Not opened by {sideName(otherSide(item.fromSide))} yet</LogLine>}
+          {seen && <LogLine>Seen by {sideName(otherSide(item.fromSide))}</LogLine>}
         </div>
       )}
     </div>
@@ -627,14 +653,14 @@ export function ItemBubble({
 }
 
 /** ADR 0058: "Portal Bot · Instruction Sheet: <link>" on a project imported from KAM. Notifies nobody. */
-export function PortalBotBubble({ url, at }: { url: string; at: string }) {
+export function PortalBotBubble({ url, at, label = 'Instruction Sheet' }: { url: string; at: string; /** ADR 0104: a BDT order's link has its own name. */ label?: string }) {
   return (
     <div className="mt-3 flex w-full items-start">
       <div className={ROW}>
         <Avatar name="Portal Bot" letter="P" />
         <div className={cn(shape(false, true), BUBBLE.theirs)}>
           <p className={TEXT}>
-            <span className="font-medium text-ink-2">Portal Bot</span> · Instruction Sheet:{' '}
+            <span className="font-medium text-ink-2">Portal Bot</span> · {label}:{' '}
             <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
               {url}
             </a>
@@ -709,7 +735,7 @@ export function History({ view, focusId, actions }: { view: ProjectView; focusId
               <SystemLine icon={NOTE_ICON[t.tone]}>{t.text}</SystemLine>
             </div>
           );
-        if (t.kind === 'bot') return <PortalBotBubble key={t.key} url={t.url} at={t.at} />;
+        if (t.kind === 'bot') return <PortalBotBubble key={t.key} url={t.url} at={t.at} label={t.label} />;
         if (t.item.kind === 'QUICK_UPDATE') return <QuickBubble key={t.key} item={t.item} first={t.first} actions={actions} />;
         return (
           <ItemBubble

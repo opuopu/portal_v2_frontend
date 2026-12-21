@@ -4,7 +4,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api';
 import { SHIFT_KEY } from '@/lib/shifts';
 import { FLOW_KEY, MESSAGES_KEY, invalidateFlow } from './keys';
+import type { PageMeta } from '@/lib/ops/types';
 import type {
+  BdtLogRow,
+  BdtOrderInput,
   Checklist,
   ConversationRow,
   MessagesMeta,
@@ -59,12 +62,39 @@ export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) 
   });
 
 /** The conversations of the Messages page, the newest message first. */
-export const useConversations = (query: { tab: MessagesTab; q?: string; page: number; limit: number }) =>
+export const useConversations = (query: { tab: MessagesTab; q?: string; /** ADR 0104: only running BDT orders. */ bdt?: '1'; profileId?: string; page: number; limit: number }) =>
   useQuery({
     queryKey: [...MESSAGES_KEY, query],
     queryFn: async () => {
       const r = await api.requestFull<ConversationRow[], MessagesMeta>(`/work/messages${queryOf(query)}`);
       return { rows: r.data, meta: r.meta };
+    },
+    placeholderData: keepPreviousData,
+  });
+
+// ───────────── BDT (ADR 0104) ─────────────
+
+export const useBdtProfiles = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: ['bdt', 'profiles'], queryFn: () => api.request<Unit[]>('/work/bdt/profiles'), enabled });
+
+export function useAddBdtOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BdtOrderInput) => api.request<{ projectId: string; orderId: string }>('/work/bdt/orders', { method: 'POST', body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+      void qc.invalidateQueries({ queryKey: ['bdt', 'log'] });
+      invalidateFlow(qc);
+    },
+  });
+}
+
+export const useBdtLog = (page: number, limit: number) =>
+  useQuery({
+    queryKey: ['bdt', 'log', page, limit],
+    queryFn: async () => {
+      const r = await api.requestFull<{ items: BdtLogRow[] }, PageMeta>(`/work/bdt/log${queryOf({ page, limit })}`);
+      return { rows: r.data.items, meta: r.meta };
     },
     placeholderData: keepPreviousData,
   });

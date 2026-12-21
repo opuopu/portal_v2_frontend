@@ -29,7 +29,8 @@ const MENU: Record<FlowRole, Entry[]> = {
   OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, MESSAGES, ISSUES, MEETINGS],
   SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS],
   SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES],
-  BDT: [PROFILES],
+  // ADR 0104: BDT adds its orders on Orders and writes with Sales in Messages.
+  BDT: [ORDERS, MESSAGES],
   NONE: [DASHBOARD],
 };
 

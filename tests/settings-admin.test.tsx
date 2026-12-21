@@ -126,10 +126,10 @@ describe('settings access', () => {
     expect(h.replace).toHaveBeenCalledWith('/dashboard');
     expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
   });
-  it('sends BDT to Profiles', () => {
+  it('sends BDT to Orders', () => {
     h.role = 'BDT';
     wrap(<SettingsPage />);
-    expect(h.replace).toHaveBeenCalledWith('/profiles');
+    expect(h.replace).toHaveBeenCalledWith('/orders');
   });
 });
 

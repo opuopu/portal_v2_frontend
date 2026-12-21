@@ -219,8 +219,13 @@ describe('My shift', () => {
 });
 
 describe('Profiles', () => {
-  it.each(['SUPER_ADMIN', 'BDT'] as FlowRole[])('%s gets the manage page without tabs', (role) => {
-    show(<FlowProfilesPage />, role);
+  it('BDT has no Profiles page (ADR 0104)', async () => {
+    show(<FlowProfilesPage />, 'BDT');
+    await waitFor(() => expect(s.replace).toHaveBeenCalledWith('/orders'));
+  });
+
+  it('the Super Admin gets the manage page without tabs', () => {
+    show(<FlowProfilesPage />, 'SUPER_ADMIN');
     expect(screen.getByText('manage page')).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
   });

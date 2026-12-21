@@ -8,12 +8,12 @@ import { Skeleton } from '@/components/ui/feedback';
 import { homePath, useFlowRole } from '@/lib/flow/role';
 import { Tabs } from './parts';
 
-/** /profiles: Super Admin and BDT manage every profile; a Sales Leader has the live board and the manage page. Nobody else has this page. */
+/** /profiles: the Super Admin manages every profile; a Sales Leader has the live board and the manage page. Nobody else has this page. */
 export function FlowProfilesPage() {
   const { role, loading } = useFlowRole();
   const router = useRouter();
   const [tab, setTab] = useState<'board' | 'manage'>('board');
-  const manages = role === 'SUPER_ADMIN' || role === 'BDT';
+  const manages = role === 'SUPER_ADMIN';
   const leader = role === 'SALES_LEADER';
   useEffect(() => {
     if (!loading && !manages && !leader) router.replace(homePath(role));

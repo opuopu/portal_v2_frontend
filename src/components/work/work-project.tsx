@@ -506,7 +506,7 @@ export function ProjectPane({
     // (a closed project reopened by my message, or a new ticket, shows in Open without a reload).
     requestListSync();
     if (heldText) notify({ text: heldText });
-    else if (view?.mySide) notify({ text: `Sent to ${SIDE_NAME[otherSide(view.mySide)]}` });
+    else if (view?.mySide) notify({ text: `Sent to ${order?.bdt && view.mySide === 'SALES' ? 'BDT' : SIDE_NAME[otherSide(view.mySide)]}` });
   };
 
   const run = async (path: string, body: unknown, text: string) => {
