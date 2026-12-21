@@ -39,7 +39,7 @@ import { OrdersPage } from '../src/components/flow/orders-page';
 import { SettingsPage } from '../src/components/flow/settings-page';
 import { WordsTab } from '../src/components/flow/settings/words-tab';
 import { ordersHref, parseOrdersAddress } from '../src/components/flow/admin/orders-address';
-import { tasksToText, textToList, textToTasks } from '../src/components/flow/admin/text';
+import { textToList } from '../src/components/flow/admin/text';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -89,16 +89,7 @@ describe('who sees New order', () => {
   });
 });
 
-describe('project type checklist text', () => {
-  it('turns "Part: Task" lines into rows and back', () => {
-    const { tasks, bad } = textToTasks('Design: First sketches\n\n  Review : Check: colours \nno colon here');
-    expect(tasks).toEqual([
-      { part: 'Design', task: 'First sketches' },
-      { part: 'Review', task: 'Check: colours' },
-    ]);
-    expect(bad).toEqual([4]);
-    expect(textToTasks(tasksToText(tasks)).tasks).toEqual(tasks);
-  });
+describe('project type word lists', () => {
   it('cleans word lists', () => {
     expect(textToList('free\n Free \n\nbonus')).toEqual(['free', 'bonus']);
     expect(textToList('logo, brand', true)).toEqual(['logo', 'brand']);

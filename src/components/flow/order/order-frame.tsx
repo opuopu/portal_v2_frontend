@@ -331,7 +331,7 @@ export function OrderFrame(p: OrderFrameProps) {
               {order.can.confirmChecklist && (
                 <section aria-label="Checklist to confirm">
                   <button type="button" aria-expanded={checklistOpen} onClick={() => setChecklistOpen(!checklistOpen)} className="flex w-full items-center justify-between gap-3 text-left font-semibold">
-                    Confirm the checklist to start work
+                    Add the tasks to start work
                     <ChevronDown aria-hidden className={cn('h-4 w-4 text-ink-2', checklistOpen && 'rotate-180')} />
                   </button>
                   {/* Hidden, not removed: rows already changed stay as they are. */}

@@ -82,7 +82,7 @@ const order = (over: Partial<Order> = {}, can: Can = {}): Order => ({
   ...over,
 });
 
-const list = (over: Partial<Checklist> = {}): Checklist => ({ confirmedAt: null, confirmedBy: null, projectType: null, tasks: [], suggested: [], canConfirm: false, canEdit: false, ...over });
+const list = (over: Partial<Checklist> = {}): Checklist => ({ confirmedAt: null, confirmedBy: null, projectType: null, tasks: [], canConfirm: false, canEdit: false, ...over });
 
 type World = { order: Order | ApiError; side: Side; items: Item[]; files: OrderFiles; checklist: Checklist; lead: boolean; post: (path: string, body: unknown) => unknown };
 let world: World;
@@ -178,7 +178,7 @@ describe('order page', () => {
     open();
     expect(await pills()).toContain('Message');
     expect(screen.getByText('Please send the logo')).toBeTruthy();
-    expect(screen.queryByText('Confirm the checklist to start work')).toBeNull();
+    expect(screen.queryByText('Add the tasks to start work')).toBeNull();
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open order' }).getAttribute('href')).toBe('/orders/p1?order=o1');
     expect(request.mock.calls.some(([path]) => path === '/work/projects/p1')).toBe(true);
@@ -253,25 +253,31 @@ describe('order page', () => {
 
   it('on an overdue order any date ahead can be picked', async () => {
     world.order = { ...order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true }), dueAt: '2020-01-01T17:59:00.000Z', overdue: true };
-    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2099-01-05' }] });
+    world.checklist = list({ canConfirm: true });
     world.post = () => list({ confirmedAt: '2026-12-10T05:00:00.000Z', tasks: [] });
     openOrder();
     const form = await screen.findByRole('form', { name: 'Checklist' });
     expect(within(form).getByText(/The due date has passed, so pick new dates/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText('Part, row 1'), { target: { value: 'Home' } });
+    fireEvent.change(within(form).getByLabelText('Task, row 1'), { target: { value: 'Build the page' } });
     fireEvent.submit(form);
     await waitFor(() => expect(sent).toHaveLength(1));
   });
 
-  it('confirms the checklist, and refuses a date after the due date', async () => {
+  it('starts with one empty row and no suggestions; the member writes the tasks and confirms', async () => {
     world.order = order({ step: 'CHECKLIST', status: 'readyToStart' }, { confirmChecklist: true });
-    world.checklist = list({ canConfirm: true, suggested: [{ part: 'Home', task: 'Build the page', dueDate: '2026-12-31' }] });
+    world.checklist = list({ canConfirm: true });
     world.post = () => list({ confirmedAt: '2026-12-10T05:00:00.000Z', tasks: [] });
     openOrder();
     const form = await screen.findByRole('form', { name: 'Checklist' });
+    expect((within(form).getByLabelText('Task, row 1') as HTMLInputElement).value).toBe('');
+    expect(within(form).queryByLabelText('Task, row 2')).toBeNull();
+    fireEvent.submit(form);
+    expect((await within(form).findByRole('alert')).textContent).toContain('Fill in the part and the task');
+    fireEvent.change(within(form).getByLabelText('Part, row 1'), { target: { value: 'Home' } });
+    fireEvent.change(within(form).getByLabelText('Task, row 1'), { target: { value: 'Build the page' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Add a task' }));
     fireEvent.change(within(form).getByLabelText('Task, row 2'), { target: { value: 'Test the form' } });
-    fireEvent.submit(form);
-    expect((await within(form).findByRole('alert')).textContent).toContain('due date');
     expect(sent).toHaveLength(0);
     pickDate('Update date, row 1', 20);
     fireEvent.click(within(form).getByRole('button', { name: 'Update date, row 2' }));

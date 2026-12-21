@@ -127,8 +127,8 @@ export type OrderPage = OrderRow & {
 
 export type TaskDraft = { part: string; task: string; dueDate: string | null };
 export type OrderTask = TaskDraft & { id: string; doneAt: string | null; doneBy: string | null };
-/** GET /flow/orders/:orderId/checklist. Before it is confirmed `tasks` is empty and `suggested` is filled. */
-export type Checklist = { confirmedAt: string | null; confirmedBy: string | null; projectType: Unit | null; tasks: OrderTask[]; suggested: TaskDraft[]; canConfirm: boolean; canEdit: boolean };
+/** GET /flow/orders/:orderId/checklist. Before it is confirmed `tasks` is empty: the member writes the tasks (ADR 0108). */
+export type Checklist = { confirmedAt: string | null; confirmedBy: string | null; projectType: Unit | null; tasks: OrderTask[]; canConfirm: boolean; canEdit: boolean };
 /** POST /flow/orders/:orderId/checklist/confirm { tasks: TaskDraft[] } ; POST …/tasks TaskDraft ; DELETE …/tasks/:taskId ; POST …/tasks/:taskId/done { done: boolean }. Each answers Checklist. */
 
 /** GET /flow/orders/:orderId/files ; PUT …/files { label, url } or { label, key, name, contentType, size } ; DELETE …/files/:id. Each answers OrderFiles. */
