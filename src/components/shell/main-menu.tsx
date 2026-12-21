@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
+import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useOverview } from '@/lib/flow/api';
 import type { FlowRole } from '@/lib/flow/types';
@@ -16,13 +16,14 @@ const MESSAGES: Entry = { label: 'Messages', href: '/messages', icon: MessageSqu
 const ISSUES: Entry = { label: 'Issues', href: '/issues', icon: CircleAlert };
 const MEETINGS: Entry = { label: 'Meetings', href: '/meetings', icon: CalendarDays };
 const PROFILES: Entry = { label: 'Profiles', href: '/profiles', icon: UserRound };
+const BDT_LOG: Entry = { label: 'BDT', href: '/bdt', icon: Briefcase };
 const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', icon: ClipboardCheck };
 const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
 const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
 const MENU: Record<FlowRole, Entry[]> = {
-  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES, SETTINGS],
+  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, BDT_LOG, PROFILES, SETTINGS],
   VIEWER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_MANAGER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, MESSAGES, ISSUES, MEETINGS],

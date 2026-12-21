@@ -7,14 +7,13 @@ import { homePath, useFlowRole } from '@/lib/flow/role';
 import { PageLoading } from './admin/states';
 import { PageHead, Segmented, Tabs, type Choice } from './parts';
 import { DirtyContext, LEAVE_TEXT } from './settings/dirty';
-import { BdtTab } from './settings/bdt-tab';
 import { KamTab } from './settings/kam-tab';
 import { PeopleTab } from './settings/people-tab';
 import { TypesTab } from './settings/types-tab';
 import { UnitsTab } from './settings/units-tab';
 import { WordsTab } from './settings/words-tab';
 
-export type SettingsTab = 'people' | 'lines' | 'teams' | 'types' | 'words' | 'sheet' | 'shifts' | 'bdt';
+export type SettingsTab = 'people' | 'lines' | 'teams' | 'types' | 'words' | 'sheet' | 'shifts';
 export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'people', label: 'People' },
   { value: 'lines', label: 'Service lines' },
@@ -23,7 +22,6 @@ export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'words', label: 'Restricted words' },
   { value: 'sheet', label: 'KAM sheet' },
   { value: 'shifts', label: 'Shifts' },
-  { value: 'bdt', label: 'BDT log' },
 ];
 const isTab = (v: string | null): v is SettingsTab => SETTINGS_TABS.some((t) => t.value === v);
 
@@ -77,7 +75,6 @@ function Settings() {
       {current === 'words' && <WordsTab />}
       {current === 'sheet' && <KamTab />}
       {current === 'shifts' && <ShiftTimes />}
-      {current === 'bdt' && <BdtTab />}
     </DirtyContext.Provider>
   );
 }

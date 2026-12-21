@@ -144,4 +144,5 @@ export type ProfileHit = { id: string; name: string; state: 'FREE' | 'MINE' | 'T
 /** POST /work/bdt/orders (BDT and Super Admin). */
 export type BdtOrderInput = { profileId: string; clientName: string; orderId: string; amount: number; documentUrl?: string };
 /** GET /work/bdt/log (Super Admin): what stays of a BDT order after it is removed, 30 days after delivery. */
-export type BdtLogRow = { id: string; orderNumber: string | null; client: string | null; profile: string | null; addedBy: string | null; addedAt: string; state: 'WIP' | 'DELIVERED' | 'REMOVED' };
+/** `orderId` is the order the line is about; it is gone when the state is REMOVED or DELETED. */
+export type BdtLogRow = { id: string; orderId: string; orderNumber: string | null; client: string | null; profile: string | null; addedBy: string | null; addedAt: string; state: 'WIP' | 'DELIVERED' | 'REMOVED' | 'DELETED' };

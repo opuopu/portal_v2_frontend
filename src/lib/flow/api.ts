@@ -89,6 +89,19 @@ export function useAddBdtOrder() {
   });
 }
 
+/** The Super Admin deletes a wrong BDT order, with its messages and files. */
+export function useDeleteBdtOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => api.request<null>(`/work/bdt/orders/${enc(orderId)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+      void qc.invalidateQueries({ queryKey: ['bdt', 'log'] });
+      invalidateFlow(qc);
+    },
+  });
+}
+
 /** The filters of BDT orders; `from` and `to` are whole days (YYYY-MM-DD), both included. */
 export type BdtFilter = { q?: string; profileId?: string; from?: string; to?: string };
 export const useBdtLog = (page: number, limit: number, filter: BdtFilter = {}) =>
