@@ -161,7 +161,7 @@ const REPLY_HOWS: readonly string[] = ['ACKNOWLEDGED', 'DONE', 'SENT_TO_CLIENT']
 export const sentProofOf = (events: Pick<WorkEvent, 'type' | 'meta'>[]): ProofFile | null => {
   for (const e of [...events].reverse()) {
     const p = e.meta?.proof as Partial<ProofFile> | undefined;
-    if (e.type === 'TURN_CLEARED' && e.meta?.how === 'SENT_TO_CLIENT' && p?.key && p.name && p.contentType) return { key: p.key, name: p.name, contentType: p.contentType, size: p.size ?? 0 };
+    if (e.type === 'TURN_CLEARED' && e.meta?.how === 'SENT_TO_CLIENT' && p?.key && p.name && p.contentType) return { key: p.key, name: p.name, contentType: p.contentType, size: p.size ?? 0, ...(p.removed ? { removed: true } : {}) };
   }
   return null;
 };

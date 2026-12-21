@@ -409,7 +409,8 @@ function Attachment({ a }: { a: AttachmentT }) {
 /** ADR 0103: "Sent by X, 4:41 PM · View proof". The proof is closed until clicked: a picture opens here, a PDF in its own tab. */
 function SentLine({ by, at, proof }: { by: string; at: string; proof: ProofFile | null }) {
   const [open, setOpen] = useState(false);
-  const [gone, setGone] = useState(false);
+  const [missing, setGone] = useState(false);
+  const gone = missing || !!proof?.removed;
   const image = !!proof?.contentType.startsWith('image/');
   return (
     <div data-reply="SENT_TO_CLIENT" className="max-w-full">
