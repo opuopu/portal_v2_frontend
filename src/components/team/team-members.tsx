@@ -69,9 +69,8 @@ export function AddTeamMember({ team, primary, startOpen, onClose }: { team: Org
   const [email, setEmail] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [designationId, setDesignationId] = useState('');
-  const bdt = team.type === 'DEPARTMENT' && team.departmentKind === 'BDT';
-  // Sales and Operation as departments have no leader; their teams and sub-departments do.
-  const leaderLabel = team.canAppointHead && (team.type !== 'DEPARTMENT' || bdt) ? (bdt ? 'Leader' : HEAD_LABEL[team.type]) : null;
+  // A department (Sales, Operation, BDT) has no leader; its teams and sub-departments do.
+  const leaderLabel = team.canAppointHead && team.type !== 'DEPARTMENT' ? HEAD_LABEL[team.type] : null;
   const [leads, setLeads] = useState(false);
   const current = leadersOf(team);
   const [result, setResult] = useState<{ name: string; employeeId: string; value: TempPassword } | null>(null);
@@ -81,7 +80,7 @@ export function AddTeamMember({ team, primary, startOpen, onClose }: { team: Org
     mutationFn: () =>
       api.request<{ user: { fullName?: string }; temporaryPassword: string; tempPasswordExpiresAt: string }>(`/teams/${team.id}/members`, {
         method: 'POST',
-        body: { fullName: fullName.trim(), ...(email.trim() ? { email: email.trim() } : {}), employeeId: employeeId.trim(), ...(designationId ? { designationId } : {}), ...(leads && leaderLabel ? { position: bdt ? 'MANAGER' : 'HEAD' } : {}) },
+        body: { fullName: fullName.trim(), ...(email.trim() ? { email: email.trim() } : {}), employeeId: employeeId.trim(), ...(designationId ? { designationId } : {}), ...(leads && leaderLabel ? { position: 'HEAD' } : {}) },
       }),
     onSuccess: (data) => {
       setResult({ name: data.user?.fullName ?? fullName.trim(), employeeId: employeeId.trim(), value: data });

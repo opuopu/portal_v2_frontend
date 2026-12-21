@@ -430,7 +430,7 @@ export const isChatNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
   e.type === 'ISSUE_RAISED' || e.type === 'ORDER_ADDED' || (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED');
 
 /** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
-export const portalBotText = (url: string) => `Portal Bot · Instruction Sheet: ${url}`;
+export const portalBotText = (url: string, label = 'Instruction Sheet') => `Portal Bot · ${label}: ${url}`;
 
 /** "IN_PROGRESS" as "In progress", for a value the log has no own words for. */
 const plainWords = (v: string): string => (v ? v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') : '');
@@ -483,7 +483,7 @@ const otherLogText = (e: WorkEvent): string => {
 const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
 /** One Full log row: what the person did, in plain words. */
 export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
-  if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'));
+  if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'), metaStr(e, 'label') || undefined);
   const note = noteFor(e);
   if (note) return withoutClock(note.text);
   const kind = item ? KIND_LABEL[item.kind].toLowerCase() : 'an item';
@@ -506,12 +506,12 @@ export type TimelineEntry =
   | { kind: 'date'; key: string; label: string }
   | { kind: 'note'; key: string; text: string; tone: NoteTone }
   /** ADR 0058: a Portal Bot bubble with the Instruction Sheet link (event INSTRUCTION_SHEET, no actor). */
-  | { kind: 'bot'; key: string; url: string; at: string }
+  | { kind: 'bot'; key: string; url: string; label?: string; at: string }
   | { kind: 'item'; key: string; item: Item; first: boolean };
 
 /** Items and notes in time order, with a date separator per day. Items of one person in a row stack as a run. */
 export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntry[] => {
-  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; bot?: { key: string; url: string }; item?: Item };
+  type Row = { at: string; note?: { key: string; text: string; tone: NoteTone }; bot?: { key: string; url: string; label?: string }; item?: Item };
   const rows: Row[] = [];
   for (const i of view.items) rows.push({ at: i.createdAt, item: i });
   for (const e of view.events) {
@@ -519,7 +519,7 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
     if (e.itemId !== null && !isTicketNote(e)) continue;
     if (e.type === 'INSTRUCTION_SHEET') {
       const url = metaStr(e, 'url');
-      if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url } });
+      if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url, label: metaStr(e, 'label') || undefined } });
       continue;
     }
     const n = isChatNote(e) ? noteFor(e) : null;

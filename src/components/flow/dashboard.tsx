@@ -9,7 +9,7 @@ import { OpsLeaderDashboard, OpsManagerDashboard, OpsMemberDashboard } from './o
 import { EmptyState } from './parts';
 import { SalesDashboard } from './sales-screens';
 
-/** /dashboard: one address, one screen per role. BDT has no dashboard and goes to Profiles. */
+/** /dashboard: one address, one screen per role. BDT has no dashboard and goes to Orders. */
 export function DashboardScreen() {
   const { role, loading } = useFlowRole();
   const router = useRouter();

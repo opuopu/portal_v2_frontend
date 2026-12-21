@@ -13,6 +13,8 @@ import { orderPath } from '@/lib/flow/old-links';
 import { isSales, useFlowRole } from '@/lib/flow/role';
 import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
 import type { FlowRole, OrdersTab } from '@/lib/flow/types';
+import { AddOrderDialog } from './add-order';
+import { BdtFilters, BdtOrdersTable } from './bdt-orders';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
@@ -21,13 +23,18 @@ import { Box, EmptyState, OrdersTable, PageHead, Tabs, statusLabel, type Choice 
 const TAB_LABEL: Record<OrdersTab, string> = { open: 'Open', overdue: 'Overdue', soon: 'Due in 3 days', issues: 'With issues', delivered: 'Delivered', all: 'All' };
 const TAB_ORDER: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'all'];
 
+/** ADR 0104: BDT orders have no due date and no issues. */
+const BDT_TAB_ORDER: OrdersTab[] = ['open', 'delivered'];
+
 /** Sales and the Super Admin start an order by hand, from the KAM sheet. */
 export const mayStartOrder = (role: FlowRole): boolean => isSales(role) || role === 'SUPER_ADMIN';
 
 function Orders() {
   const router = useRouter();
   const { role } = useFlowRole();
+  const bdt = role === 'BDT';
   const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const toast = useToast();
   const open = (id: string) => router.push(orderPath(id));
@@ -42,7 +49,7 @@ function Orders() {
   const lines = useOverview({ enabled: role === 'SUPER_ADMIN' || role === 'VIEWER' || role.startsWith('OPS_') }).data?.serviceLines ?? [];
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
-  const tabs: Choice<OrdersTab>[] = TAB_ORDER.map((t) => ({ value: t, label: TAB_LABEL[t], count: meta?.tabs?.[t] }));
+  const tabs: Choice<OrdersTab>[] = (bdt ? BDT_TAB_ORDER : TAB_ORDER).map((t) => ({ value: t, label: bdt && t === 'open' ? 'WIP' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
   const narrowed = [query.status && statusLabel(query.status), query.teamId && 'one team', query.assigneeId && 'one person'].filter(Boolean) as string[];
 
   return (
@@ -53,8 +60,14 @@ function Orders() {
             New order
           </Button>
         )}
+        {bdt && (
+          <Button type="button" onClick={() => setAdding(true)}>
+            Add order
+          </Button>
+        )}
       </PageHead>
       <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
+      {bdt && <BdtFilters query={query} onChange={(patch) => router.replace(ordersHref({ ...query, page: undefined, ...patch }))} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {lines.length > 0 && (
           <Select aria-label="Service line" className="w-64 max-w-full" value={query.serviceLineId ?? ''} onChange={(e) => go({ serviceLineId: e.target.value || undefined })}>
@@ -75,7 +88,7 @@ function Orders() {
           </p>
         )}
       </div>
-      {query.q && (
+      {query.q && !bdt && (
         <p className="mb-4 text-ink-2">
           Results for &ldquo;{query.q}&rdquo; ·{' '}
           <Link href={ordersHref({ ...query, q: undefined, page: undefined })} className="f-link">
@@ -88,15 +101,16 @@ function Orders() {
       ) : list.isError && !list.data ? (
         <PageError text="The orders could not be loaded." onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState page icon={Search} title="No orders here" text={query.q ? 'Try another word, or clear the search.' : 'Nothing matches this list yet.'} />
+        <EmptyState page icon={Search} title="No orders here" text={bdt && (query.q || query.profileId || query.from || query.to) ? 'Try another word, or clear the filters.' : query.q ? 'Try another word, or clear the search.' : 'Nothing matches this list yet.'} />
       ) : (
         <div aria-busy={list.isPlaceholderData} className={list.isPlaceholderData ? 'opacity-60' : undefined}>
           <Box>
-            <OrdersTable rows={rows} />
+            {bdt ? <BdtOrdersTable rows={rows} /> : <OrdersTable rows={rows} />}
           </Box>
           <Pager meta={meta} onPage={(page) => router.push(ordersHref({ ...query, page }))} />
         </div>
       )}
+      {adding && <AddOrderDialog onClose={() => setAdding(false)} />}
       {importing && (
         <KamImportDialog
           onClose={() => setImporting(false)}

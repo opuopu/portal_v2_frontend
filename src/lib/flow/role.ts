@@ -38,7 +38,7 @@ export function flowRole(access: Access | undefined): FlowRole {
 }
 
 /** Where login lands. */
-export const homePath = (role: FlowRole): string => (role === 'BDT' ? '/profiles' : '/dashboard');
+export const homePath = (role: FlowRole): string => (role === 'BDT' ? '/orders' : '/dashboard');
 
 export const isSales = (role: FlowRole): boolean => role === 'SALES_LEADER' || role === 'SALES_MEMBER';
 

@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Archive, MessageSquare } from 'lucide-react';
+import { Archive, Briefcase, MessageSquare } from 'lucide-react';
 import { Pager } from '@/components/pager';
+import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
-import { useConversations } from '@/lib/flow/api';
+import { useBdtProfiles, useConversations } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
+import { isSales, useFlowRole } from '@/lib/flow/role';
 import type { ConversationRow, MessagesTab } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
@@ -20,6 +22,7 @@ import { EmptyState } from './parts';
 
 const LIMIT = 20;
 const SIDE = { OPERATION: 'Operation', SALES: 'Sales' } as const;
+const FILTER_BTN = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium focus-visible:outline-[3px] focus-visible:outline-amber';
 
 /** One conversation: the client, who wrote last and what, and how many messages are unread. */
 function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
@@ -41,10 +44,15 @@ function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
             </b>
             {c.last && <span className="shrink-0 text-[12px] whitespace-nowrap text-ink-2">{niceWhen(c.last.at)}</span>}
           </span>
-          {c.orderNumber !== name && <small className="f-small block truncate">{c.orderNumber}</small>}
+          {(c.orderNumber !== name || c.bdt) && (
+            <small className="f-small block truncate">
+              {c.bdt && <b className="font-semibold text-link">BDT </b>}
+              {[c.orderNumber !== name && c.orderNumber, c.bdt && c.profile].filter(Boolean).join(' · ')}
+            </small>
+          )}
           <span className="flex items-center gap-2">
             <span className={cn('min-w-0 flex-1 truncate text-sm', fresh ? 'text-ink' : 'text-ink-2')}>
-              {c.last ? `${c.last.mine ? 'You' : `${c.last.byName} (${SIDE[c.last.side]})`}: ${c.last.text}` : 'No messages yet'}
+              {c.last ? `${c.last.mine ? 'You' : `${c.last.byName} (${c.bdt && c.last.side === 'OPERATION' ? 'BDT' : SIDE[c.last.side]})`}: ${c.last.text}` : 'No messages yet'}
             </span>
             {fresh && (
               <span aria-label={`${c.unread} unread`} className="min-w-[21px] shrink-0 rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
@@ -68,6 +76,13 @@ export function MessagesPage() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  // ADR 0104: Sales and the Super Admin can show only the running BDT orders; BDT, which has no others, picks a profile.
+  const { role } = useFlowRole();
+  const isBdt = role === 'BDT';
+  const picksBdt = isSales(role) || role === 'SUPER_ADMIN' || role === 'VIEWER';
+  const [onlyBdt, setOnlyBdt] = useState(false);
+  const [profileId, setProfileId] = useState('');
+  const profiles = useBdtProfiles({ enabled: isBdt });
   useEffect(() => {
     const t = setTimeout(() => {
       setQ(text.trim());
@@ -76,7 +91,7 @@ export function MessagesPage() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const list = useConversations({ tab, q, page, limit: LIMIT });
+  const list = useConversations({ tab, q, ...(onlyBdt && tab === 'all' ? { bdt: '1' as const } : {}), ...(profileId ? { profileId } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
@@ -95,8 +110,48 @@ export function MessagesPage() {
             </div>
           </div>
           <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="mt-2 -mb-1 flex items-center justify-between gap-3 text-[13px]">
-            <span className={unread ? 'font-semibold text-mine-text' : 'text-ink-2'}>{`${unread.toLocaleString('en-US')} unread`}</span>
+          {isBdt && (
+            <div className="mt-2">
+              <Select
+                aria-label="Profile"
+                className="w-full"
+                value={profileId}
+                onChange={(e) => {
+                  setProfileId(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All profiles</option>
+                {(profiles.data ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          <div className="mt-2 -mb-1 flex items-center gap-1 text-[13px]">
+            <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread.toLocaleString('en-US')} unread`}</span>
+            {picksBdt && (
+              <button
+                type="button"
+                aria-pressed={onlyBdt && !inArchive}
+                onClick={() => {
+                  setOnlyBdt(inArchive || !onlyBdt);
+                  setTab('all');
+                  setPage(1);
+                }}
+                className={cn(FILTER_BTN, onlyBdt && !inArchive ? 'bg-mint text-pine' : 'text-ink-2 hover:bg-subtle hover:text-ink')}
+              >
+                <Briefcase aria-hidden className="h-4 w-4" />
+                BDT messages
+                {!!meta?.bdtUnread && (
+                  <span aria-label={`${meta.bdtUnread} unread in BDT messages`} className="min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
+                    {meta.bdtUnread}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               aria-pressed={inArchive}
@@ -104,7 +159,7 @@ export function MessagesPage() {
                 setTab(inArchive ? 'all' : 'archived');
                 setPage(1);
               }}
-              className={cn('inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium focus-visible:outline-[3px] focus-visible:outline-amber', inArchive ? 'bg-mint text-pine' : 'text-ink-2 hover:bg-subtle hover:text-ink')}
+              className={cn(FILTER_BTN, inArchive ? 'bg-mint text-pine' : 'text-ink-2 hover:bg-subtle hover:text-ink')}
             >
               <Archive aria-hidden className="h-4 w-4" />
               Archived
@@ -123,7 +178,7 @@ export function MessagesPage() {
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState icon={MessageSquare} title={q ? 'No project found' : inArchive ? 'Nothing archived' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : undefined} />
+            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : onlyBdt ? 'No running BDT orders' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
           ) : (
             <ul aria-label="Conversations">
               {rows.map((c) => (

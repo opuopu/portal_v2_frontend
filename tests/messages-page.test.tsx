@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // ADR 0102 §20: the Messages page.
 
-const { requestFull, s } = vi.hoisted(() => ({ requestFull: vi.fn(), s: { query: '' } }));
+const { requestFull, s } = vi.hoisted(() => ({ requestFull: vi.fn(), s: { query: '', role: 'SALES_MEMBER' } }));
+vi.mock('../src/lib/flow/role', async (real) => ({ ...(await real<object>()), useFlowRole: () => ({ role: s.role, loading: false }) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(s.query) }));
 vi.mock('../src/components/flow/order-page', async () => {
   const { useContext } = await import('react');
@@ -13,7 +14,7 @@ vi.mock('../src/components/flow/order-page', async () => {
 });
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
-  return { ApiError, api: { request: vi.fn(), requestFull } };
+  return { ApiError, api: { request: vi.fn(async () => [{ id: 'pr1', name: 'shine_studio' }]), requestFull } };
 });
 
 import { MessagesPage } from '../src/components/flow/messages-page';
@@ -25,9 +26,10 @@ const lastUrl = () => String(requestFull.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
   s.query = '';
+  s.role = 'SALES_MEMBER';
   requestFull.mockReset().mockImplementation(async (url: string) => {
     const rows = url.includes('q=') ? [] : [row, { ...row, projectId: 'p2', clientName: 'quiet', orderNumber: 'FO2', unread: 0, last: null }];
-    return { data: rows, meta: { page: 1, limit: 20, total: rows.length, totalPage: 1, unread: 7, archived: 2, archivedUnread: 4 } };
+    return { data: rows, meta: { page: 1, limit: 20, total: rows.length, totalPage: 1, unread: 7, archived: 2, archivedUnread: 4, bdt: 2, bdtUnread: 5 } };
   });
 });
 afterEach(cleanup);
@@ -67,4 +69,34 @@ it('the open chat shows beside the list', async () => {
   show();
   expect(screen.getByText('chat p1 short')).toBeTruthy();
   expect((await screen.findByRole('link', { name: /harbor/ })).getAttribute('aria-current')).toBe('true');
+});
+
+it('ADR 0104: Sales can show only the BDT orders, which carry their profile', async () => {
+  requestFull.mockImplementation(async () => ({ data: [{ ...row, bdt: true, profile: 'shine_studio', last: { ...row.last, side: 'OPERATION' } }], meta: { page: 1, limit: 20, total: 1, totalPage: 1, unread: 7, archived: 0, archivedUnread: 0, bdt: 2, bdtUnread: 5 } }));
+  show();
+  const button = await screen.findByRole('button', { name: /BDT messages/ });
+  expect(await screen.findByLabelText('5 unread in BDT messages')).toBeTruthy();
+  const link = screen.getByRole('link', { name: /harbor/ });
+  expect(link.textContent).toContain('BDT FO1 · shine_studio');
+  expect(link.textContent).toContain('Lina (BDT)');
+  fireEvent.click(button);
+  await waitFor(() => expect(lastUrl()).toContain('bdt=1'));
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.queryByLabelText('Profile')).toBeNull();
+});
+
+it('ADR 0104: BDT filters by profile and has no BDT button; Operation has neither', async () => {
+  s.role = 'BDT';
+  show();
+  await screen.findByRole('option', { name: 'shine_studio' });
+  fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'pr1' } });
+  await waitFor(() => expect(lastUrl()).toContain('profileId=pr1'));
+  expect(screen.queryByRole('button', { name: /BDT messages/ })).toBeNull();
+  cleanup();
+  s.role = 'OPS_MEMBER';
+  show();
+  await screen.findByRole('link', { name: /harbor/ });
+  expect(screen.queryByRole('button', { name: /BDT messages/ })).toBeNull();
+  expect(screen.queryByLabelText('Profile')).toBeNull();
 });

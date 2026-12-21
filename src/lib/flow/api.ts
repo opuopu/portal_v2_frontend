@@ -4,7 +4,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api';
 import { SHIFT_KEY } from '@/lib/shifts';
 import { FLOW_KEY, MESSAGES_KEY, invalidateFlow } from './keys';
+import type { PageMeta } from '@/lib/ops/types';
 import type {
+  BdtLogRow,
+  BdtOrderInput,
   Checklist,
   ConversationRow,
   MessagesMeta,
@@ -44,7 +47,7 @@ export const useOverview = ({ enabled = true }: On = {}) =>
 export const useSalesOverview = ({ enabled = true }: On = {}) =>
   useQuery({ queryKey: [...FLOW_KEY, 'sales-overview'], queryFn: () => api.request<SalesOverview>('/flow/sales-overview'), enabled });
 
-export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; q?: string; page?: number; limit?: number };
+export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; /** ADR 0104: the order date, both days included (YYYY-MM-DD). */ from?: string; to?: string; profileId?: string; q?: string; page?: number; limit?: number };
 
 /** One page of orders. The last page stays on screen while the next one loads. */
 export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) =>
@@ -59,12 +62,54 @@ export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) 
   });
 
 /** The conversations of the Messages page, the newest message first. */
-export const useConversations = (query: { tab: MessagesTab; q?: string; page: number; limit: number }) =>
+export const useConversations = (query: { tab: MessagesTab; q?: string; /** ADR 0104: only running BDT orders. */ bdt?: '1'; profileId?: string; page: number; limit: number }) =>
   useQuery({
     queryKey: [...MESSAGES_KEY, query],
     queryFn: async () => {
       const r = await api.requestFull<ConversationRow[], MessagesMeta>(`/work/messages${queryOf(query)}`);
       return { rows: r.data, meta: r.meta };
+    },
+    placeholderData: keepPreviousData,
+  });
+
+// ───────────── BDT (ADR 0104) ─────────────
+
+export const useBdtProfiles = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: ['bdt', 'profiles'], queryFn: () => api.request<Unit[]>('/work/bdt/profiles'), enabled });
+
+export function useAddBdtOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BdtOrderInput) => api.request<{ projectId: string; orderId: string }>('/work/bdt/orders', { method: 'POST', body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+      void qc.invalidateQueries({ queryKey: ['bdt', 'log'] });
+      invalidateFlow(qc);
+    },
+  });
+}
+
+/** The Super Admin deletes a wrong BDT order, with its messages and files. */
+export function useDeleteBdtOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => api.request<null>(`/work/bdt/orders/${enc(orderId)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+      void qc.invalidateQueries({ queryKey: ['bdt', 'log'] });
+      invalidateFlow(qc);
+    },
+  });
+}
+
+/** The filters of BDT orders; `from` and `to` are whole days (YYYY-MM-DD), both included. */
+export type BdtFilter = { q?: string; profileId?: string; from?: string; to?: string };
+export const useBdtLog = (page: number, limit: number, filter: BdtFilter = {}) =>
+  useQuery({
+    queryKey: ['bdt', 'log', page, limit, filter],
+    queryFn: async () => {
+      const r = await api.requestFull<{ items: BdtLogRow[] }, PageMeta>(`/work/bdt/log${queryOf({ page, limit, ...filter })}`);
+      return { rows: r.data.items, meta: r.meta };
     },
     placeholderData: keepPreviousData,
   });

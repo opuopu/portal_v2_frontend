@@ -13,12 +13,16 @@ export function parseOrdersAddress(sp: URLSearchParams): OrdersQuery {
   const status = sp.get('status');
   const page = Number.parseInt(sp.get('page') ?? '', 10);
   const text = (k: string) => sp.get(k)?.trim() || undefined;
+  const day = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(sp.get(k) ?? '') ? sp.get(k)! : undefined);
   return {
     tab: ORDER_TABS.includes(tab as OrdersTab) ? (tab as OrdersTab) : undefined,
     status: STATUSES.includes(status as StatusKey) ? (status as StatusKey) : undefined,
     serviceLineId: text('serviceLineId'),
     teamId: text('teamId'),
     assigneeId: text('assigneeId'),
+    profileId: text('profileId'),
+    from: day('from'),
+    to: day('to'),
     q: text('q'),
     page: Number.isFinite(page) && page > 1 ? page : undefined,
   };
@@ -35,6 +39,9 @@ export function ordersHref(query: OrdersQuery): string {
   put('serviceLineId', query.serviceLineId);
   put('teamId', query.teamId);
   put('assigneeId', query.assigneeId);
+  put('profileId', query.profileId);
+  put('from', query.from);
+  put('to', query.to);
   put('q', query.q);
   put('page', query.page && query.page > 1 ? query.page : undefined);
   const s = sp.toString();

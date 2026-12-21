@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemBubble } from '@/components/work/work-history';
 import type { Item } from '@/lib/work/v2';
 
-vi.mock('@/lib/api', () => ({ api: { request: vi.fn(async () => ({ url: 'https://files.test/pic.png?sig=1' })) } }));
+vi.mock('@/lib/api', () => ({ ApiError: class extends Error {}, api: { request: vi.fn(async () => ({ url: 'https://files.test/pic.png?sig=1' })) } }));
 vi.mock('@/lib/update-sheet/files', () => ({ openAttachment: vi.fn() }));
 
 const base: Item = {

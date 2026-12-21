@@ -8,7 +8,7 @@ import type { Access } from '@/lib/auth/access';
 import { useSession } from '@/lib/auth/session';
 import { flowRole, homePath } from '@/lib/flow/role';
 
-/** Where "/" goes after login (ADR 0102): everyone's dashboard, or Profiles for BDT. A logged-out person goes on to login. */
+/** Where "/" goes after login (ADR 0102): everyone's dashboard, or Orders for BDT. A logged-out person goes on to login. */
 export function Landing() {
   const { status } = useSession();
   const router = useRouter();
