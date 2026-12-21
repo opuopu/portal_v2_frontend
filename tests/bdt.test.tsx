@@ -27,7 +27,7 @@ beforeEach(() => {
   s.push.mockReset();
   s.replace.mockReset();
   request.mockReset().mockImplementation(async (url: string) =>
-    url === '/work/bdt/profiles' ? [{ id: 'pr1', name: 'shine_studio' }] : url === '/work/bdt/orders' ? { projectId: 'p9', orderId: 'o9' } : url === '/flow/restricted-words' ? { words: [] } : {},
+    url === '/work/bdt/profiles?q=shine' ? [{ id: 'pr1', name: 'shine_studio' }, { id: 'pr2', name: 'shine_two' }] : url === '/work/bdt/orders/a' ? { orderId: 'a', projectId: 'a', profile: { id: 'pr1', name: 'shine_studio' }, clientName: 'client a', orderNumber: null, amount: 250, documentUrl: null } : url === '/work/bdt/profiles' ? [{ id: 'pr1', name: 'shine_studio' }] : url === '/work/bdt/orders' ? { projectId: 'p9', orderId: 'o9' } : url === '/flow/restricted-words' ? { words: [] } : {},
   );
 });
 afterEach(cleanup);
@@ -42,10 +42,19 @@ describe('Add order', () => {
     expect(await screen.findByText('WIP')).toBeTruthy();
     expect(screen.queryByText('Overdue')).toBeNull();
     fireEvent.click(save);
-    expect(screen.getByRole('alert').textContent).toBe('Choose a profile.');
-    fill('Profile', 'pr1');
+    expect(screen.getByRole('alert').textContent).toBe('Type the profile name and choose it from the suggestions.');
+    // Nothing is listed until a name is typed.
+    fireEvent.focus(screen.getByLabelText('Profile'));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fill('Profile', 's');
+    fill('Profile', 'shine');
+    const hits = within(await screen.findByRole('listbox', { name: 'Profiles' })).getAllByRole('option');
+    expect(hits.map((h) => h.textContent)).toEqual(['shine_studio', 'shine_two']);
+    fireEvent.click(hits[0]);
+    expect((screen.getByLabelText('Profile') as HTMLInputElement).value).toBe('shine_studio');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(request).not.toHaveBeenCalledWith('/work/bdt/profiles?q=s', expect.anything());
     fill('Client name', ' maria ');
-    fill('Order ID', 'FO77');
     fill('Order amount ($)', 'abc');
     fireEvent.click(save);
     expect(screen.getByRole('alert').textContent).toMatch(/^Enter the order amount/);
@@ -56,7 +65,33 @@ describe('Add order', () => {
     fill('SO doc (special order document link, optional)', '');
     fireEvent.click(save);
     await waitFor(() => expect(s.push).toHaveBeenCalledWith('/messages?project=p9'));
-    expect(request).toHaveBeenCalledWith('/work/bdt/orders', { method: 'POST', body: { profileId: 'pr1', clientName: 'maria', orderId: 'FO77', amount: 1200.5 } });
+    expect(request).toHaveBeenCalledWith('/work/bdt/orders', { method: 'POST', body: { profileId: 'pr1', clientName: 'maria', amount: 1200.5 } });
+  });
+
+  it('a typed name that was not chosen is not a profile', async () => {
+    requestFull.mockResolvedValue({ data: [], meta: { page: 1, limit: 30, total: 0, totalPage: 0 } });
+    wrap(<OrdersPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add order' }));
+    fill('Profile', 'shine');
+    fireEvent.click(await screen.findByRole('option', { name: 'shine_two' }));
+    fill('Profile', 'shine_tw');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add order' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/choose it from the suggestions/);
+  });
+
+  it('BDT fills in the Order ID later, and has no Delete', async () => {
+    requestFull.mockResolvedValue({ data: [{ orderId: 'a', projectId: 'a', orderNumber: null, bdt: true, client: 'client a', profile: 'shine_studio', phase: null, assignee: null, orderDate: '2026-12-05', status: 'inProgress' }], meta: { page: 1, limit: 30, total: 1, totalPage: 1 } });
+    wrap(<OrdersPage />);
+    expect(await screen.findByText('No Order ID yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit order of client a' }));
+    const id = await screen.findByLabelText('Order ID (optional, you can add it later)');
+    expect((screen.getByLabelText('Profile') as HTMLInputElement).value).toBe('shine_studio');
+    fireEvent.change(id, { target: { value: 'FO77' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Order saved')).toBeTruthy();
+    expect(request).toHaveBeenCalledWith('/work/bdt/orders/a', { method: 'PUT', body: { profileId: 'pr1', clientName: 'client a', orderId: 'FO77', amount: 250 } });
+    expect(s.push).not.toHaveBeenCalled();
   });
 
   it('is not for Sales', () => {

@@ -18,12 +18,14 @@ import { useFeatures } from '@/lib/auth/features';
 import { MESSAGES_KEY } from '@/lib/flow/keys';
 import { chatPath, orderPath } from '@/lib/flow/old-links';
 import type { OrderPage } from '@/lib/flow/types';
+import { formatMoney } from '@/lib/projects/types';
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
 import type { OrdersView } from '@/lib/work/orders';
 import { setThreadArchived, type QuickPhrase } from '@/lib/work/ops-thread';
 import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2';
+import { EditOrderDialog } from '../add-order';
 import { ChecklistEditor } from './checklist-editor';
 import { DeliveryBox, QcDialog, TeamDialog } from './dialogs';
 import { InboxContext } from './inbox';
@@ -81,7 +83,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const { dailyLog } = useFeatures();
   const inbox = useContext(InboxContext);
   const router = useRouter();
-  const [dialog, setDialog] = useState<'member' | 'team' | 'helpers' | 'qc' | null>(null);
+  const [dialog, setDialog] = useState<'member' | 'team' | 'helpers' | 'qc' | 'edit' | null>(null);
   const [archivedNow, setArchived] = useState<boolean | null>(null);
   const archived = archivedNow ?? view.archivedForMe ?? false;
   const qc = useQueryClient();
@@ -139,6 +141,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const closed = order.status === 'delivered' || order.status === 'cancelled';
   const menu: MenuItem[] = [
     ...(order.can.checkQc && order.status === 'inQc' ? [{ label: 'Check this delivery', onSelect: () => setDialog('qc') }] : []),
+    ...(order.can.editBdt ? [{ label: 'Edit order', onSelect: () => setDialog('edit') }] : []),
     ...(order.can.assignMember ? [{ label: order.assignee ? 'Change member' : 'Give to a member', onSelect: () => setDialog('member') }] : []),
     ...(order.can.assignTeam
       ? [{ label: order.team ? 'Change team' : 'Give to a team', onSelect: () => setDialog('team') }]
@@ -169,7 +172,9 @@ export function OrderFrame(p: OrderFrameProps) {
       : []),
   ];
 
-  const facts = [order.orderNumber ?? 'No order number', order.profile, order.service, order.phase, order.team?.name ?? 'No team yet', order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
+  // ADR 0104: of a BDT order Sales sees the client, the profile and the amount; the Order ID is BDT's own.
+  const amount = order.bdt && order.valueCents ? formatMoney(order.valueCents) : null;
+  const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.team?.name ?? 'No team yet', order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
   const issue = order.openIssues[0];
   const manyIssues = order.openIssues.length > 1;
   const issueHref = issue && `/issues?projectId=${encodeURIComponent(projectId)}${manyIssues ? '' : `&issue=${encodeURIComponent(issue.issueId)}`}`;
@@ -219,6 +224,7 @@ export function OrderFrame(p: OrderFrameProps) {
             <RowMenu label="More actions" items={menu} />
           </div>
         </div>
+        {inbox && order.bdt && side === 'SALES' && <p className="truncate text-[13px] text-ink-2">{[order.profile, amount].filter(Boolean).join(' · ')}</p>}
         {!inbox && <p className="mb-1.5 truncate text-[13px] text-ink-2 max-[700px]:whitespace-normal">
           <span className={cn(order.overdue && 'font-semibold text-late')}>{order.dueAt ? `Due ${niceDay(order.dueAt)}${order.overdue ? ', overdue' : ''}` : 'No due date'}</span>
           {facts.map((f, i) => (
@@ -333,6 +339,7 @@ export function OrderFrame(p: OrderFrameProps) {
       )}
       {dialog === 'team' && <TeamDialog order={order} onClose={() => setDialog(null)} onDone={saved} />}
       {dialog === 'helpers' && <HelperDialog projectId={projectId} clientName={order.client} client={api} onClose={() => setDialog(null)} />}
+      {dialog === 'edit' && <EditOrderDialog orderId={order.orderId} onClose={() => setDialog(null)} onSaved={() => saved('Order saved')} />}
       {dialog === 'qc' && <QcDialog client={order.client} message={pending?.body ?? null} onAction={p.onQc} onClose={() => setDialog(null)} />}
     </>
   );

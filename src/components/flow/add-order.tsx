@@ -3,13 +3,14 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useAddBdtOrder, useBdtProfiles } from '@/lib/flow/api';
+import { useBdtOrder, useSaveBdtOrder } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
+import type { BdtOrderEdit, Unit } from '@/lib/flow/types';
 import { errorText } from '@/lib/org/org';
 import { PageError, PageLoading } from './admin/states';
+import { BdtProfilePicker } from './bdt-profile-picker';
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -29,58 +30,53 @@ export const amountOf = (text: string): number | null => {
   return /^\d+(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
 };
 
-function Form() {
+function Form({ order, onSaved }: { /** Set when an order is edited. */ order?: BdtOrderEdit; onSaved?: () => void }) {
   const router = useRouter();
-  const profiles = useBdtProfiles();
-  const add = useAddBdtOrder();
-  const [profileId, setProfileId] = useState('');
-  const [clientName, setClient] = useState('');
-  const [orderId, setOrderId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [documentUrl, setUrl] = useState('');
+  const add = useSaveBdtOrder(order?.orderId);
+  const [profile, setProfile] = useState<Unit | null>(order?.profile ?? null);
+  const [clientName, setClient] = useState(order?.clientName ?? '');
+  const [orderId, setOrderId] = useState(order?.orderNumber ?? '');
+  const [amount, setAmount] = useState(order ? String(order.amount) : '');
+  const [documentUrl, setUrl] = useState(order?.documentUrl ?? '');
   const [error, setError] = useState('');
-  if (profiles.isPending) return <PageLoading />;
-  if (profiles.isError) return <PageError text="The profiles could not be loaded." onRetry={() => void profiles.refetch()} />;
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (add.isPending) return;
     const value = amountOf(amount);
-    if (!profileId) return setError('Choose a profile.');
+    if (!profile) return setError('Type the profile name and choose it from the suggestions.');
     if (!clientName.trim()) return setError('Enter the client name.');
-    if (!orderId.trim()) return setError('Enter the Order ID.');
     if (value === null) return setError('Enter the order amount as a number, for example 250.');
     const link = documentUrl.trim();
     if (link && !/^https?:\/\/\S+$/i.test(link)) return setError('Paste the full link, starting with http:// or https://');
     setError('');
     add.mutate(
-      { profileId, clientName: clientName.trim(), orderId: orderId.trim(), amount: value, ...(link ? { documentUrl: link } : {}) },
-      { onSuccess: (r) => router.push(chatPath(r.projectId)), onError: (err) => setError(errorText(err)) },
+      { profileId: profile.id, clientName: clientName.trim(), ...(orderId.trim() ? { orderId: orderId.trim() } : {}), amount: value, ...(link ? { documentUrl: link } : {}) },
+      { onSuccess: (r) => (onSaved ? onSaved() : router.push(chatPath(r.projectId))), onError: (err) => setError(errorText(err)) },
     );
   };
   return (
     <form noValidate onSubmit={save} className="flex flex-col gap-4">
       <Field id="bdt-profile" label="Profile">
-        <Select id="bdt-profile" value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-          <option value="">Choose a profile</option>
-          {profiles.data.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
+        <BdtProfilePicker id="bdt-profile" value={profile} onChange={setProfile} />
       </Field>
       <Field id="bdt-client" label="Client name">
         <Input id="bdt-client" autoComplete="off" maxLength={200} value={clientName} onChange={(e) => setClient(e.target.value)} />
       </Field>
-      <Field id="bdt-order" label="Order ID">
+      <Field id="bdt-order" label="Order ID" hint="(optional, you can add it later)">
         <Input id="bdt-order" autoComplete="off" maxLength={100} value={orderId} onChange={(e) => setOrderId(e.target.value)} />
       </Field>
       <Field id="bdt-amount" label="Order amount" hint="($)">
         <Input id="bdt-amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
       <Field id="bdt-link" label="SO doc" hint="(special order document link, optional)">
-        <Input id="bdt-link" type="url" autoComplete="off" maxLength={2000} placeholder="https://" value={documentUrl} onChange={(e) => setUrl(e.target.value)} />
+        <textarea
+          id="bdt-link"
+          rows={4}
+          autoComplete="off"
+          maxLength={2000} placeholder="https://" value={documentUrl} onChange={(e) => setUrl(e.target.value)}
+          className="block min-h-[104px] w-full resize-y rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground [overflow-wrap:anywhere] placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        />
       </Field>
       {error && (
         <p role="alert" className="text-sm text-late-text">
@@ -88,7 +84,7 @@ function Form() {
         </p>
       )}
       <Button type="submit" className="w-fit" disabled={add.isPending}>
-        {add.isPending ? 'Adding…' : 'Add order'}
+        {order ? (add.isPending ? 'Saving…' : 'Save') : add.isPending ? 'Adding…' : 'Add order'}
       </Button>
     </form>
   );
@@ -99,6 +95,16 @@ export function AddOrderDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Add order" onClose={onClose}>
       <Form />
+    </Dialog>
+  );
+}
+
+/** ADR 0104: anyone in BDT corrects an order, or fills in the Order ID that was not known at first. */
+export function EditOrderDialog({ orderId, onClose, onSaved }: { orderId: string; onClose: () => void; onSaved: () => void }) {
+  const order = useBdtOrder(orderId);
+  return (
+    <Dialog title="Edit order" onClose={onClose}>
+      {order.data ? <Form order={order.data} onSaved={onSaved} /> : order.isError ? <PageError text="The order could not be loaded." onRetry={() => void order.refetch()} /> : <PageLoading />}
     </Dialog>
   );
 }

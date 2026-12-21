@@ -214,7 +214,7 @@ function OrderLine({ order, text, side }: { order: OrderRow; text: string; side:
         <Link href={orderHref(order)} className="f-name">
           {order.client}
         </Link>
-        <small className="f-small">{[order.orderNumber ?? 'No order number', order.phase, order.profile].filter(Boolean).join(' · ')}</small>
+        <small className="f-small">{[order.orderNumber ?? (order.bdt ? 'BDT' : 'No order number'), order.phase, order.profile].filter(Boolean).join(' · ')}</small>
         {text && <span className="line-clamp-2 [overflow-wrap:anywhere]">{text}</span>}
       </span>
       <span className="shrink-0 text-right">{side}</span>

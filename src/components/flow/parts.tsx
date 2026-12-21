@@ -321,7 +321,7 @@ export function OrdersTable({ rows, label = 'Orders' }: { rows: OrderRow[]; labe
                   <Link href={href} className="f-name">
                     {o.client}
                   </Link>
-                  <small className="f-small">{[o.orderNumber ?? 'No order number', o.phase].filter(Boolean).join(' · ')}</small>
+                  <small className="f-small">{[o.orderNumber ?? (o.bdt ? 'BDT' : 'No order number'), o.phase].filter(Boolean).join(' · ')}</small>
                 </td>
                 <td>{o.service}</td>
                 <td>

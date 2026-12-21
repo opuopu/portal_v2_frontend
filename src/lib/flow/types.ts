@@ -14,6 +14,8 @@ export type OrderRow = {
   orderId: string;
   projectId: string;
   orderNumber: string | null;
+  /** ADR 0104: added by BDT. Its Operation side is BDT, and it has no team, checklist, QC, issues or meetings. Sales gets no Order ID for it. */
+  bdt?: boolean;
   client: string;
   profile: string;
   service: string;
@@ -108,8 +110,8 @@ export type SalesOverview = {
 export type RailStep = { step: Step; label: string; by: string | null; state: 'done' | 'now' | 'todo' };
 /** GET /flow/projects/:projectId?orderId= : the order page's header, for anyone who may open the project. */
 export type OrderPage = OrderRow & {
-  /** ADR 0104: added by BDT. Its Operation side is BDT, and it has no team, checklist, QC, issues or meetings. */
-  bdt?: boolean;
+  /** The amount of a BDT order; no other order has it here. */
+  valueCents?: string | null;
   salesPerson: string | null;
   team: Unit | null;
   rail: RailStep[];
@@ -118,7 +120,7 @@ export type OrderPage = OrderRow & {
   startedAt: string | null;
   siblings: { orderId: string; orderNumber: string | null; label: string; status: StatusKey }[];
   details: { service: string; sheetStatus: string; instructionUrl: string | null; orderLink: string | null; lastSyncedAt: string | null };
-  can: { assignTeam: boolean; assignMember: boolean; escalateToManager: boolean; confirmChecklist: boolean; editTasks: boolean; checkQc: boolean; addFiles: boolean };
+  can: { assignTeam: boolean; assignMember: boolean; escalateToManager: boolean; confirmChecklist: boolean; editTasks: boolean; checkQc: boolean; addFiles: boolean; editBdt?: boolean };
 };
 
 export type TaskDraft = { part: string; task: string; dueDate: string | null };
@@ -141,8 +143,10 @@ export type RestrictedWords = { words: string[] };
 /** GET /shifts/profile-search?q= (at least 5 letters, at most 5 answers). Only profiles the caller may take. */
 export type ProfileHit = { id: string; name: string; state: 'FREE' | 'MINE' | 'TAKEN' };
 
-/** POST /work/bdt/orders (BDT and Super Admin). */
-export type BdtOrderInput = { profileId: string; clientName: string; orderId: string; amount: number; documentUrl?: string };
+/** POST /work/bdt/orders, and PUT /work/bdt/orders/:orderId to edit one (BDT and Super Admin). */
+export type BdtOrderInput = { profileId: string; clientName: string; orderId?: string; amount: number; documentUrl?: string };
+/** GET /work/bdt/orders/:orderId: the values of the Edit order form. */
+export type BdtOrderEdit = { orderId: string; projectId: string; profile: Unit | null; clientName: string; orderNumber: string | null; amount: number; documentUrl: string | null };
 /** GET /work/bdt/log (Super Admin): what stays of a BDT order after it is removed, 30 days after delivery. */
 /** `orderId` is the order the line is about; it is gone, and `projectId` null, when the state is REMOVED or DELETED. */
 export type BdtLogRow = { id: string; orderId: string; projectId: string | null; orderNumber: string | null; client: string | null; profile: string | null; addedBy: string | null; addedAt: string; state: 'WIP' | 'DELIVERED' | 'REMOVED' | 'DELETED' };

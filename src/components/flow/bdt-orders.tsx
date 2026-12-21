@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DateRangeFilter } from '@/components/work/project-date-filters';
 import { Select } from '@/components/ui/controls';
@@ -53,7 +54,7 @@ export function BdtFilters({ query, onChange }: { query: BdtFilter; onChange: (p
 }
 
 /** The orders of BDT, one a row. An order is WIP until it is delivered. */
-export function BdtOrdersTable({ rows }: { rows: OrderRow[] }) {
+export function BdtOrdersTable({ rows, onEdit }: { rows: OrderRow[]; onEdit: (o: OrderRow) => void }) {
   const router = useRouter();
   return (
     <div className="f-scroll">
@@ -65,6 +66,9 @@ export function BdtOrdersTable({ rows }: { rows: OrderRow[] }) {
                 {h}
               </th>
             ))}
+            <th scope="col">
+              <span className="sr-only">Edit</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -81,7 +85,7 @@ export function BdtOrdersTable({ rows }: { rows: OrderRow[] }) {
                 <Link href={orderHref(o)} className="f-name">
                   {o.client}
                 </Link>
-                <small className="f-small">{o.orderNumber}</small>
+                <small className="f-small">{o.orderNumber ?? 'No Order ID yet'}</small>
               </td>
               <td>{o.profile}</td>
               <td>{o.orderDate ? niceDay(o.orderDate) : 'No date'}</td>
@@ -89,6 +93,17 @@ export function BdtOrdersTable({ rows }: { rows: OrderRow[] }) {
                 <PersonCell person={o.assignee} />
               </td>
               <td>{o.status === 'delivered' ? <StatusChip status={o.status} /> : <span className="f-chip Y">WIP</span>}</td>
+              <td className="text-right">
+                <button
+                  type="button"
+                  aria-label={`Edit order of ${o.client}`}
+                  title="Edit order"
+                  onClick={() => onEdit(o)}
+                  className="inline-grid h-9 w-9 place-items-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink focus-visible:outline-[3px] focus-visible:outline-amber"
+                >
+                  <Pencil aria-hidden className="h-[17px] w-[17px]" strokeWidth={1.8} />
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
