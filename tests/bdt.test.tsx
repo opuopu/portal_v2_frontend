@@ -100,12 +100,13 @@ describe('the message box of a BDT order', () => {
 });
 
 it('the BDT log keeps the line of a removed order', async () => {
-  requestFull.mockResolvedValue({ data: { items: [{ id: '1', orderId: 'o1', orderNumber: 'FO77', client: 'maria', profile: 'shine_studio', addedBy: 'Bela', addedAt: '2026-12-01T05:00:00.000Z', state: 'REMOVED' }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } });
+  requestFull.mockResolvedValue({ data: { items: [{ id: '1', orderId: 'o1', projectId: null, orderNumber: 'FO77', client: 'maria', profile: 'shine_studio', addedBy: 'Bela', addedAt: '2026-12-01T05:00:00.000Z', state: 'REMOVED' }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } });
   wrap(<BdtLog />);
   const row = (await screen.findByText('FO77')).closest('tr')!;
   expect(row.textContent).toContain('mariashine_studioBela');
   expect(within(row).getByText('Removed')).toBeTruthy();
   expect(within(row).queryByRole('button')).toBeNull();
+  expect(within(row).queryByRole('link')).toBeNull();
   await screen.findByRole('option', { name: 'shine_studio' });
   fireEvent.change(screen.getByLabelText('Filter by profile'), { target: { value: 'pr1' } });
   fireEvent.change(screen.getByLabelText('Search by Order ID or name'), { target: { value: 'maria' } });
@@ -113,11 +114,14 @@ it('the BDT log keeps the line of a removed order', async () => {
 });
 
 it('the Super Admin deletes a wrong order, after being asked once', async () => {
-  requestFull.mockResolvedValue({ data: { items: [{ id: '1', orderId: 'o1', orderNumber: 'FO77', client: 'maria', profile: 'shine_studio', addedBy: 'Bela', addedAt: '2026-12-01T05:00:00.000Z', state: 'WIP' }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } });
+  requestFull.mockResolvedValue({ data: { items: [{ id: '1', orderId: 'o1', projectId: 'p1', orderNumber: 'FO77', client: 'maria', profile: 'shine_studio', addedBy: 'Bela', addedAt: '2026-12-01T05:00:00.000Z', state: 'WIP' }] }, meta: { page: 1, limit: 20, total: 1, totalPage: 1 } });
   wrap(<BdtLog />);
   const open = () => fireEvent.click(screen.getByRole('button', { name: 'Delete order FO77' }));
   const deletes = () => request.mock.calls.filter(([, o]) => o?.method === 'DELETE').map(([u]) => u);
   await screen.findByText('FO77');
+  fireEvent.click(screen.getByText('maria'));
+  expect(s.push).toHaveBeenLastCalledWith('/orders/p1');
+  s.push.mockReset();
   open();
   fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
   expect(deletes()).toEqual([]);
@@ -126,6 +130,7 @@ it('the Super Admin deletes a wrong order, after being asked once', async () => 
   await screen.findByText('Order deleted');
   expect(deletes()).toEqual(['/work/bdt/orders/o1']);
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(s.push).not.toHaveBeenCalled();
 });
 
 it('the BDT page is the Super Admin\'s only', () => {

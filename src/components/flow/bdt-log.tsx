@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Trash2 } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -13,7 +15,7 @@ import { niceWhen } from '@/lib/when';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
 import { BdtFilters } from './bdt-orders';
-import { Box, EmptyState, PageHead } from './parts';
+import { Box, EmptyState, orderHref, PageHead } from './parts';
 
 const STATE: Record<BdtLogRow['state'], { label: string; tone: string }> = {
   WIP: { label: 'WIP', tone: 'Y' },
@@ -21,6 +23,8 @@ const STATE: Record<BdtLogRow['state'], { label: string; tone: string }> = {
   REMOVED: { label: 'Removed', tone: '' },
   DELETED: { label: 'Deleted', tone: '' },
 };
+
+const hrefOf = (projectId: string, orderId: string) => orderHref({ projectId, orderId, phase: null });
 
 /** Deleting cannot be undone, so it names the order and asks once. */
 function DeleteOrder({ row, onClose, onDone }: { row: BdtLogRow; onClose: () => void; onDone: () => void }) {
@@ -50,6 +54,7 @@ function DeleteOrder({ row, onClose, onDone }: { row: BdtLogRow; onClose: () => 
 /** ADR 0104: who added which BDT order. It stays after the order and its messages are removed, 30 days after delivery. */
 export function BdtLog() {
   const [deleting, setDeleting] = useState<BdtLogRow | null>(null);
+  const router = useRouter();
   const toast = useToast();
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<BdtFilter>({});
@@ -84,8 +89,23 @@ export function BdtLog() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.orderNumber}</td>
+                <tr
+                  key={r.id}
+                  className={r.projectId ? 'go' : undefined}
+                  onClick={(e) => {
+                    if (!r.projectId || (e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
+                    router.push(hrefOf(r.projectId, r.orderId));
+                  }}
+                >
+                  <td>
+                    {r.projectId ? (
+                      <Link href={hrefOf(r.projectId, r.orderId)} className="f-name">
+                        {r.orderNumber}
+                      </Link>
+                    ) : (
+                      r.orderNumber
+                    )}
+                  </td>
                   <td>{r.client}</td>
                   <td>{r.profile}</td>
                   <td>{r.addedBy}</td>
@@ -95,9 +115,15 @@ export function BdtLog() {
                   </td>
                   <td className="text-right">
                     {(r.state === 'WIP' || r.state === 'DELIVERED') && (
-                      <Button type="button" size="sm" variant="destructive" aria-label={`Delete order ${r.orderNumber}`} onClick={() => setDeleting(r)}>
-                        Delete
-                      </Button>
+                      <button
+                        type="button"
+                        aria-label={`Delete order ${r.orderNumber}`}
+                        title="Delete order"
+                        onClick={() => setDeleting(r)}
+                        className="inline-grid h-9 w-9 place-items-center rounded-md text-late hover:bg-chip-danger-bg focus-visible:outline-[3px] focus-visible:outline-amber"
+                      >
+                        <Trash2 aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                      </button>
                     )}
                   </td>
                 </tr>
