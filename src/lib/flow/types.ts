@@ -110,7 +110,7 @@ export type SalesOverview = {
 export type RailStep = { step: Step; label: string; by: string | null; state: 'done' | 'now' | 'todo' };
 /** GET /flow/projects/:projectId?orderId= : the order page's header, for anyone who may open the project. */
 export type OrderPage = OrderRow & {
-  /** The amount of a BDT order; null for every other order. */
+  /** The amount of a BDT order; no other order has it here. */
   valueCents?: string | null;
   salesPerson: string | null;
   team: Unit | null;
