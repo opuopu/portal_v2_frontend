@@ -200,20 +200,20 @@ describe('order page', () => {
     expect(screen.queryByRole('button', { name: 'Copy client name' })).toBeNull();
   });
 
-  it('of a BDT order Sales sees the client, the profile and the amount; BDT sees its Order ID and can edit', async () => {
-    const bdt = (over: object) => ({ ...order({}, { editBdt: false }), bdt: true, profile: 'shine_studio', valueCents: '25000', ...over }) as typeof world.order;
+  it('of a BDT order Sales sees the client, the profile and the amount; BDT also sees its Order ID and can edit', async () => {
+    const bdt = (over: object) => ({ ...order({}, { editBdt: false }), bdt: true, profile: 'shine_studio', valueCents: '25000', dueAt: '2099-01-05T17:59:00.000Z', ...over }) as typeof world.order;
     world.side = 'SALES';
     world.order = bdt({ orderNumber: null });
     open();
-    expect(await screen.findByText('shine_studio · $250.00')).toBeTruthy();
+    const facts = 'shine_studio · $250.00 · Delivery Mon 5 Jan 2099';
+    await waitFor(() => expect(document.querySelector('[data-bdt-facts]')?.textContent).toBe(facts));
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.queryByText('Edit order')).toBeNull();
     cleanup();
     world.side = 'OPERATION';
     world.order = bdt({ orderNumber: 'FO77', can: { ...(world.order as { can: object }).can, editBdt: true } });
     open();
-    expect(await screen.findByText('FO77')).toBeTruthy();
-    expect(screen.queryByText('shine_studio · $250.00')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-bdt-facts]')?.textContent).toBe(`${facts} · FO77`));
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(await screen.findByText('Edit order')).toBeTruthy();
   });

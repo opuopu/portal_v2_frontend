@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useBdtOrder, useSaveBdtOrder } from '@/lib/flow/api';
@@ -37,6 +38,7 @@ function Form({ order, onSaved }: { /** Set when an order is edited. */ order?: 
   const [clientName, setClient] = useState(order?.clientName ?? '');
   const [orderId, setOrderId] = useState(order?.orderNumber ?? '');
   const [amount, setAmount] = useState(order ? String(order.amount) : '');
+  const [deliveryDate, setDate] = useState(order?.deliveryDate ?? '');
   const [documentUrl, setUrl] = useState(order?.documentUrl ?? '');
   const [error, setError] = useState('');
 
@@ -51,7 +53,7 @@ function Form({ order, onSaved }: { /** Set when an order is edited. */ order?: 
     if (link && !/^https?:\/\/\S+$/i.test(link)) return setError('Paste the full link, starting with http:// or https://');
     setError('');
     add.mutate(
-      { profileId: profile.id, clientName: clientName.trim(), ...(orderId.trim() ? { orderId: orderId.trim() } : {}), amount: value, ...(link ? { documentUrl: link } : {}) },
+      { profileId: profile.id, clientName: clientName.trim(), ...(orderId.trim() ? { orderId: orderId.trim() } : {}), amount: value, ...(deliveryDate ? { deliveryDate } : {}), ...(link ? { documentUrl: link } : {}) },
       { onSuccess: (r) => (onSaved ? onSaved() : router.push(chatPath(r.projectId))), onError: (err) => setError(errorText(err)) },
     );
   };
@@ -68,6 +70,16 @@ function Form({ order, onSaved }: { /** Set when an order is edited. */ order?: 
       </Field>
       <Field id="bdt-amount" label="Order amount" hint="($)">
         <Input id="bdt-amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </Field>
+      <Field id="bdt-date" label="Delivery date" hint="(optional)">
+        <div className="flex items-center gap-3">
+          <DatePicker id="bdt-date" label="Delivery date" value={deliveryDate} onChange={setDate} />
+          {deliveryDate && (
+            <button type="button" className="f-link shrink-0 text-sm" onClick={() => setDate('')}>
+              Clear
+            </button>
+          )}
+        </div>
       </Field>
       <Field id="bdt-link" label="SO doc" hint="(special order document link, optional)">
         <textarea

@@ -144,9 +144,9 @@ export type RestrictedWords = { words: string[] };
 export type ProfileHit = { id: string; name: string; state: 'FREE' | 'MINE' | 'TAKEN' };
 
 /** POST /work/bdt/orders, and PUT /work/bdt/orders/:orderId to edit one (BDT and Super Admin). */
-export type BdtOrderInput = { profileId: string; clientName: string; orderId?: string; amount: number; documentUrl?: string };
+export type BdtOrderInput = { profileId: string; clientName: string; orderId?: string; amount: number; /** YYYY-MM-DD */ deliveryDate?: string; documentUrl?: string };
 /** GET /work/bdt/orders/:orderId: the values of the Edit order form. */
-export type BdtOrderEdit = { orderId: string; projectId: string; profile: Unit | null; clientName: string; orderNumber: string | null; amount: number; documentUrl: string | null };
+export type BdtOrderEdit = { orderId: string; projectId: string; profile: Unit | null; clientName: string; orderNumber: string | null; amount: number; deliveryDate: string | null; documentUrl: string | null };
 /** GET /work/bdt/log (Super Admin): what stays of a BDT order after it is removed, 30 days after delivery. */
 /** `orderId` is the order the line is about; it is gone, and `projectId` null, when the state is REMOVED or DELETED. */
 export type BdtLogRow = { id: string; orderId: string; projectId: string | null; orderNumber: string | null; client: string | null; profile: string | null; addedBy: string | null; addedAt: string; state: 'WIP' | 'DELIVERED' | 'REMOVED' | 'DELETED' };
