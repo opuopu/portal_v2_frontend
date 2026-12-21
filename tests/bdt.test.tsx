@@ -27,7 +27,7 @@ beforeEach(() => {
   s.push.mockReset();
   s.replace.mockReset();
   request.mockReset().mockImplementation(async (url: string) =>
-    url === '/work/bdt/profiles?q=shine' ? [{ id: 'pr1', name: 'shine_studio' }, { id: 'pr2', name: 'shine_two' }] : url === '/work/bdt/orders/a' ? { orderId: 'a', projectId: 'a', profile: { id: 'pr1', name: 'shine_studio' }, clientName: 'client a', orderNumber: null, amount: 250, documentUrl: null } : url === '/work/bdt/profiles' ? [{ id: 'pr1', name: 'shine_studio' }] : url === '/work/bdt/orders' ? { projectId: 'p9', orderId: 'o9' } : url === '/flow/restricted-words' ? { words: [] } : {},
+    url === '/work/bdt/profiles?q=shine' ? [{ id: 'pr1', name: 'shine_studio' }, { id: 'pr2', name: 'shine_two' }] : url === '/work/bdt/orders/a' ? { orderId: 'a', projectId: 'a', profile: { id: 'pr1', name: 'shine_studio' }, clientName: 'client a', orderNumber: null, amount: 250, deliveryDate: '2027-01-05', documentUrl: null } : url === '/work/bdt/profiles' ? [{ id: 'pr1', name: 'shine_studio' }] : url === '/work/bdt/orders' ? { projectId: 'p9', orderId: 'o9' } : url === '/flow/restricted-words' ? { words: [] } : {},
   );
 });
 afterEach(cleanup);
@@ -90,7 +90,7 @@ describe('Add order', () => {
     fireEvent.change(id, { target: { value: 'FO77' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Order saved')).toBeTruthy();
-    expect(request).toHaveBeenCalledWith('/work/bdt/orders/a', { method: 'PUT', body: { profileId: 'pr1', clientName: 'client a', orderId: 'FO77', amount: 250 } });
+    expect(request).toHaveBeenCalledWith('/work/bdt/orders/a', { method: 'PUT', body: { profileId: 'pr1', clientName: 'client a', orderId: 'FO77', amount: 250, deliveryDate: '2027-01-05' } });
     expect(s.push).not.toHaveBeenCalled();
   });
 

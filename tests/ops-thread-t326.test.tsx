@@ -716,6 +716,13 @@ describe('whose turn (T-333)', () => {
     cleanup();
     show(sent('application/pdf', 'sent.pdf'));
     expect(screen.getByRole('button', { name: 'Open proof (PDF)' })).toBeTruthy();
+    cleanup();
+    // ADR 0105: a proof deleted after its days says so at once, with nothing to open.
+    const old = sent('image/png', 'sent.png') as unknown as { meta: { proof: object } }[];
+    old[0].meta.proof = { ...old[0].meta.proof, removed: true };
+    show(old as never);
+    expect(document.querySelector('[data-reply="SENT_TO_CLIENT"]')?.textContent).toMatch(/ · No longer kept$/);
+    expect(screen.queryByRole('button', { name: 'View proof' })).toBeNull();
   });
 
   it('shows Acknowledged and Done as coloured chips, the latest answer winning; Close stays a grey line', () => {

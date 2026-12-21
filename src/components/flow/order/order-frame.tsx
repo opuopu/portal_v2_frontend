@@ -172,7 +172,7 @@ export function OrderFrame(p: OrderFrameProps) {
       : []),
   ];
 
-  // ADR 0104: of a BDT order Sales sees the client, the profile and the amount; the Order ID is BDT's own.
+  // ADR 0104: a BDT chat is headed by the client, profile, amount and delivery date; the Order ID is BDT's own, not sent to Sales.
   const amount = order.bdt && order.valueCents ? formatMoney(order.valueCents) : null;
   const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.team?.name ?? 'No team yet', order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
   const issue = order.openIssues[0];
@@ -196,12 +196,20 @@ export function OrderFrame(p: OrderFrameProps) {
             <ArrowLeft aria-hidden className="h-4 w-4" />
             <span className="max-[700px]:sr-only">{inbox ? 'Chats' : 'Orders'}</span>
           </Link>
-          <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
-            {order.client}
-          </h1>
-          {/* Sales looks the client up on the marketplace by this name. */}
-          {inbox && side === 'SALES' && <CopyIcon label="Copy client name" onCopy={() => copyText(order.client)} className="-ml-2 mr-0 shrink-0 p-1.5" />}
-          {inbox ? order.orderNumber && order.orderNumber !== order.client && <small className="f-small truncate max-[700px]:hidden">{order.orderNumber}</small> : <StatusChip status={order.status} sent={order.sent} />}
+          <div className={cn('flex min-w-0 items-center gap-x-3', inbox && order.bdt && 'flex-wrap')}>
+            <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
+              {order.client}
+            </h1>
+            {/* Sales looks the client up on the marketplace by this name. */}
+            {inbox && side === 'SALES' && <CopyIcon label="Copy client name" onCopy={() => copyText(order.client)} className="-ml-2 mr-0 shrink-0 p-1.5" />}
+            {inbox && order.bdt && (
+              <p data-bdt-facts className="min-w-0 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
+                <span className="font-medium text-ink">{[order.profile, amount, order.dueAt && `Delivery ${niceDay(order.dueAt)}`].filter(Boolean).join(' · ')}</span>
+                {order.orderNumber && ` · ${order.orderNumber}`}
+              </p>
+            )}
+          </div>
+          {inbox && order.bdt ? null : inbox ? order.orderNumber && order.orderNumber !== order.client && <small className="f-small truncate max-[700px]:hidden">{order.orderNumber}</small> : <StatusChip status={order.status} sent={order.sent} />}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {log && (
@@ -224,7 +232,6 @@ export function OrderFrame(p: OrderFrameProps) {
             <RowMenu label="More actions" items={menu} />
           </div>
         </div>
-        {inbox && order.bdt && side === 'SALES' && <p className="truncate text-[13px] text-ink-2">{[order.profile, amount].filter(Boolean).join(' · ')}</p>}
         {!inbox && <p className="mb-1.5 truncate text-[13px] text-ink-2 max-[700px]:whitespace-normal">
           <span className={cn(order.overdue && 'font-semibold text-late')}>{order.dueAt ? `Due ${niceDay(order.dueAt)}${order.overdue ? ', overdue' : ''}` : 'No due date'}</span>
           {facts.map((f, i) => (
