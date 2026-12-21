@@ -97,7 +97,7 @@ function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange:
   );
 }
 
-/** Raise an issue from a project (Sales). Remarks are required for Custom. */
+/** Raise an issue from a project (Sales). A screenshot or file is required, and remarks for Custom. */
 export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { projectId: string; projectName?: string; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState<IssueReason | null>(null);
   const [remarks, setRemarks] = useState('');
@@ -109,7 +109,7 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
   useEffect(() => {
     if (custom) box.current?.focus();
   }, [custom]);
-  const missing = reason === null || (custom && remarks.trim() === '');
+  const missing = reason === null || (custom && remarks.trim() === '') || files.length === 0;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (missing || busy) return;
@@ -152,7 +152,7 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
           onChange={setFiles}
           label={
             <>
-              Screenshots or files <span className="font-normal text-ink-3">(optional)</span>
+              Screenshot or PDF <span className="font-normal text-ink-3">(required)</span>
             </>
           }
           hint="Show what went wrong."

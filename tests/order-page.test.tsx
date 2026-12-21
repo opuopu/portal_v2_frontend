@@ -301,19 +301,20 @@ describe('order page', () => {
     ];
     open();
     const box = await screen.findByRole('group', { name: 'Send this delivery' });
-    expect(within(box).getByRole('button', { name: 'Mark as sent to client' })).toBeTruthy();
-    // ADR 0103: it stays off until the proof is added.
-    expect((within(box).getByRole('button', { name: 'Mark as sent to client' }) as HTMLButtonElement).disabled).toBe(true);
+    // Only Sent: the copy icon is on the message, and nothing else is offered.
+    expect(within(box).getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(within(box).getByRole('button', { name: 'Sent' }));
+    // ADR 0103: Save stays off until the proof is added.
+    expect((within(box).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(box).getByLabelText('Proof that it was sent'), { target: { files: [new File(['x'], 'sent.png', { type: 'image/png' })] } });
-    expect((within(box).getByRole('button', { name: 'Mark as sent to client' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(box).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText('Passed QC. Deliver it to the client.')).toBeNull();
     cleanup();
 
     world.order = order({ status: 'readyToSend', step: 'SEND', sent: true, yourTurn: false, withPerson: null, nextStep: 'Waiting for Delivered in the KAM sheet' });
     openOrder();
-    const after = await screen.findByRole('group', { name: 'Send this delivery' });
-    expect(within(after).queryByRole('button', { name: 'Mark as sent to client' })).toBeNull();
-    expect(screen.getByText(/Waiting for Delivered in the KAM sheet/)).toBeTruthy();
+    expect(await screen.findByText(/Waiting for Delivered in the KAM sheet/)).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Send this delivery' })).toBeNull();
     expect(screen.queryByText('With nobody yet')).toBeNull();
   });
 

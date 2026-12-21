@@ -97,18 +97,18 @@ describe('TurnPanel', () => {
     panel(turn({ marked: ['ACKNOWLEDGED'], canSendToClient: true }));
     expect(screen.queryByRole('button', { name: 'Acknowledged' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeTruthy();
   });
 
   it('offers Sent to client only with canSendToClient and not again once marked', () => {
     const { unmount } = panel(turn({ canSendToClient: false }));
-    expect(screen.queryByRole('button', { name: 'Sent to client' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sent' })).toBeNull();
     unmount();
     const second = panel(turn({ canSendToClient: true }));
-    expect(screen.getByRole('button', { name: 'Sent to client' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeTruthy();
     second.unmount();
     panel(turn({ canSendToClient: true, marked: ['SENT_TO_CLIENT'] }));
-    expect(screen.queryByRole('button', { name: 'Sent to client' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sent' })).toBeNull();
   });
 
   it('posts the pressed answer to the turn route', async () => {
@@ -123,11 +123,16 @@ describe('TurnPanel', () => {
     (uploadAttachment as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('SENT_PROOF/me/k-sent.png');
     request.mockResolvedValue({ turn: turn({ canAct: false }) });
     panel(turn({ canSendToClient: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sent to client' }));
-    const dialog = screen.getByRole('dialog', { name: 'Sent to client' });
-    const save = within(dialog).getByRole('button', { name: 'Mark as sent' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Sent' }));
+    const dialog = screen.getByRole('group', { name: 'Proof of sending' });
+    const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     expect(request).not.toHaveBeenCalled();
+    // Over 3 MB is refused before anything is uploaded.
+    const big = new File([new Uint8Array(3 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' });
+    fireEvent.change(within(dialog).getByLabelText('Proof that it was sent'), { target: { files: [big] } });
+    expect(within(dialog).getByRole('alert').textContent).toBe('Use an image or a PDF up to 3 MB.');
+    expect(save.disabled).toBe(true);
     const file = new File(['x'], 'sent.png', { type: 'image/png' });
     fireEvent.change(within(dialog).getByLabelText('Proof that it was sent'), { target: { files: [file] } });
     expect(save.disabled).toBe(false);

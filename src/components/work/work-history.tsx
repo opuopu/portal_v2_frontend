@@ -168,7 +168,7 @@ export function MeetingCard({ meeting }: { meeting: NonNullable<Item['meeting']>
 const REPLY: Record<ReplyHow, { label: string; tone: string }> = {
   ACKNOWLEDGED: { label: 'Acknowledged', tone: 'bg-chip-ack-bg text-chip-ack-ink' },
   DONE: { label: 'Done', tone: 'bg-chip-done-bg text-chip-done-ink' },
-  SENT_TO_CLIENT: { label: 'Sent to client', tone: 'bg-chip-done-bg text-chip-done-ink' },
+  SENT_TO_CLIENT: { label: 'Sent', tone: 'bg-chip-done-bg text-chip-done-ink' },
 };
 
 /** The other side's answer on a message, in colour, so both sides see at a glance that it was handled. */
@@ -383,23 +383,30 @@ function Attachment({ a }: { a: AttachmentT }) {
   );
 }
 
-/** ADR 0103: the proof of Sent to client on its message. Closed until clicked: a picture opens here, a PDF in its own tab. */
-function SentProof({ proof }: { proof: ProofFile }) {
+/** ADR 0103: "Sent by X, 4:41 PM · View proof". The proof is closed until clicked: a picture opens here, a PDF in its own tab. */
+function SentLine({ by, at, proof }: { by: string; at: string; proof: ProofFile | null }) {
   const [open, setOpen] = useState(false);
-  const image = proof.contentType.startsWith('image/');
+  const image = !!proof?.contentType.startsWith('image/');
   return (
-    <div className="mt-1.5" data-sent-proof>
-      <button
-        type="button"
-        aria-expanded={image ? open : undefined}
-        title={proof.name}
-        onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key))}
-        className="inline-flex max-w-full items-center gap-1 text-xs font-medium text-link underline"
-      >
-        <Paperclip aria-hidden className="h-3.5 w-3.5 shrink-0" />
-        {image && open ? 'Hide proof' : image ? 'View proof' : 'Open proof (PDF)'}
-      </button>
-      {image && open && (
+    <div data-reply="SENT_TO_CLIENT" className="max-w-full">
+      <LogLine>
+        Sent by {by}, {clock(at)}
+        {proof && (
+          <>
+            {' · '}
+            <button
+              type="button"
+              aria-expanded={image ? open : undefined}
+              title={proof.name}
+              onClick={() => (image ? setOpen(!open) : void openAttachment(proof.key))}
+              className="font-medium text-link underline"
+            >
+              {!image ? 'Open proof (PDF)' : open ? 'Hide proof' : 'View proof'}
+            </button>
+          </>
+        )}
+      </LogLine>
+      {proof && image && open && (
         <div className="mt-1.5">
           <Attachment a={{ id: proof.key, ...proof }} />
         </div>
@@ -504,6 +511,9 @@ export function ItemBubble({
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
   const proof = sentProofOf(events);
+  // ADR 0103: Sent is a log line under the message, with its proof one click away; the other answers are the chip.
+  const sentLine = reply?.how === 'SENT_TO_CLIENT' ? reply : null;
+  const chip = sentLine ? null : reply;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
@@ -517,7 +527,7 @@ export function ItemBubble({
   // The connector line shows only when something sits under the bubble.
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
-  const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere;
+  const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere || !!sentLine;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -531,7 +541,7 @@ export function ItemBubble({
           {first && !mine && <SenderName item={item} />}
           {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
           {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
-          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || reply) && (
+          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || chip) && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
                 <span className={cn('text-xs font-semibold whitespace-nowrap', title.ink)}>{title.title}</span>
@@ -541,7 +551,7 @@ export function ItemBubble({
                 <span className="text-xs text-bubble-meta">{KIND_LABEL[item.kind]}</span>
               )}
               <span className="flex shrink-0 items-center gap-1.5">
-                {reply && <ReplyChip {...reply} />}
+                {chip && <ReplyChip {...chip} />}
                 <ItemTicketState itemId={item.id} events={events} />
                 {/* Always there on a touch screen; on a desktop it shows on hover or keyboard focus. */}
                 {menu.length > 0 && (
@@ -572,7 +582,6 @@ export function ItemBubble({
           {/* Files and the ticket card: when there are any, they leave a line under them for the time. */}
           <div className={cn(showBody && '[&:not(:empty)]:pb-5')}>
             <Files item={item} />
-            {proof && <SentProof proof={proof} />}
             <ItemTicket itemId={item.id} events={events} />
           </div>
           {/* The copy icon and the time float at the bottom right, over the end of the last line. */}
@@ -602,6 +611,7 @@ export function ItemBubble({
               mine ? '-right-[2px] rounded-br-[10px] border-r-2' : '-left-[2px] rounded-bl-[10px] border-l-2',
             )}
           />
+          {sentLine && <SentLine by={sentLine.by} at={sentLine.at} proof={proof} />}
           {turnHere}
           {item.canTakeOver && (
             <button type="button" onClick={() => actions.onTakeOver(item)} className="text-xs text-brand underline">

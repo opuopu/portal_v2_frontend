@@ -40,7 +40,7 @@ const STATUS: Record<StatusKey, { label: string; tone?: Tone }> = {
 export const statusLabel = (s: StatusKey): string => STATUS[s].label;
 
 export function StatusChip({ status, sent }: { status: StatusKey; sent?: boolean }) {
-  const { label, tone } = sent ? { label: 'Sent to client', tone: 'G' as Tone } : STATUS[status];
+  const { label, tone } = sent ? { label: 'Sent', tone: 'G' as Tone } : STATUS[status];
   return <span className={cn('f-chip', tone)}>{label}</span>;
 }
 
@@ -151,7 +151,7 @@ export function NowLine({ person, next, yourTurn = false, sent = false }: { pers
     <div className={cn('f-now', yourTurn && 'turn')}>
       <Icon aria-hidden />
       <p>
-        <b>{sent && !person ? 'Sent to client' : yourTurn ? 'Your turn' : person ? `With ${person.name}` : 'With nobody yet'}</b>
+        <b>{sent && !person ? 'Sent' : yourTurn ? 'Your turn' : person ? `With ${person.name}` : 'With nobody yet'}</b>
         {next}
       </p>
     </div>

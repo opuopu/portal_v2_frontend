@@ -86,12 +86,9 @@ describe('menu', () => {
   const rest = [['Orders', '/orders'], ['Messages', '/messages'], ['Issues', '/issues'], ['Meetings', '/meetings']];
   const P = ['Profiles', '/profiles'];
   const shift = ['My shift', '/my-shift'];
-  // ADR 0103: the Proof log (Super Admin, Viewer).
-  const [O, M, I, Mt] = rest;
-  const PL = ['Proof log', '/proof-log'];
   const MENUS: [FlowRole, string[][]][] = [
-    ['SUPER_ADMIN', [D, O, M, I, PL, Mt, P, ['Settings', '/settings']]],
-    ['VIEWER', [D, O, M, I, PL, Mt]],
+    ['SUPER_ADMIN', [D, ...rest, P, ['Settings', '/settings']]],
+    ['VIEWER', [D, ...rest]],
     ['OPS_MANAGER', [D, ...rest]],
     ['OPS_LEADER', [['My team', '/dashboard'], ['Quality check', '/quality-check'], ...rest]],
     ['OPS_MEMBER', [['My work', '/dashboard'], ...rest]],

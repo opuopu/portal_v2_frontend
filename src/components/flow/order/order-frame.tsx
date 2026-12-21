@@ -90,7 +90,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const turn = stage?.turn ?? null;
   const pending = order.can.checkQc && order.status === 'inQc' ? lastDelivery(view.items, order.orderId, (i) => i.qcState === 'PENDING') : null;
   const toSend = side === 'SALES' && order.status === 'readyToSend' ? lastDelivery(view.items, order.orderId, (i) => i.qcState !== 'PENDING' && i.qcState !== 'FAILED') : null;
-  // A delivery to send has its own buttons (copy, screenshot, mark as sent), so no Acknowledged or Done beside them.
+  // A delivery to send has its own buttons (copy, sent), so no Acknowledged or Done beside them.
   const latest = turn?.latestItemId ? view.items.find((i) => i.id === turn.latestItemId) : undefined;
   const deliveryLatest = !!toSend && !!latest && (latest.id === toSend.id || latest.kind === 'REQUEST_DELIVERY');
   const answerTurn = turn && toSend ? { ...turn, canSendToClient: false } : turn;
@@ -117,7 +117,8 @@ export function OrderFrame(p: OrderFrameProps) {
         </Button>
       ),
     });
-  if (toSend) slots.push({ itemId: toSend.id, node: <DeliveryBox key={toSend.id} order={order} item={toSend} canMark={!view.archived} onCopy={copy} onDone={p.onTurn} /> });
+  const askSent = !!toSend && !order.sent && !view.archived;
+  if (toSend && askSent) slots.push({ itemId: toSend.id, node: <DeliveryBox key={toSend.id} order={order} onDone={p.onTurn} /> });
   if (underMessage && turn?.latestItemId && answers) slots.push({ itemId: turn.latestItemId, node: answers });
 
   const call = (path: string, done: string) =>
@@ -289,7 +290,13 @@ export function OrderFrame(p: OrderFrameProps) {
               {toSend && (
                 <section aria-label="Delivery to send" className="mb-4">
                   <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{toSend.body}</p>
-                  <DeliveryBox key={toSend.id} order={order} item={toSend} canMark={!view.archived} onCopy={copy} onDone={p.onTurn} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => copy(toSend)}>
+                      Copy
+                    </Button>
+                    {askSent && <DeliveryBox key={toSend.id} order={order} onDone={p.onTurn} />}
+                    {order.sent && <span className="f-chip G">Sent</span>}
+                  </div>
                 </section>
               )}
               {order.can.confirmChecklist && (

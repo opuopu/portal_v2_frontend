@@ -7,7 +7,7 @@ export type ProofFile = { key: string; name: string; contentType: string; size: 
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
 export const PROOF_ACCEPT = TYPES.join(',');
-export const PROOF_MAX_BYTES = 25 * 1024 * 1024;
+export const PROOF_MAX_BYTES = 3 * 1024 * 1024;
 
 export const acceptsProof = (f: File): boolean => TYPES.includes(f.type) && f.size > 0 && f.size <= PROOF_MAX_BYTES;
 
