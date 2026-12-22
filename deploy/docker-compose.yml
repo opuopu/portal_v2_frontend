@@ -1,0 +1,16 @@
+# Production. The deploy workflow copies this file to /opt/portal/web/.
+# Nginx, the database, the network and env files on the server are managed by Ansible.
+name: portal-web
+
+services:
+  web:
+    image: ghcr.io/opuopu/portal-web:latest
+    container_name: portal-web
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
+
+networks:
+  default:
+    name: portal-net
+    external: true

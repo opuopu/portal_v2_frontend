@@ -1,0 +1,134 @@
+name: Deploy
+
+# push to main -> CI -> build the image -> push to ghcr.io -> the VPS pulls it and restarts.
+# Can also be started by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/opuopu/portal-web
+  APP_DIR: /opt/portal/web
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and push image
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      built: ${{ steps.check.outputs.ready }}
+    steps:
+      # Both public URLs are built into the site. Skip the image until the repo variables exist.
+      - id: check
+        env:
+          API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          WS_URL: ${{ vars.NEXT_PUBLIC_CENTRIFUGO_WS_URL }}
+        run: |
+          url=$(echo "$API_URL" | xargs)
+          ws=$(echo "$WS_URL" | xargs)
+          if [ -n "$url" ] && [ -n "$ws" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "api_url=$url" >> "$GITHUB_OUTPUT"
+            echo "ws_url=$ws" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::NEXT_PUBLIC_API_URL or NEXT_PUBLIC_CENTRIFUGO_WS_URL variable not set: skipping image and deploy"
+          fi
+
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.check.outputs.ready == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - if: steps.check.outputs.ready == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: steps.check.outputs.ready == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ steps.check.outputs.api_url }}
+            NEXT_PUBLIC_CENTRIFUGO_WS_URL=${{ steps.check.outputs.ws_url }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Skip cleanly until the VPS secrets exist.
+      - id: check
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if [ -n "$VPS_HOST" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "::warning::VPS_HOST secret not set: skipping deploy"; fi
+
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.check.outputs.ready == 'true'
+        name: Make the app folder
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: mkdir -p ${{ env.APP_DIR }}
+
+      # Only the compose file is copied. Env files on the server belong to Ansible.
+      - if: steps.check.outputs.ready == 'true'
+        name: Copy docker-compose.yml
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: deploy/docker-compose.yml
+          target: ${{ env.APP_DIR }}
+          strip_components: 1
+
+      - if: steps.check.outputs.ready == 'true'
+        name: Pull and restart
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            # Short-lived job token, so the server needs no saved registry login.
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            cd ${{ env.APP_DIR }}
+            docker compose pull
+            docker compose up -d
