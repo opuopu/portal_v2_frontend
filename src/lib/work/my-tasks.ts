@@ -75,7 +75,7 @@ export const TASKS_TEXT = {
   submitNote: 'Delivery note',
   submitNotePlaceholder: 'What is delivered?',
   submitNoteShort: 'Write a short delivery note.',
-  submitFilesBad: 'Only images and PDFs up to 25 MB can be attached.',
+  submitFilesBad: 'Only images and PDFs up to 3 MB can be attached.',
   deliveryError: "Couldn't post the delivery. Nothing was submitted. Try again.",
   deliveryPosted: 'Your delivery is posted in the thread. Only the submit is left.',
   submitted: 'Sent to your Lead for QC.',

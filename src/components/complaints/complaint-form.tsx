@@ -12,6 +12,7 @@ import { SelectField } from '@/components/update-sheet/text-area';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { plainText } from '@/lib/update-sheet/sanitize';
 import { PRIORITIES } from '@/lib/ops/types';
+import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT, prepareFiles } from '@/lib/files/prepare';
 
 const MAX_CHARS = 2500;
 const MAX_DOCS = 10;
@@ -82,13 +83,21 @@ export function ComplaintForm() {
       <RichEditor id="message" label="Message" initial="" onChange={setMessage} error={errors.message} hint={`${length} of ${MAX_CHARS} characters`} />
       <div className="space-y-1.5">
         <label htmlFor="docs" className="text-sm font-medium">
-          Supporting documents (optional, up to {MAX_DOCS})
+          Supporting documents (optional, up to {MAX_DOCS}, images or PDFs, {MAX_UPLOAD_TEXT} each)
         </label>
         <input
           id="docs"
           type="file"
+          accept={UPLOAD_ACCEPT}
           multiple
-          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          onChange={async (e) => {
+            const input = e.target;
+            const chosen = Array.from(input.files ?? []);
+            const ready = await prepareFiles(chosen);
+            // The input would still list files that were left out, so clear it then.
+            if (ready.length !== chosen.length) input.value = '';
+            setFiles(ready);
+          }}
           aria-invalid={errors.supportingDocs ? true : undefined}
           aria-describedby={errors.supportingDocs ? 'docs-error' : undefined}
           className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-solid file:border-input file:bg-paper file:px-4 file:text-sm file:font-semibold file:text-ink"

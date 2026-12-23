@@ -132,11 +132,12 @@ describe('TurnPanel', () => {
     // Over 3 MB is refused before anything is uploaded.
     const big = new File([new Uint8Array(3 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' });
     fireEvent.change(within(dialog).getByLabelText('Proof that it was sent'), { target: { files: [big] } });
-    expect(within(dialog).getByRole('alert').textContent).toBe('Use an image or a PDF up to 3 MB.');
+    // ADR 0113: the Google Drive popup in the layout says why; the picker keeps nothing.
+    await new Promise((r) => setTimeout(r, 0));
     expect(save.disabled).toBe(true);
     const file = new File(['x'], 'sent.png', { type: 'image/png' });
     fireEvent.change(within(dialog).getByLabelText('Proof that it was sent'), { target: { files: [file] } });
-    expect(save.disabled).toBe(false);
+    await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', {

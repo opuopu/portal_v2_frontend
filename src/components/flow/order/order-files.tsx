@@ -8,6 +8,7 @@ import { useOrderFiles, useRemoveOrderFile, useSaveOrderFile } from '@/lib/flow/
 import type { OrderFileRow } from '@/lib/flow/types';
 import { openAttachment } from '@/lib/update-sheet/files';
 import { niceDay } from '@/lib/when';
+import { UPLOAD_ACCEPT, prepareFiles } from '@/lib/files/prepare';
 
 /** The server's own line for a refusal; a short general one for anything else. */
 export const sayError = (e: unknown, other = "Couldn't save. Try again."): string => (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : other);
@@ -107,12 +108,17 @@ function FileRow({ orderId, row, canAdd }: { orderId: string; row: OrderFileRow;
       <input
         ref={pick}
         type="file"
+        accept={UPLOAD_ACCEPT}
         hidden
         aria-label={`File for ${row.label}`}
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const chosen = e.target.files?.[0];
           e.target.value = '';
-          if (f) void run(async () => save.mutateAsync({ label: row.label, ...(await uploadOrderFile(f)) }), "The upload did not finish. Try the file again.");
+          if (chosen)
+            void run(async () => {
+              const [f] = await prepareFiles([chosen]);
+              if (f) await save.mutateAsync({ label: row.label, ...(await uploadOrderFile(f)) });
+            }, "The upload did not finish. Try the file again.");
         }}
       />
       {error && (

@@ -39,7 +39,7 @@ beforeEach(() => request.mockReset());
 afterEach(cleanup);
 
 describe('raise issue', () => {
-  it('needs a file, and remarks for Custom but not for the other reasons', () => {
+  it('needs a file, and remarks for Custom but not for the other reasons', async () => {
     wrap(<RaiseIssueForm projectId="p1" onClose={() => {}} onDone={() => {}} />);
     const submit = screen.getByRole('button', { name: 'Raise issue' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -47,7 +47,7 @@ describe('raise issue', () => {
     // ADR 0103: nothing is raised without a screenshot or a file.
     expect(submit.disabled).toBe(true);
     fireEvent.drop(document.querySelector('[data-issue-drop]') as HTMLElement, { dataTransfer: { files: [new File(['x'], 'shot.png', { type: 'image/png' })] } });
-    expect(submit.disabled).toBe(false);
+    await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Remarks (required)'), { target: { value: 'Needs a call' } });
@@ -86,7 +86,7 @@ describe('change issue status', () => {
     const input = screen.getByLabelText('Choose files') as HTMLInputElement;
     expect(input.accept).toContain('pdf');
     fireEvent.change(input, { target: { files: [new File(['x'], 'fixed.png', { type: 'image/png' })] } });
-    expect(save.disabled).toBe(false);
+    await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(upload).toHaveBeenCalledWith(expect.any(File), 'ISSUE_ATTACHMENT');
@@ -111,7 +111,7 @@ describe('issue files (ADR 0080)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Client may cancel' }));
     const drop = document.querySelector('[data-issue-drop]') as HTMLElement;
     fireEvent.drop(drop, { dataTransfer: { files: [new File(['xy'], 'shot.png', { type: 'image/png' })] } });
-    expect(screen.getByRole('button', { name: 'Remove shot.png' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Remove shot.png' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Raise issue' }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(request).toHaveBeenCalledWith('/work/projects/p1/issues', {

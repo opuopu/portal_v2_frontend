@@ -10,6 +10,7 @@ import { Chip, type ChipTone } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { FilterPills, PageHeader } from '@/components/ui/page';
 import { TicketStateLine, useNow } from '@/components/work/ticket-card';
+import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { filterFiles } from '@/components/work/work-composer';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
@@ -79,9 +80,9 @@ export function SubmitDialog({ task, onClose, onDone }: { task: DialogTask; onCl
   const [error, setError] = useState<string | null>(null);
   const pick = useRef<HTMLInputElement>(null);
 
-  const add = (list: File[]) => {
-    const { ok, rejected } = filterFiles(list);
-    setError(rejected ? TASKS_TEXT.submitFilesBad : null);
+  const add = async (list: File[]) => {
+    const { ok } = await filterFiles(list);
+    setError(null);
     if (ok.length) setFiles((f) => [...f, ...ok].slice(0, 10));
   };
 
@@ -158,16 +159,16 @@ export function SubmitDialog({ task, onClose, onDone }: { task: DialogTask; onCl
               <button type="button" disabled={busy} className={cn('rounded font-medium text-ink underline', FOCUS)} onClick={() => pick.current?.click()}>
                 Choose files
               </button>
-              <span>Images or PDFs, up to 25 MB each.</span>
+              <span>Images or PDFs, up to {MAX_UPLOAD_TEXT} each.</span>
               <input
                 ref={pick}
                 type="file"
                 multiple
                 hidden
                 aria-label="Delivery files"
-                accept="image/*,application/pdf"
+                accept={UPLOAD_ACCEPT}
                 onChange={(e) => {
-                  add(Array.from(e.target.files ?? []));
+                  void add(Array.from(e.target.files ?? []));
                   e.target.value = '';
                 }}
               />

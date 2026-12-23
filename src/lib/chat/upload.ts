@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TEXT } from '@/lib/files/prepare';
 
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILE_BYTES = MAX_UPLOAD_BYTES;
 export const MAX_FILES = 10;
 
 // The same types the server accepts for chat files. The server checks again; this only saves a wasted upload.
@@ -10,12 +11,6 @@ export const ALLOWED_TYPES = [
   'image/webp',
   'image/gif',
   'application/pdf',
-  'text/plain',
-  'text/csv',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
 
 export type UploadedFile = { key: string; name: string; mimeType: string; size: number };
@@ -31,8 +26,8 @@ export const formatSize = (bytes: number): string => {
 /** Why a file cannot be sent, said before any upload starts. Null when it is fine. */
 export const refusalFor = (file: { name: string; size: number; type: string }): string | null => {
   if (file.size === 0) return `${file.name} is empty.`;
-  if (file.size > MAX_FILE_BYTES) return `${file.name} is ${formatSize(file.size)}. Files can be 25 MB at most.`;
-  if (!ALLOWED_TYPES.includes(file.type)) return `${file.name}: this file type is not allowed. Send images, PDF, text, CSV, Word or Excel files.`;
+  if (file.size > MAX_FILE_BYTES) return `${file.name} is ${formatSize(file.size)}. Files can be ${MAX_UPLOAD_TEXT} at most.`;
+  if (!ALLOWED_TYPES.includes(file.type)) return `${file.name}: this file type is not allowed. Send images or PDF files.`;
   return null;
 };
 

@@ -964,11 +964,12 @@ export function ProjectPane({
     },
     onDrop: (e: React.DragEvent) => {
       if (!takesFiles || e.defaultPrevented) return;
-      const { ok } = filterFiles(Array.from(e.dataTransfer.files));
-      if (ok.length) {
-        e.preventDefault();
-        setPanel(ok);
-      }
+      const dropped = Array.from(e.dataTransfer.files);
+      if (dropped.length === 0) return;
+      e.preventDefault();
+      void filterFiles(dropped).then(({ ok }) => {
+        if (ok.length) setPanel(ok);
+      });
     },
   };
 

@@ -155,7 +155,7 @@ describe('Submit for QC', () => {
     const pdf = new File(['x'], 'report.pdf', { type: 'application/pdf' });
     const png = new File(['y'], 'home.png', { type: 'image/png' });
     fireEvent.change(within(dialog).getByLabelText('Delivery files'), { target: { files: [pdf, png] } });
-    expect(within(dialog).getByText('report.pdf')).toBeTruthy();
+    expect(await within(dialog).findByText('report.pdf')).toBeTruthy();
     expect(posts()).toEqual([]);
     // The list the server sends after the submit.
     serve(list([task({ stage: 'QC', stageLabel: 'QC' })]));
@@ -208,6 +208,7 @@ describe('Submit for QC', () => {
     request.mockClear();
     upload.mockRejectedValueOnce(new Error('S3 down'));
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Delivery files'), { target: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } });
+    await within(screen.getByRole('dialog')).findByText('a.pdf');
     pressSubmit();
     await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe("Couldn't post the delivery. Nothing was submitted. Try again."));
     expect(posts()).toEqual([]);
