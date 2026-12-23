@@ -34,7 +34,8 @@ export type Capabilities = Partial<
     | 'canSeeDashboard'
     | 'canSeeSalesDesk'
     | 'isTeamLead'
-    | 'canAddPeople',
+    | 'canAddPeople'
+    | 'canManagePeople',
     boolean
   >
 >;

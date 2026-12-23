@@ -132,12 +132,20 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
         kind === 'lines' ? (
           opsDept ? <AddUnit type="SERVICE_LINE" text="Add service line" parentId={opsDept.id} parentName={opsDept.name} /> : undefined
         ) : (
-          <Button type="button" size="sm" variant="outline" disabled={parents.length === 0} onClick={() => setAdding(true)}>
+          <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
             Add team
           </Button>
         )
       }
     >
+      {kind === 'teams' && adding && parents.length === 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3 text-sm">
+          <span>An Operation team sits inside a service line. Add a service line first, then the team.</span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>
+            Close
+          </Button>
+        </div>
+      )}
       {kind === 'teams' && adding && parents.length > 0 && (
         <div className="mb-4 space-y-3 rounded-md border border-line p-3">
           <Select aria-label="Service line of the new team" value={parent} onChange={(e) => setParentId(e.target.value)}>
@@ -147,7 +155,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
               </option>
             ))}
           </Select>
-          <CreateTeam key={parent} parentId={parent} parentName={lineName(parent)} startOpen leadOptional onClose={() => setAdding(false)} />
+          <CreateTeam key={parent} parentId={parent} parentName={lineName(parent)} startOpen leadOptional noLeadPicker={!tree.data.me.canInvite} onClose={() => setAdding(false)} />
         </div>
       )}
       {rows.length === 0 ? (

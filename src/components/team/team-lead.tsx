@@ -57,7 +57,7 @@ function LeadPicker({ id, picked, onPick, teamId, label = 'Team Lead (name or em
 }
 
 /** Create a team under a parent with its Lead in one step. `leadOptional` (Super Admin, ADR 0099): the leader can come later. */
-export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptional = false }: { leadOptional?: boolean; parentId: string; parentName: string; startOpen?: boolean; onClose?: () => void }) {
+export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptional = false, noLeadPicker = false }: { leadOptional?: boolean; /** ADR 0112: a Manager makes the team empty and adds its Leader with Add member. */ noLeadPicker?: boolean; parentId: string; parentName: string; startOpen?: boolean; onClose?: () => void }) {
   const [open, setOpenState] = useState(!!startOpen);
   const setOpen = (v: boolean) => {
     setOpenState(v);
@@ -100,7 +100,11 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptio
         </label>
         <Input placeholder="Enter a name" id={`team-name-${parentId}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" />
       </div>
-      <LeadPicker id={`team-lead-${parentId}`} picked={lead} onPick={setLead} label={leadOptional ? 'Leader (optional, name or employee ID)' : undefined} />
+      {noLeadPicker ? (
+        <p className="text-xs text-ink-3">Add the Leader afterwards with Add member.</p>
+      ) : (
+        <LeadPicker id={`team-lead-${parentId}`} picked={lead} onPick={setLead} label={leadOptional ? 'Leader (optional, name or employee ID)' : undefined} />
+      )}
       {create.isError && (
         <p role="alert" className="text-sm text-late-text">
           {errorText(create.error)}

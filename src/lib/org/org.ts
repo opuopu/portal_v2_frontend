@@ -39,6 +39,8 @@ export type OrgUnitNode = {
   canEdit?: boolean;
   canAppointHead?: boolean;
   canRemoveMembers?: boolean;
+  /** ADR 0112: the caller may bring a new person into this unit. */
+  canAddMembers?: boolean;
   /** ADR 0099: a Sales team may have several leaders. */
   severalLeaders?: boolean;
   /** ADR 0099: move this team to another sub-department (Super Admin). */
@@ -66,6 +68,8 @@ export type OrgMe = {
   canRestore: boolean;
   canEditDesignations: boolean;
   canCreateDepartment?: boolean;
+  /** ADR 0112: may add people to at least one team. */
+  canAddPeople?: boolean;
 };
 
 export type OrgSuperAdmin = { id: string; name: string; employeeId: string };
