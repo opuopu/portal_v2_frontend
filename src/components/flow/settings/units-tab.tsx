@@ -74,7 +74,7 @@ function KamNames({ team, aliases }: { team: OrgUnitNode; aliases: Alias[] }) {
 }
 
 /** Service lines (the sub-departments of Operation) or their teams. Each change saves at once with the existing forms. */
-export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'; /** Teams only: whose teams to list. */ side?: 'OPERATION' | 'SALES' }) {
+export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'; /** Teams only: whose teams to list. */ side?: 'OPERATION' | 'SALES' | 'BDT' }) {
   const tree = useOrgTree();
   const aliases = useAliases();
   const [action, setAction] = useState<Action | null>(null);
@@ -91,8 +91,8 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
   const rows = kind === 'lines' ? lines : ops.filter((u) => u.type === 'TEAM');
   const dept = units.find((u) => u.type === 'DEPARTMENT' && u.departmentKind === here);
   const opsDept = dept;
-  // A Sales team may sit straight under the Sales department; an Operation team always sits in a service line.
-  const parents = side === 'SALES' && dept ? [dept, ...lines] : lines;
+  // A Sales or BDT team may sit straight under its department; an Operation team always sits in a service line.
+  const parents = side !== 'OPERATION' && dept ? [dept, ...lines] : lines;
   const sameSide = rows;
   const lineName = (id: string | null) => parents.find((l) => l.id === id)?.name ?? '';
   const byTeam = new Map<string, Alias[]>();
@@ -148,7 +148,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
       )}
       {kind === 'teams' && adding && parents.length > 0 && (
         <div className="mb-4 space-y-3 rounded-md border border-line p-3">
-          <Select aria-label="Service line of the new team" value={parent} onChange={(e) => setParentId(e.target.value)}>
+          <Select aria-label={side === 'OPERATION' ? 'Service line of the new team' : 'Where the new team sits'} value={parent} onChange={(e) => setParentId(e.target.value)}>
             {parents.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
@@ -168,7 +168,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                {kind === 'teams' && <th scope="col">{side === 'SALES' ? 'Under' : 'Service line'}</th>}
+                {kind === 'teams' && <th scope="col">{side === 'OPERATION' ? 'Service line' : 'Under'}</th>}
                 <th scope="col">{leaderWord}</th>
                 {kind === 'teams' && side === 'OPERATION' && <th scope="col">KAM names</th>}
                 <th scope="col">
