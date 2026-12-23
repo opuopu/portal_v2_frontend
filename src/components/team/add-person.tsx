@@ -11,10 +11,11 @@ import { api } from '@/lib/api';
 import { errorText, leadersOf, refreshPeople, sideOfUnit, useDesignations, type OrgUnitNode } from '@/lib/org/org';
 import { AddMember } from './add-member';
 import { SelectField } from './select-field';
+import { ChangeLead } from './team-lead';
 import { TempPasswordDialog } from './team-members';
 
 type Side = 'SALES' | 'OPERATION' | 'BDT';
-type Role = 'MANAGER' | 'LEADER' | 'MEMBER';
+type Role = 'MANAGER' | 'OPS_MANAGER' | 'LEADER' | 'MEMBER';
 type TempPassword = { temporaryPassword: string; tempPasswordExpiresAt: string };
 
 const SIDES: { value: Side; label: string }[] = [
@@ -22,20 +23,26 @@ const SIDES: { value: Side; label: string }[] = [
   { value: 'OPERATION', label: 'Operation' },
   { value: 'BDT', label: 'BDT' },
 ];
-const ROLE_LABEL: Record<Role, string> = { MANAGER: 'Manager', LEADER: 'Leader', MEMBER: 'Member' };
-const POSITION: Record<Role, 'MANAGER' | 'HEAD' | 'MEMBER'> = { MANAGER: 'MANAGER', LEADER: 'HEAD', MEMBER: 'MEMBER' };
+const ROLE_LABEL: Record<Role, string> = { MANAGER: 'Manager', OPS_MANAGER: 'Operations Manager', LEADER: 'Leader', MEMBER: 'Member' };
+const POSITION: Record<Role, 'MANAGER' | 'HEAD' | 'MEMBER'> = { MANAGER: 'MANAGER', OPS_MANAGER: 'HEAD', LEADER: 'HEAD', MEMBER: 'MEMBER' };
 
 /** The units this caller may add a person to, by department (ADR 0112). A Sales department the caller may add to is the "Manager" choice. */
 export const addTargets = (units: OrgUnitNode[]) => {
   const teams = units.filter((u) => u.isActive && u.type === 'TEAM' && u.canAddMembers);
   const salesDept = units.find((u) => u.type === 'DEPARTMENT' && u.departmentKind === 'SALES' && u.isActive && u.canAddMembers);
-  const bySide = (s: Side): OrgUnitNode[] => [...(s === 'SALES' && salesDept ? [salesDept] : []), ...teams.filter((t) => sideOfUnit(units, t.id) === s)];
+  // ADR 0116: an Operation service line takes Operations Managers, so the Super Admin can add one here too.
+  const lines = units.filter((u) => u.isActive && u.type === 'SERVICE_LINE' && u.canAddMembers && u.canAppointHead && sideOfUnit(units, u.id) === 'OPERATION');
+  const bySide = (s: Side): OrgUnitNode[] => [...(s === 'SALES' && salesDept ? [salesDept] : []), ...teams.filter((t) => sideOfUnit(units, t.id) === s), ...(s === 'OPERATION' ? lines : [])];
   return { sides: SIDES.filter((s) => bySide(s.value).length > 0), bySide };
 };
 
-/** What a role may be in this unit: a department takes a Manager; a team takes a Leader only when it has none and the caller may appoint one. */
+/**
+ * What a role may be in this unit: a department takes a Manager; an Operation service line an Operations Manager
+ * (it may have several, ADR 0106); a team takes a Leader only when it has none and the caller may appoint one.
+ */
 export const rolesFor = (unit: OrgUnitNode): Role[] => {
   if (unit.type === 'DEPARTMENT') return ['MANAGER'];
+  if (unit.type === 'SERVICE_LINE') return ['OPS_MANAGER'];
   return unit.canAppointHead && leadersOf(unit).length === 0 ? ['LEADER', 'MEMBER'] : ['MEMBER'];
 };
 
@@ -55,7 +62,14 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
   const shownRole: Role = roles.includes(role) ? role : roles[roles.length - 1] ?? 'MEMBER';
   const leaders = unit && unit.type === 'TEAM' ? leadersOf(unit) : [];
   const parentName = (u: OrgUnitNode) => units.find((p) => p.id === u.parentId && p.type === 'SERVICE_LINE')?.name;
-  const label = (u: OrgUnitNode) => (u.type === 'DEPARTMENT' ? `Whole ${u.name} department (for a Manager)` : parentName(u) ? `${u.name} · ${parentName(u)}` : u.name);
+  const label = (u: OrgUnitNode) =>
+    u.type === 'DEPARTMENT'
+      ? `Whole ${u.name} department (for a Manager)`
+      : u.type === 'SERVICE_LINE'
+        ? `${u.name} service line (for an Operations Manager)`
+        : parentName(u)
+          ? `${u.name} · ${parentName(u)}`
+          : u.name;
 
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [fullName, setFullName] = useState('');
@@ -97,7 +111,9 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
   const summary =
     unit.type === 'DEPARTMENT'
       ? `Joins the ${unit.name} department as a Manager.`
-      : `Joins ${unit.name} (${SIDES.find((s) => s.value === side)?.label}${parentName(unit) ? `, ${parentName(unit)}` : ''}) as a ${ROLE_LABEL[shownRole]}.`;
+      : unit.type === 'SERVICE_LINE'
+        ? `Becomes an Operations Manager of the ${unit.name} service line. Other Managers there stay.`
+        : `Joins ${unit.name} (${SIDES.find((s) => s.value === side)?.label}${parentName(unit) ? `, ${parentName(unit)}` : ''}) as a ${ROLE_LABEL[shownRole]}.`;
 
   return (
     <Dialog
@@ -135,7 +151,7 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
         {!onlyOne && (
           <div className="space-y-1.5">
             <label htmlFor="ap-team" className="text-sm font-medium">
-              Team
+              {side === 'OPERATION' && choices.some((u) => u.type === 'SERVICE_LINE') ? 'Team or service line' : 'Team'}
             </label>
             <Select
               id="ap-team"
@@ -154,7 +170,13 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
           </div>
         )}
         {mode === 'existing' ? (
-          <AddMember startOpen onClose={onClose} unitId={unit.id} unitName={unit.name} headLabel={unit.type === 'TEAM' && roles.includes('LEADER') ? 'Leader' : undefined} />
+          unit.type === 'SERVICE_LINE' ? (
+            // ADR 0116: someone already in the portal becomes a Manager the same way as "Change Operations Manager",
+            // so a plain Member of one Operation team is offered "Move up".
+            <ChangeLead startOpen onClose={onClose} teamId={unit.id} teamName={unit.name} several who="Operations Manager" />
+          ) : (
+            <AddMember startOpen onClose={onClose} unitId={unit.id} unitName={unit.name} headLabel={unit.type === 'TEAM' && roles.includes('LEADER') ? 'Leader' : undefined} />
+          )
         ) : (
           <form
             className="space-y-4"
@@ -163,7 +185,7 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
               if (ready) add.mutate();
             }}
           >
-            {roles.length > 1 || (!onlyOne && unit.type === 'TEAM') ? (
+            {roles.length > 1 || (!onlyOne && (unit.type === 'TEAM' || unit.type === 'SERVICE_LINE')) ? (
               <div className="space-y-1.5">
                 <p className="text-sm font-medium">Role</p>
                 <FilterPills label="Role" options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={shownRole} onChange={setRole} />
