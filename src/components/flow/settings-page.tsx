@@ -31,7 +31,8 @@ function Settings() {
   const router = useRouter();
   const tab = useSearchParams()?.get('tab') ?? null;
   const current: SettingsTab = isTab(tab) ? tab : 'people';
-  const side = useSearchParams()?.get('side') === 'sales' ? 'SALES' : 'OPERATION';
+  const sideParam = useSearchParams()?.get('side');
+  const side = sideParam === 'sales' ? 'SALES' : sideParam === 'bdt' ? 'BDT' : 'OPERATION';
   const dirty = useRef(new Set<string>());
   const setDirty = useCallback((key: string, on: boolean) => void (on ? dirty.current.add(key) : dirty.current.delete(key)), []);
 
@@ -62,11 +63,12 @@ function Settings() {
           <div className="mb-4">
             <Segmented
               label="Whose teams"
-              value={side === 'SALES' ? 'sales' : 'operation'}
+              value={side === 'SALES' ? 'sales' : side === 'BDT' ? 'bdt' : 'operation'}
               onChange={(v) => router.replace(`/settings?tab=teams&side=${v}`)}
               options={[
                 { value: 'operation', label: 'Operation' },
                 { value: 'sales', label: 'Sales' },
+                { value: 'bdt', label: 'BDT' },
               ]}
             />
           </div>
