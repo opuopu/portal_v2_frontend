@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { SetPasswordScreen } from '@/components/auth/set-password-screen';
+import { ScreenLoading } from '@/components/ui/screen-loading';
 import { useSession } from '@/lib/auth/session';
 
 /** Wraps every (portal) page. Without a session the person goes to login and the page is never shown. */
@@ -20,7 +21,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }, [status, loggedOut, router]);
 
   if (status !== 'authenticated') {
-    return <p className="p-8 text-muted-foreground">{status === 'loading' ? 'Loading…' : 'Going to login…'}</p>;
+    return <ScreenLoading text={status === 'loading' ? 'Loading…' : 'Going to login…'} />;
   }
   if (mustChangePassword) return <SetPasswordScreen />;
   return <>{children}</>;
