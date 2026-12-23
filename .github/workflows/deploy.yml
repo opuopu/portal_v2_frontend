@@ -69,6 +69,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_API_URL=${{ steps.check.outputs.api_url }}
             NEXT_PUBLIC_CENTRIFUGO_WS_URL=${{ steps.check.outputs.ws_url }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}

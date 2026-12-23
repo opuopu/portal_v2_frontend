@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api as defaultApi, type ApiClient } from '@/lib/api';
 import { disablePush } from '@/lib/push';
+import { setSentryUser } from '@/lib/sentry';
 
 // Only the safe user shape is kept in client state: no email, no tokens, no permissions.
 export type SafeUser = {
@@ -106,6 +107,9 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
       clear();
     }
   }, [client, clear]);
+
+  // ADR 0114: browser errors carry the person's id only.
+  useEffect(() => setSentryUser(user?.id ?? null), [user?.id]);
 
   const value = useMemo<Session>(
     () => ({ status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout }),
