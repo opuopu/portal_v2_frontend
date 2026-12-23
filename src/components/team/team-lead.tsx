@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, refreshPeople } from '@/lib/org/org';
 
 type Candidate = { id: string; employeeId: string; fullName: string };
@@ -122,6 +122,9 @@ export function CreateTeam({ parentId, parentName, startOpen, onClose, leadOptio
   );
 }
 
+/** ADR 0116: the person is a plain Member of one Operation team, so the server may move them up. */
+export const canMoveUp = (e: unknown): boolean => e instanceof ApiError && e.code === 'MOVE_FROM_TEAM';
+
 /** Change a team's Lead in one step. Shown only where the tree says canChangeLead. */
 export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = true, several = false, who = 'Lead' }: { /** What the person becomes; a service line has Operations Managers. */ who?: string; /** ADR 0099: a Sales team; the new leader joins the others. */ several?: boolean; teamId: string; teamName: string; startOpen?: boolean; onClose?: () => void; /** False: the team has no Lead yet, so the form adds one. */ hasLead?: boolean }) {
   const [open, setOpenState] = useState(!!startOpen);
@@ -132,7 +135,8 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
   const [lead, setLead] = useState<Candidate | null>(null);
   const qc = useQueryClient();
   const change = useMutation({
-    mutationFn: () => api.request(`/org-units/${teamId}/lead`, { method: 'PATCH', body: { userId: lead!.id } }),
+    mutationFn: (moveFromTeam: boolean = false) =>
+      api.request(`/org-units/${teamId}/lead`, { method: 'PATCH', body: { userId: lead!.id, ...(moveFromTeam ? { moveFromTeam: true } : {}) } }),
     onSuccess: () => {
       void refreshPeople(qc);
       setOpen(false);
@@ -151,15 +155,32 @@ export function ChangeLead({ teamId, teamName, startOpen, onClose, hasLead = tru
       className="space-y-3 rounded-md border border-line p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (lead) change.mutate();
+        if (lead) change.mutate(false);
       }}
     >
       <p className="text-sm font-medium">{several ? `Add another ${who === 'Lead' ? 'leader' : who} to ${teamName}. The others stay.` : hasLead ? `New ${who} for ${teamName}` : `Add ${who === 'Lead' ? 'a Lead' : `an ${who}`} to ${teamName}`}</p>
-      <LeadPicker id={`lead-${teamId}`} label={who === 'Lead' ? undefined : who} picked={lead} onPick={setLead} teamId={teamId} />
+      <LeadPicker
+        id={`lead-${teamId}`}
+        label={who === 'Lead' ? undefined : who}
+        picked={lead}
+        onPick={(c) => {
+          change.reset();
+          setLead(c);
+        }}
+        teamId={teamId}
+      />
       {change.isError && (
-        <p role="alert" className="text-sm text-late-text">
-          {errorText(change.error)}
-        </p>
+        <div role="alert" className="space-y-2">
+          <p className="text-sm text-late-text">{errorText(change.error)}</p>
+          {canMoveUp(change.error) && lead && (
+            <div className="rounded-md border border-amber bg-amber/15 px-3 py-2 text-sm text-amber-ink">
+              <p>Or move {lead.fullName} up now: they leave their team and become {who === 'Lead' ? 'the Lead' : `an ${who}`}. Their open orders there go back to the team&apos;s Unassigned list.</p>
+              <Button type="button" size="sm" className="mt-2" disabled={change.isPending} onClick={() => change.mutate(true)}>
+                Move up and make {who}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!lead || change.isPending}>
