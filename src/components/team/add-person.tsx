@@ -47,26 +47,52 @@ export const rolesFor = (unit: OrgUnitNode): Role[] => {
 };
 
 /**
+ * ADR 0116: on the Operation side the role comes first. Manager lists only the service lines, Leader only the teams
+ * that may take one (no Leader yet), Member every team.
+ */
+export const opsRolesOf = (units: OrgUnitNode[]): Role[] => {
+  const list = addTargets(units).bySide('OPERATION');
+  const teams = list.filter((u) => u.type === 'TEAM');
+  return [
+    ...(list.some((u) => u.type === 'SERVICE_LINE') ? (['OPS_MANAGER'] as Role[]) : []),
+    ...(teams.some((t) => rolesFor(t).includes('LEADER')) ? (['LEADER'] as Role[]) : []),
+    ...(teams.length > 0 ? (['MEMBER'] as Role[]) : []),
+  ];
+};
+
+export const opsUnitsFor = (units: OrgUnitNode[], role: Role): OrgUnitNode[] => {
+  const list = addTargets(units).bySide('OPERATION');
+  if (role === 'OPS_MANAGER') return list.filter((u) => u.type === 'SERVICE_LINE');
+  const teams = list.filter((u) => u.type === 'TEAM');
+  return role === 'LEADER' ? teams.filter((t) => rolesFor(t).includes('LEADER')) : teams;
+};
+
+/**
  * ADR 0112: one Add member popup for everyone. The Super Admin picks the department, then a team of it, then the role;
  * an Operations Manager sees only the teams under them; a team's Leader adds to their own team, as a member.
  */
 export function AddPersonDialog({ units, canFindExisting, onClose }: { units: OrgUnitNode[]; /** Super Admin: also add someone already in the portal. */ canFindExisting?: boolean; onClose: () => void }) {
   const { sides, bySide } = addTargets(units);
   const [side, setSide] = useState<Side>(sides.find((s) => s.value === 'OPERATION')?.value ?? sides[0]?.value ?? 'OPERATION');
-  const choices = bySide(side);
+  // ADR 0116: Operation with service lines to offer picks the role first, then a service line or a team.
+  const opsRoles = side === 'OPERATION' ? opsRolesOf(units) : [];
+  const roleFirst = opsRoles.includes('OPS_MANAGER');
+  const [opsRole, setOpsRole] = useState<Role>('MEMBER');
+  const activeOpsRole: Role = opsRoles.includes(opsRole) ? opsRole : opsRoles[opsRoles.length - 1] ?? 'MEMBER';
+  const choices = roleFirst ? opsUnitsFor(units, activeOpsRole) : bySide(side);
   const firstTeam = (list: OrgUnitNode[]) => list.find((u) => u.type === 'TEAM') ?? list[0];
   const [unitId, setUnitId] = useState(firstTeam(choices)?.id ?? '');
   const unit = choices.find((u) => u.id === unitId) ?? firstTeam(choices);
-  const roles = unit ? rolesFor(unit) : [];
+  const roles = roleFirst ? [activeOpsRole] : unit ? rolesFor(unit) : [];
   const [role, setRole] = useState<Role>('MEMBER');
   const shownRole: Role = roles.includes(role) ? role : roles[roles.length - 1] ?? 'MEMBER';
-  const leaders = unit && unit.type === 'TEAM' ? leadersOf(unit) : [];
+  const leaders = !roleFirst && unit && unit.type === 'TEAM' ? leadersOf(unit) : [];
   const parentName = (u: OrgUnitNode) => units.find((p) => p.id === u.parentId && p.type === 'SERVICE_LINE')?.name;
   const label = (u: OrgUnitNode) =>
     u.type === 'DEPARTMENT'
       ? `Whole ${u.name} department (for a Manager)`
       : u.type === 'SERVICE_LINE'
-        ? `${u.name} service line (for an Operations Manager)`
+        ? u.name
         : parentName(u)
           ? `${u.name} · ${parentName(u)}`
           : u.name;
@@ -148,10 +174,24 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
             />
           </div>
         )}
+        {roleFirst && (
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">Role</p>
+            <FilterPills
+              label="Role"
+              options={opsRoles.map((r) => ({ value: r, label: r === 'OPS_MANAGER' ? 'Manager' : ROLE_LABEL[r] }))}
+              value={activeOpsRole}
+              onChange={(r) => {
+                setOpsRole(r);
+                setUnitId(opsUnitsFor(units, r)[0]?.id ?? '');
+              }}
+            />
+          </div>
+        )}
         {!onlyOne && (
           <div className="space-y-1.5">
             <label htmlFor="ap-team" className="text-sm font-medium">
-              {side === 'OPERATION' && choices.some((u) => u.type === 'SERVICE_LINE') ? 'Team or service line' : 'Team'}
+              {unit.type === 'SERVICE_LINE' ? 'Service line' : 'Team'}
             </label>
             <Select
               id="ap-team"
@@ -173,9 +213,17 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
           unit.type === 'SERVICE_LINE' ? (
             // ADR 0116: someone already in the portal becomes a Manager the same way as "Change Operations Manager",
             // so a plain Member of one Operation team is offered "Move up".
-            <ChangeLead startOpen onClose={onClose} teamId={unit.id} teamName={unit.name} several who="Operations Manager" />
+            <ChangeLead key={unit.id} startOpen onClose={onClose} teamId={unit.id} teamName={unit.name} several who="Operations Manager" />
           ) : (
-            <AddMember startOpen onClose={onClose} unitId={unit.id} unitName={unit.name} headLabel={unit.type === 'TEAM' && roles.includes('LEADER') ? 'Leader' : undefined} />
+            <AddMember
+              key={`${unit.id}-${shownRole}`}
+              startOpen
+              onClose={onClose}
+              unitId={unit.id}
+              unitName={unit.name}
+              headLabel={unit.type === 'TEAM' && roles.includes('LEADER') ? 'Leader' : undefined}
+              defaultPosition={roleFirst && shownRole === 'LEADER' ? 'HEAD' : 'MEMBER'}
+            />
           )
         ) : (
           <form
@@ -185,7 +233,7 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
               if (ready) add.mutate();
             }}
           >
-            {roles.length > 1 || (!onlyOne && (unit.type === 'TEAM' || unit.type === 'SERVICE_LINE')) ? (
+            {!roleFirst && (roles.length > 1 || (!onlyOne && unit.type === 'TEAM')) ? (
               <div className="space-y-1.5">
                 <p className="text-sm font-medium">Role</p>
                 <FilterPills label="Role" options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={shownRole} onChange={setRole} />
