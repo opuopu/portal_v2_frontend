@@ -15,9 +15,12 @@ export function AddMember({
   unitId,
   unitName,
   headLabel,
+  defaultPosition = 'MEMBER',
   startOpen,
   onClose,
 }: {
+  /** ADR 0116: the role was already chosen in the Add member popup. */
+  defaultPosition?: 'MEMBER' | 'HEAD';
   unitId: string;
   unitName: string;
   headLabel?: string;
@@ -33,7 +36,7 @@ export function AddMember({
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Candidate | null>(null);
   const [designationId, setDesignationId] = useState('');
-  const [position, setPosition] = useState<'MEMBER' | 'HEAD'>('MEMBER');
+  const [position, setPosition] = useState<'MEMBER' | 'HEAD'>(defaultPosition);
   const queryClient = useQueryClient();
   const designations = useDesignations();
   const search = q.trim();
@@ -60,7 +63,7 @@ export function AddMember({
       setOpen(false);
       setPicked(null);
       setQ('');
-      setPosition('MEMBER');
+      setPosition(defaultPosition);
     },
   });
 
