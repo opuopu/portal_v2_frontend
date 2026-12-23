@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { ScreenLoading } from '@/components/ui/screen-loading';
 import type { Access } from '@/lib/auth/access';
 import { useSession } from '@/lib/auth/session';
 import { flowRole, homePath } from '@/lib/flow/role';
@@ -22,5 +23,5 @@ export function Landing() {
     if (settled) router.replace(target);
   }, [settled, target, router]);
 
-  return <p className="p-8 text-sm text-ink-2">Loading…</p>;
+  return <ScreenLoading />;
 }
