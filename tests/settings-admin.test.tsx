@@ -131,9 +131,9 @@ const TREE = {
   units: [
     U({ id: 'od', name: 'Operation', type: 'DEPARTMENT', departmentKind: 'OPERATION', canAddTeam: true }),
     U({ id: 'l1', name: 'Design', type: 'SERVICE_LINE', parentId: 'od' }),
-    U({ id: 't1', name: 'Design Team 1', type: 'TEAM', parentId: 'l1', canChangeLead: true, canEdit: true, members: [M('a', 'Rina Lead', 'HEAD'), M('b', 'Sam Member', 'MEMBER')] }),
-    U({ id: 'sd', name: 'Sales', type: 'DEPARTMENT', departmentKind: 'SALES', canAddTeam: true }),
-    U({ id: 's1', name: 'Sales Team A', type: 'TEAM', parentId: 'sd', severalLeaders: true, canChangeLead: true, canEdit: true, members: [M('c', 'Lia Lead', 'HEAD')] }),
+    U({ id: 't1', name: 'Design Team 1', type: 'TEAM', parentId: 'l1', canChangeLead: true, canEdit: true, canAddMembers: true, canAppointHead: true, members: [M('a', 'Rina Lead', 'HEAD'), M('b', 'Sam Member', 'MEMBER')] }),
+    U({ id: 'sd', name: 'Sales', type: 'DEPARTMENT', departmentKind: 'SALES', canAddTeam: true, canAddMembers: true }),
+    U({ id: 's1', name: 'Sales Team A', type: 'TEAM', parentId: 'sd', severalLeaders: true, canChangeLead: true, canEdit: true, canAddMembers: true, canAppointHead: true, members: [M('c', 'Lia Lead', 'HEAD')] }),
   ],
 };
 const serve = () =>
@@ -174,19 +174,32 @@ describe('Settings: teams and people', () => {
     expect(screen.getByRole('menuitem', { name: 'Members' })).toBeTruthy();
   });
 
-  it('Add person: pick the team first, no email needed, the password shows once', async () => {
+  it('ADR 0112 Add member: department, team, role; a team with a leader takes a Member; the password shows once', async () => {
     serve();
     h.search = 'tab=people';
     wrap(<SettingsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add person' }));
-    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 't1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText(/Email \(optional\)/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add member' }));
+    // Operation first: its one team, which already has a leader.
+    expect((screen.getByLabelText('Team') as HTMLSelectElement).value).toBe('t1');
+    expect(screen.getByText(/Rina Lead already leads Design Team 1/)).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Leader' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'New Person' } });
     fireEvent.change(screen.getByLabelText('Employee ID'), { target: { value: 'E-77' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Add member' }).at(-1)!);
     expect((await screen.findByTestId('temp-password')).textContent).toBe('Temp-1234');
     const post = request.mock.calls.find((c) => c[0] === '/teams/t1/members');
-    expect(post?.[1].body).toEqual({ fullName: 'New Person', employeeId: 'E-77' });
+    expect(post?.[1].body).toEqual({ fullName: 'New Person', employeeId: 'E-77', position: 'MEMBER' });
+  });
+
+  it('ADR 0112 Add member: Sales offers the whole department for a Manager', async () => {
+    serve();
+    h.search = 'tab=people';
+    wrap(<SettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add member' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sales' }));
+    const team = screen.getByLabelText('Team') as HTMLSelectElement;
+    expect([...team.options].map((o) => o.textContent)).toEqual(['Whole Sales department (for a Manager)', 'Sales Team A']);
+    fireEvent.change(team, { target: { value: 'sd' } });
+    expect(screen.getByText('Joins the Sales department as a Manager.')).toBeTruthy();
   });
 });

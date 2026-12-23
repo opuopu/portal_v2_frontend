@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, type LucideIcon } from 'lucide-react';
+import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
+import { useAccess } from '@/lib/auth/access';
 import { useOverview } from '@/lib/flow/api';
 import type { FlowRole } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,8 @@ const BDT_LOG: Entry = { label: 'BDT', href: '/bdt', icon: Briefcase };
 const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', icon: ClipboardCheck };
 const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
 const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
+/** ADR 0112: a Leader's or Manager's own people and teams. The Super Admin has them in Settings. */
+const PEOPLE: Entry = { label: 'People', href: '/people', icon: Users };
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
 const MENU: Record<FlowRole, Entry[]> = {
@@ -61,6 +64,8 @@ function MenuItem({ href, label, icon: Icon, active, count = 0, countLabel, onNa
 export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: () => void }) {
   const pathname = usePathname() ?? '';
   const counts = useWorkCounts();
+  const access = useAccess();
+  const entries = role !== 'SUPER_ADMIN' && access.data?.capabilities?.canManagePeople ? [...MENU[role], PEOPLE] : MENU[role];
   // The same answer the Leader's dashboard reads, so the pill and the page agree.
   const overview = useOverview({ enabled: role === 'OPS_LEADER' });
   const countOf: Record<string, { n: number; words: string }> = {
@@ -74,7 +79,7 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   return (
     <nav aria-label="Main" className="min-h-0 flex-1">
       <ul className="grid content-start gap-[3px]">
-        {MENU[role].map((i) => {
+        {entries.map((i) => {
           const count = countOf[i.href];
           return (
             <li key={i.href}>

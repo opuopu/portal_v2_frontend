@@ -3,9 +3,10 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ShiftTimes } from '@/components/settings/shift-times';
+import { DesignationsAdmin } from '@/components/team/designations-admin';
 import { homePath, useFlowRole } from '@/lib/flow/role';
 import { PageLoading } from './admin/states';
-import { PageHead, Segmented, Tabs, type Choice } from './parts';
+import { Box, PageHead, Segmented, Tabs, type Choice } from './parts';
 import { DirtyContext, LEAVE_TEXT } from './settings/dirty';
 import { KamTab } from './settings/kam-tab';
 import { PeopleTab } from './settings/people-tab';
@@ -13,11 +14,12 @@ import { TypesTab } from './settings/types-tab';
 import { UnitsTab } from './settings/units-tab';
 import { WordsTab } from './settings/words-tab';
 
-export type SettingsTab = 'people' | 'lines' | 'teams' | 'types' | 'words' | 'sheet' | 'shifts';
+export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts';
 export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'people', label: 'People' },
   { value: 'lines', label: 'Service lines' },
   { value: 'teams', label: 'Teams' },
+  { value: 'designations', label: 'Designations' },
   { value: 'types', label: 'Project types' },
   { value: 'words', label: 'Restricted words' },
   { value: 'sheet', label: 'KAM sheet' },
@@ -70,6 +72,12 @@ function Settings() {
           </div>
           <UnitsTab key={side} kind="teams" side={side} />
         </>
+      )}
+      {current === 'designations' && (
+        <Box title="Designations">
+          <p className="mb-4 text-sm text-ink-2">The job titles offered in Add member.</p>
+          <DesignationsAdmin />
+        </Box>
       )}
       {current === 'types' && <TypesTab />}
       {current === 'words' && <WordsTab />}
