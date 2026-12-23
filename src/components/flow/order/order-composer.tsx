@@ -12,6 +12,7 @@ import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 import type { QuickPhrase } from '@/lib/work/ops-thread';
 import { MIN_TEXT, MIN_WORDS, wordCount, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
+import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { OrderFileList } from './order-files';
 import { CLEAN, findRestricted, refusedWords, segments, type Restricted } from './restricted';
 
@@ -106,14 +107,14 @@ function Attached({ files, onRemove }: { files: File[]; onRemove: (i: number) =>
   );
 }
 
-function AttachButton({ onAdd }: { onAdd: (files: File[]) => void }) {
+function AttachButton({ onAdd }: { onAdd: (files: File[]) => void | Promise<void> }) {
   const pick = useRef<HTMLInputElement>(null);
   return (
     <>
       <button
         type="button"
         aria-label="Attach files"
-        title="Attach images or PDFs"
+        title={`Attach images or PDFs (${MAX_UPLOAD_TEXT} each)`}
         onClick={() => pick.current?.click()}
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
@@ -125,9 +126,9 @@ function AttachButton({ onAdd }: { onAdd: (files: File[]) => void }) {
         multiple
         hidden
         aria-label="Choose files"
-        accept="image/*,application/pdf"
+        accept={UPLOAD_ACCEPT}
         onChange={(e) => {
-          onAdd(Array.from(e.target.files ?? []));
+          void onAdd(Array.from(e.target.files ?? []));
           e.target.value = '';
         }}
       />
@@ -135,7 +136,6 @@ function AttachButton({ onAdd }: { onAdd: (files: File[]) => void }) {
   );
 }
 
-const FILE_RULE = 'Only images and PDFs up to 25 MB can be attached.';
 const pastedImages = (e: React.ClipboardEvent) => Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
 
 export type ComposerProps = {
@@ -222,9 +222,9 @@ export function OrderComposer({ side, lead, bdt = false, orderId, client, orderN
   const pills: Pill[] = own.includes(type) ? own : [...own, type];
   const other = side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
 
-  const add = (list: File[]) => {
-    const { ok, rejected } = filterFiles(list);
-    setError(rejected ? FILE_RULE : null);
+  const add = async (list: File[]) => {
+    const { ok } = await filterFiles(list);
+    setError(null);
     if (ok.length) setAttached((l) => [...l, ...ok].slice(0, 10));
   };
   const choose = (p: Pill) => {
@@ -282,7 +282,7 @@ export function OrderComposer({ side, lead, bdt = false, orderId, client, orderN
           const imgs = pastedImages(e);
           if (imgs.length) {
             e.preventDefault();
-            add(imgs);
+            void add(imgs);
           }
         }}
       >
@@ -404,9 +404,9 @@ function ClientDialog({
   // A Draft may be only a picture.
   const enough = longEnough(draft.text) || (!delivery && !draft.text.trim() && draft.files.length > 0);
   const canSend = enough && !held && !sending;
-  const add = (list: File[]) => {
-    const { ok, rejected } = filterFiles(list);
-    setError(rejected ? FILE_RULE : null);
+  const add = async (list: File[]) => {
+    const { ok } = await filterFiles(list);
+    setError(null);
     if (ok.length) onDraft({ files: [...draft.files, ...ok].slice(0, 10) });
   };
   const send = async () => {
@@ -431,13 +431,13 @@ function ClientDialog({
         onDrop={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          add(Array.from(e.dataTransfer.files));
+          void add(Array.from(e.dataTransfer.files));
         }}
         onPaste={(e) => {
           const imgs = pastedImages(e);
           if (imgs.length) {
             e.preventDefault();
-            add(imgs);
+            void add(imgs);
           }
         }}
       >

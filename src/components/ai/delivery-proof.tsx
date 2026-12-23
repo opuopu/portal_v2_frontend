@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { aiVisible, useAiRun, useAiStatus } from '@/lib/ai/ai';
 import { AiDraftBox, AiStatusLine, FAILED_TEXT, PAUSED_TEXT, WRITING_TEXT, aiErrorLine } from '@/components/ai/ai-bits';
-import { PROOF_MAX_BYTES, PROOF_SIZE_TEXT, PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
+import { PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
+import { prepareFiles } from '@/lib/files/prepare';
 
 // T-317 (ADR 0063, T-315): Sales uploads the Fiverr Delivered screenshot and sees what the AI read. The order status
 // is never changed here; the KAM sheet still sets Delivered.
@@ -29,10 +30,13 @@ export function DeliveryProofPanel({ projectId, orderId }: { projectId: string; 
   const r = ai.result;
   const proof = r?.status === 'OK' ? r.result : undefined;
 
-  const pick = async (f: File | undefined) => {
-    if (!f) return;
+  const pick = async (chosen: File | undefined) => {
+    if (!chosen) return;
     setError(null);
-    const bad = checkFile(f, PROOF_TYPES, PROOF_MAX_BYTES, PROOF_TYPE_TEXT, PROOF_SIZE_TEXT);
+    const [f] = await prepareFiles([chosen]);
+    if (file.current) file.current.value = '';
+    if (!f) return;
+    const bad = checkFile(f, PROOF_TYPES, PROOF_TYPE_TEXT);
     if (bad) {
       setError(bad);
       return;
@@ -56,7 +60,7 @@ export function DeliveryProofPanel({ projectId, orderId }: { projectId: string; 
         <AiStatusLine>{PAUSED_TEXT}</AiStatusLine>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <input ref={file} type="file" accept={PROOF_TYPES.join(',')} className="sr-only" aria-label="Delivered screenshot" onChange={(e) => void pick(e.target.files?.[0])} />
+          <input ref={file} type="file" accept="image/*" className="sr-only" aria-label="Delivered screenshot" onChange={(e) => void pick(e.target.files?.[0])} />
           <Button type="button" variant="outline" size="sm" disabled={busy || ai.waiting} onClick={() => file.current?.click()}>
             {busy ? 'Uploading…' : 'Check delivery screenshot'}
           </Button>

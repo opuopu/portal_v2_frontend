@@ -5,6 +5,7 @@ import { FileText, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Dialog } from '@/components/ui/dialog';
 import { buttonVariants } from '@/components/ui/button';
+import { UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { filterFiles } from '@/components/work/work-composer';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
@@ -93,9 +94,9 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
     body: body.trim() === '' && files.length === 0,
   };
 
-  const add = (list: File[]) => {
-    const { ok, rejected } = filterFiles(list);
-    setFileError(rejected ? 'Only images and PDFs up to 25 MB can be attached.' : '');
+  const add = async (list: File[]) => {
+    const { ok } = await filterFiles(list);
+    setFileError('');
     if (ok.length) setFiles((f) => [...f, ...ok].slice(0, 10));
   };
 
@@ -183,7 +184,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
             onDrop={(e) => {
               e.preventDefault();
               setOver(false);
-              add(Array.from(e.dataTransfer.files));
+              void add(Array.from(e.dataTransfer.files));
             }}
             className={cn(
               'flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-ink-2',
@@ -202,9 +203,9 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
               multiple
               hidden
               aria-label="Choose files"
-              accept="image/*,application/pdf"
+              accept={UPLOAD_ACCEPT}
               onChange={(e) => {
-                add(Array.from(e.target.files ?? []));
+                void add(Array.from(e.target.files ?? []));
                 e.target.value = '';
               }}
             />

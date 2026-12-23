@@ -24,6 +24,7 @@ import { AskThreadPanel, parseAnswer } from '../src/components/ai/ask-thread';
 import { DeliveryProofPanel, proofWord } from '../src/components/ai/delivery-proof';
 import { MeetingRecordingPanel, MeetingTasksList } from '../src/components/ai/meeting-recording';
 import { AiSettings } from '../src/components/ai/ai-settings';
+import { onRefusedFiles } from '../src/lib/files/prepare';
 
 const on = { available: true, reason: null, message: null };
 const off = { available: false, reason: 'OFF', message: 'AI is switched off.' };
@@ -142,14 +143,17 @@ describe('AskThreadPanel', () => {
 
 describe('DeliveryProofPanel', () => {
   const pickFile = (f: File) => fireEvent.change(screen.getByLabelText('Delivered screenshot'), { target: { files: [f] } });
-  it('refuses a wrong type or a file over 5 MB before any request', async () => {
+  it('refuses a wrong type, and a file over 3 MB through the shared popup, before any request', async () => {
     routes({ '/ai/status': on });
     wrap(<DeliveryProofPanel projectId="p1" orderId="o1" />);
     await screen.findByText('Check delivery screenshot');
     pickFile(new File(['x'], 'a.gif', { type: 'image/gif' }));
     expect(await screen.findByText('Only PNG, JPEG or WebP images are allowed.')).toBeTruthy();
-    pickFile(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'a.png', { type: 'image/png' }));
-    expect(await screen.findByText('The screenshot must be 5 MB or smaller.')).toBeTruthy();
+    const seen: { reason: string }[] = [];
+    const off = onRefusedFiles((r) => seen.push(...r));
+    pickFile(new File([new Uint8Array(3 * 1024 * 1024 + 1)], 'a.png', { type: 'image/png' }));
+    await waitFor(() => expect(seen).toEqual([expect.objectContaining({ reason: 'too-large' })]));
+    off();
     expect(request.mock.calls.some((c) => String(c[0]).includes('upload-url'))).toBe(false);
   });
   it('uploads, then shows only the result and changes no status', async () => {

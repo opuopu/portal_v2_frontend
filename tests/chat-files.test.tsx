@@ -11,6 +11,7 @@ import { ConversationPane } from '../src/components/chat/conversation-pane';
 import { api } from '../src/lib/api';
 import type { Message } from '../src/lib/chat/messages';
 import { formatSize, refusalFor } from '../src/lib/chat/upload';
+import { onRefusedFiles, type Refused } from '../src/lib/files/prepare';
 import { createEventBus, RealtimeContext } from '../src/lib/realtime/chat-events';
 
 const request = api.request as unknown as ReturnType<typeof vi.fn>;
@@ -130,7 +131,7 @@ const upload = async (n = 0) => {
 
 describe('rules checked before uploading', () => {
   it('says why a file is refused', () => {
-    expect(refusalFor({ name: 'big.pdf', size: 26 * 1024 * 1024, type: 'application/pdf' })).toContain('25 MB');
+    expect(refusalFor({ name: 'big.pdf', size: 4 * 1024 * 1024, type: 'application/pdf' })).toContain('3 MB');
     expect(refusalFor({ name: 'run.exe', size: 10, type: 'application/x-msdownload' })).toContain('not allowed');
     expect(refusalFor({ name: 'empty.txt', size: 0, type: 'text/plain' })).toContain('empty');
     expect(refusalFor({ name: 'ok.png', size: 10, type: 'image/png' })).toBeNull();
@@ -138,19 +139,25 @@ describe('rules checked before uploading', () => {
     expect(formatSize(5 * 1024 * 1024)).toBe('5.0 MB');
   });
 
-  it('refuses a file over 25 MB, with its size, and starts no upload', async () => {
+  it('refuses a file over 3 MB through the shared popup and starts no upload', async () => {
+    const seen: Refused[] = [];
+    const off = onRefusedFiles((r) => seen.push(...r));
     mount();
     await screen.findByText('message 1');
     choose(file('huge.pdf', 'application/pdf', 30 * 1024 * 1024));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/huge\.pdf is 30\.0 MB\. Files can be 25 MB at most/);
+    await waitFor(() => expect(seen).toEqual([expect.objectContaining({ name: 'huge.pdf', reason: 'too-large' })]));
+    off();
     expect(request.mock.calls.some((c) => c[0] === '/files/upload-url')).toBe(false);
   });
 
   it('refuses a type the server would refuse, and more than 10 files', async () => {
     mount();
     await screen.findByText('message 1');
+    const seen: Refused[] = [];
+    const off = onRefusedFiles((r) => seen.push(...r));
     choose(file('virus.exe', 'application/x-msdownload'));
-    expect((await screen.findByRole('alert')).textContent).toContain('not allowed');
+    await waitFor(() => expect(seen).toEqual([expect.objectContaining({ name: 'virus.exe', reason: 'wrong-type' })]));
+    off();
     choose(...Array.from({ length: 11 }, (_, i) => file(`f${i}.png`)));
     expect(await screen.findByText(/up to 10 files/)).toBeTruthy();
     await waitFor(() => expect(tickets).toBe(10));

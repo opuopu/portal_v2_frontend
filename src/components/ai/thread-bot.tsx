@@ -6,7 +6,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bot, Copy, CornerDownLeft, ImageUp, Send, X } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
 import { aiVisible, useAiResult, useAiStatus, type AiRunStart } from '@/lib/ai/ai';
-import { PROOF_MAX_BYTES, PROOF_SIZE_TEXT, PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
+import { PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
+import { prepareFiles } from '@/lib/files/prepare';
 import { useFeatures } from '@/lib/auth/features';
 import { useSession } from '@/lib/auth/session';
 import { invalidateSalesDesk } from '@/lib/work/sales-desk';
@@ -177,10 +178,13 @@ export function ThreadBot({
     push({ who: 'me', text });
     void start(ASK_FEATURE, { question: text });
   };
-  const upload = async (f: File | undefined) => {
-    if (!f || !currentOrderId) return;
+  const upload = async (chosen: File | undefined) => {
+    if (!chosen || !currentOrderId) return;
+    const [f] = await prepareFiles([chosen]);
+    if (file.current) file.current.value = '';
+    if (!f) return;
     push({ who: 'me', text: `Check delivery screenshot: ${f.name}` });
-    const bad = checkFile(f, PROOF_TYPES, PROOF_MAX_BYTES, PROOF_TYPE_TEXT, PROOF_SIZE_TEXT);
+    const bad = checkFile(f, PROOF_TYPES, PROOF_TYPE_TEXT);
     if (bad) {
       push({ who: 'note', text: bad });
       return;
@@ -297,7 +301,7 @@ export function ThreadBot({
                 <input
                   ref={file}
                   type="file"
-                  accept={PROOF_TYPES.join(',')}
+                  accept="image/*"
                   className="sr-only"
                   aria-label="Delivered screenshot"
                   onChange={(e) => void upload(e.target.files?.[0])}

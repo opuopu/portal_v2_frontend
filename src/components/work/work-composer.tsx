@@ -8,7 +8,8 @@ import { DatePicker, localNow } from '@/components/ui/date-picker';
 import { ApiError } from '@/lib/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
-import { MAX_FILE_BYTES, MIN_TEXT, MIN_WORDS, SIDE_NAME, wordCount, otherSide, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
+import { UPLOAD_ACCEPT, prepareFiles } from '@/lib/files/prepare';
+import { MIN_TEXT, MIN_WORDS, SIDE_NAME, wordCount, otherSide, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
 import { useFeatures } from '@/lib/auth/features';
 
 /** T-300 (v4 wording 3.1): what the person picks above the text box. Fixed once sent. */
@@ -178,12 +179,8 @@ const PLACEHOLDER: Partial<Record<PickerType, string>> = {
   REQUEST_INFO: 'What info do you need from Sales? (optional)',
 };
 
-const accepts = (f: File) => f.type.startsWith('image/') || f.type === 'application/pdf';
-
-export const filterFiles = (files: File[]): { ok: File[]; rejected: number } => {
-  const ok = files.filter((f) => accepts(f) && f.size <= MAX_FILE_BYTES);
-  return { ok, rejected: files.length - ok.length };
-};
+/** ADR 0113: pictures are made smaller, PDFs and pictures that fit are kept, the rest opens the popup. */
+export const filterFiles = async (files: File[]): Promise<{ ok: File[] }> => ({ ok: await prepareFiles(files) });
 
 /** The bottom of the project view: two buttons and the quick updates. No chat box. */
 export function BottomBar({
@@ -284,7 +281,7 @@ export function PostPanel({
   const types = pickerTypes(side, { lead, qcWaiting, dailyLog }).filter((t) => !isQcType(t) || !!onAction);
   const [ticks, setTicks] = useState<Record<QcTick, boolean>>({ matchesRequest: false, linksWork: false, checkedDevices: false, messageClear: false });
   const [text, setText] = useState(initialText);
-  const [files, setFiles] = useState<File[]>(() => filterFiles(initialFiles).ok);
+  const [files, setFiles] = useState<File[]>(initialFiles);
   const [ready, setReady] = useState(false);
   // Starts on Message every time the panel opens, and again after a send.
   const [type, setType] = useState<PickerType>(() => (types.includes(initialType) ? initialType : 'MESSAGE'));
@@ -334,9 +331,9 @@ export function PostPanel({
   const canPost = enough && !sending;
   const dirty = text.trim().length > 0 || files.length > 0 || (type === 'MEETING' && (meeting.time !== '' || meeting.joinIds.length > 0));
 
-  const add = (list: File[]) => {
-    const { ok, rejected } = filterFiles(list);
-    setError(rejected ? 'Only images and PDFs up to 25 MB can be attached.' : null);
+  const add = async (list: File[]) => {
+    const { ok } = await filterFiles(list);
+    setError(null);
     if (ok.length) setFiles((f) => [...f, ...ok].slice(0, 10));
   };
 
@@ -419,7 +416,7 @@ export function PostPanel({
         const imgs = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
         if (imgs.length) {
           e.preventDefault();
-          add(imgs);
+          void add(imgs);
         }
       }}
     >
@@ -486,7 +483,7 @@ export function PostPanel({
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          add(Array.from(e.dataTransfer.files));
+          void add(Array.from(e.dataTransfer.files));
         }}
         className={cn(
           'mt-2 flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-ink-2',
@@ -507,9 +504,9 @@ export function PostPanel({
           multiple
           hidden
           aria-label="Choose files"
-          accept="image/*,application/pdf"
+          accept={UPLOAD_ACCEPT}
           onChange={(e) => {
-            add(Array.from(e.target.files ?? []));
+            void add(Array.from(e.target.files ?? []));
             e.target.value = '';
           }}
         />

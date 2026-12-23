@@ -9,6 +9,7 @@ import { readDraft, writeDraft } from '@/lib/chat/draft';
 import { Avatar } from './avatar';
 import { EmojiPicker } from './emoji-picker';
 import type { Person } from './message-context';
+import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 
 export const MAX_LENGTH = 4000;
 const MAX_SUGGESTIONS = 6;
@@ -232,6 +233,7 @@ export function Composer({ conversationId, myId, members = [], replyTo, onCancel
             <input
               ref={fileInput}
               type="file"
+              accept={UPLOAD_ACCEPT}
               multiple
               hidden
               aria-label="Choose files"
@@ -243,7 +245,7 @@ export function Composer({ conversationId, myId, members = [], replyTo, onCancel
             <input
               ref={photoInput}
               type="file"
-              accept="image/*,video/*"
+              accept="image/*"
               multiple
               hidden
               aria-label="Choose photos"
@@ -252,7 +254,7 @@ export function Composer({ conversationId, myId, members = [], replyTo, onCancel
                 e.target.value = '';
               }}
             />
-            <button type="button" aria-label={`Attach files, up to ${MAX_FILES}, 25 MB each`} aria-haspopup="menu" aria-expanded={menu === 'attach'} title="Attach (25 MB each)" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMenu((v) => (v === 'attach' ? null : 'attach'))}>
+            <button type="button" aria-label={`Attach files, up to ${MAX_FILES}, ${MAX_UPLOAD_TEXT} each`} aria-haspopup="menu" aria-expanded={menu === 'attach'} title={`Attach (${MAX_UPLOAD_TEXT} each)`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMenu((v) => (v === 'attach' ? null : 'attach'))}>
               <Plus aria-hidden className="h-6 w-6" />
             </button>
             {menu === 'attach' && (

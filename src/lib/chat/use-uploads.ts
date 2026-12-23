@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useReducer, useRef, useState } from 'react';
+import { prepareFiles } from '@/lib/files/prepare';
 import { MAX_FILES, refusalFor, uploadChatFile, type UploadedFile } from './upload';
 
 export type UploadItem = {
@@ -64,7 +65,8 @@ export function useUploads() {
   }, []);
 
   const add = useCallback(
-    (files: File[], alreadyHave = 0) => {
+    async (chosen: File[], alreadyHave = 0) => {
+      const files = await prepareFiles(chosen);
       const problems: string[] = [];
       const accepted: UploadItem[] = [];
       for (const file of files) {

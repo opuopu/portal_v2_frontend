@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT, prepareFiles } from '@/lib/files/prepare';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { FileAttachment, useDownloadUrl } from '@/components/work/work-history';
 import { openAttachment } from '@/lib/update-sheet/files';
@@ -11,20 +12,11 @@ import type { IssueFile } from '@/lib/work/v2';
 // ADR 0080: files on an issue. Sales adds them when raising it; the person resolving it adds a screenshot as proof.
 
 export const ISSUE_FILES_MAX = 10;
-const MAX_BYTES = 25 * 1024 * 1024;
-const DOCS = [
-  'application/pdf',
-  'text/plain',
-  'text/csv',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-];
+const DOCS = ['application/pdf'];
 const IMAGES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const ACCEPT = [...IMAGES, ...DOCS].join(',');
 
-export const acceptsIssueFile = (f: File, imagesOnly = false): boolean => (imagesOnly ? IMAGES : [...IMAGES, ...DOCS]).includes(f.type) && f.size <= MAX_BYTES;
+/** The type part only; size is handled by prepareFiles (ADR 0113). */
+export const acceptsIssueFile = (f: File, imagesOnly = false): boolean => (imagesOnly ? IMAGES : [...IMAGES, ...DOCS]).includes(f.type);
 export const hasImage = (files: File[]): boolean => files.some((f) => f.type.startsWith('image/'));
 
 /** Uploads each file straight to S3 and returns what the issue endpoints take. */
@@ -50,9 +42,11 @@ export function IssueFilePicker({
 }) {
   const [over, setOver] = useState(false);
   const [skipped, setSkipped] = useState(0);
-  const add = (list: File[]) => {
-    const ok = list.filter((f) => acceptsIssueFile(f, imagesOnly));
-    setSkipped(list.length - ok.length);
+  const add = async (list: File[]) => {
+    const ready = await prepareFiles(list);
+    // Pictures only: a PDF was kept by prepareFiles but this picker does not take it.
+    const ok = ready.filter((f) => acceptsIssueFile(f, imagesOnly));
+    setSkipped(ready.length - ok.length);
     if (ok.length) onChange([...files, ...ok].slice(0, ISSUE_FILES_MAX));
   };
   return (
@@ -68,9 +62,9 @@ export function IssueFilePicker({
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          add(Array.from(e.dataTransfer.files));
+          void add(Array.from(e.dataTransfer.files));
         }}
-        onPaste={(e) => add(Array.from(e.clipboardData?.files ?? []))}
+        onPaste={(e) => void add(Array.from(e.clipboardData?.files ?? []))}
         className={cn('flex flex-col gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-sm text-ink-2', over && 'border-accent bg-surface')}
       >
         <span>
@@ -80,11 +74,11 @@ export function IssueFilePicker({
             <input
               type="file"
               multiple
-              accept={imagesOnly ? IMAGES.join(',') : ACCEPT}
+              accept={imagesOnly ? 'image/*' : UPLOAD_ACCEPT}
               aria-label="Choose files"
               className="sr-only"
               onChange={(e) => {
-                add(Array.from(e.target.files ?? []));
+                void add(Array.from(e.target.files ?? []));
                 e.target.value = '';
               }}
             />
@@ -111,7 +105,7 @@ export function IssueFilePicker({
         )}
         {skipped > 0 && (
           <span className="text-xs text-chip-danger-ink">
-            {skipped === 1 ? 'One file was' : `${skipped} files were`} left out: {imagesOnly ? 'images only' : 'images, PDF, Word, Excel or text'}, 25 MB at most.
+            {skipped === 1 ? 'One file was' : `${skipped} files were`} left out: {imagesOnly ? 'images only' : 'images or PDF'}, {MAX_UPLOAD_TEXT} at most.
           </span>
         )}
       </div>

@@ -12,6 +12,7 @@ import { SelectField, TextAreaField } from './text-area';
 import { attachmentName, uploadAttachment } from '@/lib/update-sheet/files';
 import { plainText } from '@/lib/update-sheet/sanitize';
 import { UPDATE_TO, type Entry } from '@/lib/update-sheet/types';
+import { UPLOAD_ACCEPT, prepareFiles } from '@/lib/files/prepare';
 
 const MAX_CHARS = 2500;
 export type Profile = { id: string; name: string };
@@ -133,7 +134,16 @@ export function EntryForm({ entry }: { entry?: Entry }) {
         <input
           id="attachment"
           type="file"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          accept={UPLOAD_ACCEPT}
+          onChange={async (e) => {
+            const input = e.target;
+            const chosen = input.files?.[0];
+            if (!chosen) return setFile(null);
+            const [ready] = await prepareFiles([chosen]);
+            // The input would still show a file that was left out, so clear it then.
+            if (!ready) input.value = '';
+            setFile(ready ?? null);
+          }}
           aria-invalid={errors.attachments ? true : undefined}
           aria-describedby={errors.attachments ? 'attachment-error' : undefined}
           className="block w-full text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-solid file:border-input file:bg-paper file:px-4 file:text-sm file:font-semibold file:text-ink"
