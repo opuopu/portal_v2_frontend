@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { FilterPills } from '@/components/ui/page';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, leadersOf, refreshPeople, sideOfUnit, useDesignations, type OrgUnitNode } from '@/lib/org/org';
 import { AddMember } from './add-member';
 import { SelectField } from './select-field';
@@ -71,6 +71,9 @@ export const opsUnitsFor = (units: OrgUnitNode[], role: Role): OrgUnitNode[] => 
  * ADR 0112: one Add member popup for everyone. The Super Admin picks the department, then a team of it, then the role;
  * an Operations Manager sees only the teams under them; a team's Leader adds to their own team, as a member.
  */
+/** ADR 0117: the ID or email belongs to a deleted account the Super Admin may permanently delete. */
+export const canReplaceDeleted = (e: unknown): boolean => e instanceof ApiError && e.code === 'DELETED_ACCOUNT';
+
 export function AddPersonDialog({ units, canFindExisting, onClose }: { units: OrgUnitNode[]; /** Super Admin: also add someone already in the portal. */ canFindExisting?: boolean; onClose: () => void }) {
   const { sides, bySide } = addTargets(units);
   const [side, setSide] = useState<Side>(sides.find((s) => s.value === 'OPERATION')?.value ?? sides[0]?.value ?? 'OPERATION');
@@ -106,7 +109,7 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
   const designations = useDesignations();
   const qc = useQueryClient();
   const add = useMutation({
-    mutationFn: () =>
+    mutationFn: (replaceDeleted?: boolean) =>
       api.request<{ user: { fullName?: string } } & TempPassword>(`/teams/${unit!.id}/members`, {
         method: 'POST',
         body: {
@@ -115,6 +118,7 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
           ...(email.trim() ? { email: email.trim() } : {}),
           ...(designationId ? { designationId } : {}),
           position: POSITION[shownRole],
+          ...(replaceDeleted === true ? { replaceDeleted: true } : {}),
         },
       }),
     onSuccess: (data) => {
@@ -278,6 +282,11 @@ export function AddPersonDialog({ units, canFindExisting, onClose }: { units: Or
               <p role="alert" className="text-sm text-late-text">
                 {errorText(add.error)}
               </p>
+            )}
+            {add.isError && canReplaceDeleted(add.error) && (
+              <Button type="button" variant="destructive" disabled={add.isPending} onClick={() => add.mutate(true)}>
+                Permanently delete the old account and add
+              </Button>
             )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={onClose}>

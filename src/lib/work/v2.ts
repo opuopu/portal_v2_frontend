@@ -708,7 +708,33 @@ export type SyncRun = {
   filled: number;
   errors: number;
   message: string | null;
+  /** ADR 0118: what the run imported; null on a run with no import part. */
+  details?: SyncRunDetails | null;
   user: { id: string; fullName: string } | null;
+};
+export type SyncRunChange = { field: 'Order status' | 'Deadline' | 'Amount' | 'Instruction Sheet'; from: string | null; to: string | null };
+export type SyncRunItem = {
+  kind: 'created' | 'joined' | 'updated' | 'skipped';
+  /** ADR 0120: for an updated order, each field old → new. */
+  changes?: SyncRunChange[];
+  client: string;
+  profile: string | null;
+  orderNumber: string | null;
+  team: string | null;
+  projectId: string | null;
+  reason: string | null;
+};
+export type SyncRunDetails = { created: number; joined: number; updated?: number; skipped: number; items: SyncRunItem[]; importError?: string | null };
+/** "2 new threads, 1 order joined, 4 orders updated, 3 skipped"; only the parts that are not zero. */
+export const syncRunSummary = (d: Pick<SyncRunDetails, 'created' | 'joined' | 'skipped' | 'updated'>): string => {
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  const parts = [
+    d.created ? n(d.created, 'new thread', 'new threads') : '',
+    d.joined ? n(d.joined, 'order joined', 'orders joined') : '',
+    d.updated ? n(d.updated, 'order updated', 'orders updated') : '',
+    d.skipped ? `${d.skipped} skipped` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Nothing new';
 };
 export type TeamChoice = { id: string; name: string; serviceLineId?: string | null };
 export const SYNC_STATUS_KEY = ['work', 'sync-status'] as const;

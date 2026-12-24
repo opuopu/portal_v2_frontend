@@ -13,6 +13,8 @@ export type SyncStatus = {
   /** ADR 0058: may press "Sync status now", and when the shared 5-minute slot frees up. */
   canSyncStatus?: boolean;
   nextAllowedAt?: string | null;
+  /** ADR 0117: the Google account the KAM sheet must be shared with (Viewer). Only for whoever registers the tab. */
+  serviceAccountEmail?: string | null;
 };
 
 export type SheetSource = {
