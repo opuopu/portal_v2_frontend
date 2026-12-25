@@ -47,7 +47,13 @@ export function StatusPanel({ status, onSyncStatus, busy, message }: {
       )}
       {status.lastError && (
         <p role="alert" className="rounded-md bg-late-bg px-3 py-2 text-sm text-late-text">
-          The last sync stopped: {status.lastError}. Projects keep their last good data until this is fixed.
+          The last sync stopped: {status.lastError.replace(/\.$/, '')}. Projects keep their last good data until this is fixed.
+        </p>
+      )}
+      {status.serviceAccountEmail && (
+        <p className="text-sm text-ink-2">
+          Share the KAM sheet as Viewer with{' '}
+          <span className="select-all break-all font-semibold text-foreground">{status.serviceAccountEmail}</span> so the portal can read it.
         </p>
       )}
       {status.canSyncStatus && status.registered && (

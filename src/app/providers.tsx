@@ -3,6 +3,10 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { SessionProvider, useSession } from '@/lib/auth/session';
+import { ApiError } from '@/lib/api/client';
+
+/** One retry, but never on 429 (ADR 0119): asking again at once only spends more of the limit. */
+export const retryOnce = (failures: number, err: unknown): boolean => failures < 1 && !(err instanceof ApiError && err.status === 429);
 
 /** Nothing one person loaded may be shown to the next person who logs in on this browser: the cache goes with them. */
 export function ForgetOnLogout() {
@@ -20,7 +24,7 @@ export function ForgetOnLogout() {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } }));
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: retryOnce } } }));
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>

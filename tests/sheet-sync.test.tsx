@@ -16,6 +16,16 @@ describe('sync status panel', () => {
     expect(screen.getByText('Income November 2026')).toBeTruthy();
   });
 
+  it('shows the address the sheet must be shared with, also before a tab is registered (ADR 0117)', () => {
+    const email = 'portal-reader@example.iam.gserviceaccount.com';
+    const { rerender } = render(<StatusPanel status={{ ...status, serviceAccountEmail: email }} onSyncStatus={() => {}} />);
+    expect(screen.getByText(email)).toBeTruthy();
+    rerender(<StatusPanel status={{ registered: false, lastSyncAt: null, stale: true, serviceAccountEmail: email }} onSyncStatus={() => {}} />);
+    expect(screen.getByText(email)).toBeTruthy();
+    rerender(<StatusPanel status={status} onSyncStatus={() => {}} />);
+    expect(screen.queryByText(/Share the KAM sheet/)).toBeNull();
+  });
+
   it('offers Sync status now only to people who may (ADR 0058)', () => {
     const onSyncStatus = vi.fn();
     const { rerender } = render(<StatusPanel status={{ ...status, canSyncStatus: true }} onSyncStatus={onSyncStatus} />);
