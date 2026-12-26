@@ -120,6 +120,8 @@ export type WorkEvent = {
 export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
+  /** ADR 0121: a Super Admin on neither team; the composer offers both sides' kinds. */
+  adminActs?: boolean;
   readOnly: boolean;
   /** ADR 0085: this person archived the thread for themselves. `archived` is the read-only lock. */
   archivedForMe?: boolean;

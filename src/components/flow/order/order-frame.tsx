@@ -290,6 +290,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 key={order.orderId}
                 side={side}
                 bdt={order.bdt}
+                admin={!!view.adminActs}
                 lead={!!stage?.canQc}
                 orderId={order.orderId}
                 client={order.client}
