@@ -602,7 +602,20 @@ export type IssueRow = {
   /** Statuses this person may pick; the raiser of an Open issue gets only Cancelled. */
   statusChoices: IssueStatus[];
   files?: IssueFile[];
+  /** T-413: raised without a project in the portal; it goes to the service line's managers. */
+  offPortal?: boolean;
+  serviceLine?: { id: string; name: string } | null;
+  clientName?: string | null;
+  team?: IssueTeam | null;
+  members?: Person[];
+  canAssignTeam?: boolean;
+  teamChoices?: IssueTeam[];
+  canAssignMembers?: boolean;
+  memberChoices?: Person[];
 };
+export type IssueTeam = { id: string; name: string; leadName: string | null };
+/** GET /issues/raise-options: the service lines an issue without a project can go to. */
+export type RaiseOptions = { serviceLines: { id: string; name: string; managers: Person[] }[] };
 export type IssueList = { counts: { open: number; resolved: number }; items: IssueRow[] };
 export type MeetingRow = {
   id: string;

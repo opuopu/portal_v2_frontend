@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Check, CircleX, Clock, Frown, Pencil, type LucideIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Dialog } from '@/components/ui/dialog';
 import { buttonVariants } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { IssueFilePicker, uploadIssueFiles } from '@/components/work/issue-files';
-import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaNow, dhakaToIso, type IssueReason, type IssueRow, type IssueStatus } from '@/lib/work/v2';
+import { ProjectFilter, type PickedProject } from '@/components/work/project-date-filters';
+import { ISSUE_REASONS, ISSUE_STATUSES, ISSUE_STATUS_LABEL, dhakaNow, dhakaToIso, type IssueReason, type IssueRow, type IssueStatus, type RaiseOptions } from '@/lib/work/v2';
 
 const post = (path: string, body: unknown) => api.request<unknown>(path, { method: 'POST', body });
 
@@ -97,8 +99,10 @@ function ReasonCards({ value, onChange }: { value: IssueReason | null; onChange:
   );
 }
 
-/** Raise an issue from a project (Sales). A screenshot or file is required, and remarks for Custom. */
-export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { projectId: string; projectName?: string; onClose: () => void; onDone: () => void }) {
+type IssuePayload = { reason: IssueReason; remarks?: string; attachments: Awaited<ReturnType<typeof uploadIssueFiles>> };
+
+/** The Reason, Remarks and Screenshot form shared by every way of raising an issue. `children` sit above it; `blocked` holds Raise back until they are filled. */
+function RaiseIssueBody({ send, onClose, onDone, blocked = false, children }: { send: (p: IssuePayload) => Promise<unknown>; onClose: () => void; onDone: () => void; blocked?: boolean; children?: React.ReactNode }) {
   const [reason, setReason] = useState<IssueReason | null>(null);
   const [remarks, setRemarks] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -109,15 +113,15 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
   useEffect(() => {
     if (custom) box.current?.focus();
   }, [custom]);
-  const missing = reason === null || (custom && remarks.trim() === '') || files.length === 0;
+  const missing = blocked || reason === null || (custom && remarks.trim() === '') || files.length === 0;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (missing || busy) return;
+    if (missing || busy || reason === null) return;
     setBusy(true);
     setError('');
     try {
       const attachments = await uploadIssueFiles(files);
-      await post(`/work/projects/${projectId}/issues`, { reason, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), attachments });
+      await send({ reason, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), attachments });
       onDone();
     } catch (err) {
       setError(err instanceof ApiError && err.status !== 500 && err.message ? err.message : err instanceof Error && !(err instanceof ApiError) ? err.message : FAILED);
@@ -125,42 +129,220 @@ export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { pr
     }
   };
   return (
-    <Dialog title="Raise issue" subtitle={projectName} onClose={onClose}>
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-ink">Reason</span>
-          <ReasonCards value={reason} onChange={setReason} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="issue-remarks" className="text-sm font-medium text-ink">
-            Remarks <span className="font-normal text-ink-3">{custom ? '(required)' : '(optional)'}</span>
-          </label>
-          <textarea
-            id="issue-remarks"
-            ref={box}
-            placeholder="What's happening? Add anything the manager should know."
-            className={FIELD}
-            rows={3}
-            maxLength={2000}
-            required={custom}
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-          />
-        </div>
-        <IssueFilePicker
-          files={files}
-          onChange={setFiles}
-          label={
-            <>
-              Screenshot or PDF <span className="font-normal text-ink-3">(required)</span>
-            </>
-          }
-          hint="Show what went wrong."
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+      {children}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-ink">Reason</span>
+        <ReasonCards value={reason} onChange={setReason} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="issue-remarks" className="text-sm font-medium text-ink">
+          Remarks <span className="font-normal text-ink-3">{custom ? '(required)' : '(optional)'}</span>
+        </label>
+        <textarea
+          id="issue-remarks"
+          ref={box}
+          placeholder="What's happening? Add anything the manager should know."
+          className={FIELD}
+          rows={3}
+          maxLength={2000}
+          required={custom}
+          value={remarks}
+          onChange={(e) => setRemarks(e.target.value)}
         />
-        <Problem text={error} />
-        <Actions onClose={onClose} label={busy && files.length ? 'Uploading…' : 'Raise issue'} busy={busy} disabled={missing} />
-      </form>
+      </div>
+      <IssueFilePicker
+        files={files}
+        onChange={setFiles}
+        label={
+          <>
+            Screenshot or PDF <span className="font-normal text-ink-3">(required)</span>
+          </>
+        }
+        hint="Show what went wrong."
+      />
+      <Problem text={error} />
+      <Actions onClose={onClose} label={busy && files.length ? 'Uploading…' : 'Raise issue'} busy={busy} disabled={missing} />
+    </form>
+  );
+}
+
+/** Raise an issue from a project (Sales). A screenshot or file is required, and remarks for Custom. */
+export function RaiseIssueForm({ projectId, projectName, onClose, onDone }: { projectId: string; projectName?: string; onClose: () => void; onDone: () => void }) {
+  return (
+    <Dialog title="Raise issue" subtitle={projectName} onClose={onClose}>
+      <RaiseIssueBody send={(p) => post(`/work/projects/${projectId}/issues`, p)} onClose={onClose} onDone={onDone} />
     </Dialog>
+  );
+}
+
+const LINK_BTN = 'self-start text-sm font-semibold text-brand underline-offset-2 hover:underline';
+
+/** T-413: the Issues page's "Raise an issue": find the project, or raise it without one for a service line's managers. */
+export function RaiseIssuePopup({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [noProject, setNoProject] = useState(false);
+  const [project, setProject] = useState<PickedProject | null>(null);
+  const [lineId, setLineId] = useState('');
+  const [client, setClient] = useState('');
+  const options = useQuery({ queryKey: ['issues', 'raise-options'], enabled: noProject, queryFn: () => api.request<RaiseOptions>('/issues/raise-options') });
+  const line = options.data?.serviceLines.find((l) => l.id === lineId) ?? null;
+  if (noProject) {
+    return (
+      <Dialog title="Raise an issue" subtitle="Not in the portal" onClose={onClose}>
+        <RaiseIssueBody
+          blocked={!line || client.trim() === ''}
+          send={(p) => post('/issues/without-project', { serviceLineId: lineId, clientName: client.trim(), ...p })}
+          onClose={onClose}
+          onDone={onDone}
+        >
+          <button type="button" className={LINK_BTN} onClick={() => setNoProject(false)}>
+            Back to project search
+          </button>
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
+            Service line <span className="sr-only">(required)</span>
+            <select className={FIELD} value={lineId} onChange={(e) => setLineId(e.target.value)} disabled={!options.data}>
+              <option value="">{options.isError ? 'Could not load service lines' : options.data ? 'Choose a service line' : 'Loading…'}</option>
+              {options.data?.serviceLines.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
+            <span>
+              Client name <span className="font-normal text-ink-3">(required)</span>
+            </span>
+            <input className={FIELD} value={client} maxLength={200} onChange={(e) => setClient(e.target.value)} placeholder="The client's name" />
+          </label>
+          {line && (
+            <p className="rounded-lg bg-chip-warn-bg px-3 py-2 text-sm text-chip-warn-ink">
+              {line.managers.length ? `${line.managers.map((m) => m.fullName).join(', ')} (${line.name} managers) will get this issue.` : `${line.name} has no manager yet.`}
+            </p>
+          )}
+        </RaiseIssueBody>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title="Raise an issue" subtitle="Find the order first." onClose={onClose}>
+      <RaiseIssueBody blocked={!project} send={(p) => post(`/work/projects/${project?.id}/issues`, p)} onClose={onClose} onDone={onDone}>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-ink">Project</span>
+          {project ? (
+            <div className="flex items-center gap-3 rounded-lg border border-line bg-paper px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink">{project.label}</p>
+                <p className="truncate text-xs text-ink-2">{project.teamName ? `Operation team: ${project.teamName}` : 'No Operation team yet'}</p>
+              </div>
+              <button type="button" className={LINK_BTN} onClick={() => setProject(null)}>
+                Change
+              </button>
+            </div>
+          ) : (
+            <ProjectFilter value={null} onChange={setProject} showTeam />
+          )}
+        </div>
+        {!project && (
+          <button type="button" className={LINK_BTN} onClick={() => setNoProject(true)}>
+            Can&apos;t find the project? Raise it without one
+          </button>
+        )}
+      </RaiseIssueBody>
+    </Dialog>
+  );
+}
+
+const saveError = (err: unknown) => (err instanceof ApiError && err.status !== 500 && err.message ? err.message : FAILED);
+
+/** T-413: an issue without a project has no team yet; the service line's Manager (or the Super Admin) gives it one. */
+export function AssignTeamBox({ issue, onSaved }: { issue: IssueRow; onSaved: (row: IssueRow) => void }) {
+  const [teamId, setTeamId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      onSaved(await api.request<IssueRow>(`/issues/${issue.id}/team`, { method: 'POST', body: { teamId } }));
+    } catch (err) {
+      setError(saveError(err));
+    }
+    setBusy(false);
+  };
+  return (
+    <section aria-label="Team" className="flex flex-col gap-2 rounded-lg border border-line p-3">
+      <h3 className="text-xs font-medium text-ink-2">Team</h3>
+      <p className="text-sm text-ink">No team has this issue yet.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Choose a team" className={cn(FIELD, 'min-w-0 flex-1')} value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <option value="">Choose a team</option>
+          {(issue.teamChoices ?? []).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.leadName ? `${t.name} (lead: ${t.leadName})` : t.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" className={buttonVariants({ size: 'sm' })} disabled={!teamId || busy} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Assign team'}
+        </button>
+      </div>
+      <Problem text={error} />
+    </section>
+  );
+}
+
+/** T-413: the team's Leader (or a Manager) puts one or more members on an issue without a project. */
+export function AssignMembersBox({ issue, onSaved }: { issue: IssueRow; onSaved: (row: IssueRow) => void }) {
+  const [ids, setIds] = useState<string[]>(() => (issue.members ?? []).map((m) => m.id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const toggle = (id: string) => setIds((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      onSaved(await api.request<IssueRow>(`/issues/${issue.id}/members`, { method: 'POST', body: { userIds: ids } }));
+    } catch (err) {
+      setError(saveError(err));
+    }
+    setBusy(false);
+  };
+  const choices = issue.memberChoices ?? [];
+  return (
+    <section aria-label="Members" className="flex flex-col gap-2 rounded-lg border border-line p-3">
+      <h3 className="text-xs font-medium text-ink-2">Members</h3>
+      {choices.length === 0 ? (
+        <p className="text-sm text-ink-2">This team has no members to pick.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {choices.map((m) => {
+            const on = ids.includes(m.id);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(m.id)}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1 rounded-full border px-3 text-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35',
+                  on ? 'border-brand bg-brand-soft text-ink' : 'border-line bg-paper text-ink-2 hover:bg-surface',
+                )}
+              >
+                {on && <Check aria-hidden className="h-3.5 w-3.5 text-brand" />}
+                {m.fullName}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex justify-end">
+        <button type="button" className={buttonVariants({ size: 'sm' })} disabled={ids.length === 0 || busy} onClick={() => void save()}>
+          {busy ? 'Saving…' : `Assign ${ids.length} ${ids.length === 1 ? 'member' : 'members'}`}
+        </button>
+      </div>
+      <Problem text={error} />
+    </section>
   );
 }
 
