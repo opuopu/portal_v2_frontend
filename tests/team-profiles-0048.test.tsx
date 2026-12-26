@@ -124,10 +124,16 @@ describe('rename', () => {
 describe('delete', () => {
   it('asks first, then shows a refusal as the server words it', async () => {
     const msg = "Can't delete: 2 projects use this profile. Remove it from the team instead.";
-    routes = (path, method) => (method === 'DELETE' && path === '/profiles/p1' ? fail(409, msg) : undefined);
+    routes = (path, method) =>
+      path === '/profiles/p1/delete-check'
+        ? ok({ wipProjects: 0, inKamSheet: false, reasons: [] })
+        : method === 'DELETE' && path === '/profiles/p1'
+          ? fail(409, msg)
+          : undefined;
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete app cake fiverr' }));
-    expect(screen.getByText("Delete app cake fiverr? This can't be undone.")).toBeTruthy();
+    // T-408: the dialog asks the server first, then shows the question.
+    expect(await screen.findByText("Delete app cake fiverr? This can't be undone.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(msg)).toBeTruthy();
   });

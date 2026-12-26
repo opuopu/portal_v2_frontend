@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useAccess } from '@/lib/auth/access';
 import { useOverview } from '@/lib/flow/api';
@@ -17,24 +17,25 @@ const MESSAGES: Entry = { label: 'Messages', href: '/messages', icon: MessageSqu
 const ISSUES: Entry = { label: 'Issues', href: '/issues', icon: CircleAlert };
 const MEETINGS: Entry = { label: 'Meetings', href: '/meetings', icon: CalendarDays };
 const PROFILES: Entry = { label: 'Profiles', href: '/profiles', icon: UserRound };
-const BDT_LOG: Entry = { label: 'BDT', href: '/bdt', icon: Briefcase };
 const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', icon: ClipboardCheck };
 const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
 const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
 /** ADR 0112: a Leader's or Manager's own people and teams. The Super Admin has them in Settings. */
+/** ADR 0125: the one BDT updates page for BDT, the Super Admin and Sales. */
+const BDT_UPDATES: Entry = { label: 'BDT updates', href: '/bdt', icon: Send };
 const PEOPLE: Entry = { label: 'People', href: '/people', icon: Users };
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
 const MENU: Record<FlowRole, Entry[]> = {
-  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, BDT_LOG, PROFILES, SETTINGS],
+  SUPER_ADMIN: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS, BDT_UPDATES, PROFILES, SETTINGS],
   VIEWER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_MANAGER: [DASHBOARD, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_LEADER: [{ ...DASHBOARD, label: 'My team' }, QUALITY_CHECK, ORDERS, MESSAGES, ISSUES, MEETINGS],
   OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, MESSAGES, ISSUES, MEETINGS],
-  SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS],
-  SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES],
-  // ADR 0104: BDT adds its orders on Orders and writes with Sales in Messages.
-  BDT: [ORDERS, MESSAGES],
+  SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, BDT_UPDATES, ISSUES, MEETINGS],
+  SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, BDT_UPDATES, ISSUES, MEETINGS, PROFILES],
+  // ADR 0124, 0125: BDT has only BDT updates (and Profiles with profile access); the old Orders and Messages screens are gone for them.
+  BDT: [BDT_UPDATES],
   NONE: [DASHBOARD],
 };
 
@@ -65,7 +66,10 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   const pathname = usePathname() ?? '';
   const counts = useWorkCounts();
   const access = useAccess();
-  const entries = role !== 'SUPER_ADMIN' && access.data?.capabilities?.canManagePeople ? [...MENU[role], PEOPLE] : MENU[role];
+  const caps = access.data?.capabilities;
+  // ADR 0122: a BDT member with profile access manages profiles too.
+  const base = role === 'BDT' && caps?.canManageProfiles ? [...MENU[role], PROFILES] : MENU[role];
+  const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...base, PEOPLE] : base;
   // The same answer the Leader's dashboard reads, so the pill and the page agree.
   const overview = useOverview({ enabled: role === 'OPS_LEADER' });
   const countOf: Record<string, { n: number; words: string }> = {
@@ -74,6 +78,8 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
     // Every unread message: the number above the list in Messages.
     [MESSAGES.href]: { n: counts?.unreadMessages ?? 0, words: 'unread' },
+    // ADR 0125: WIP updates for the profiles this person holds.
+    [BDT_UPDATES.href]: { n: counts?.bdtToSend ?? 0, words: 'to send' },
     [MEETINGS.href]: { n: counts?.meetingsToday ?? 0, words: 'today' },
   };
   return (

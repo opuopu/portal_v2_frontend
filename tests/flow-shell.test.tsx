@@ -86,19 +86,29 @@ describe('menu', () => {
   const rest = [['Orders', '/orders'], ['Messages', '/messages'], ['Issues', '/issues'], ['Meetings', '/meetings']];
   const P = ['Profiles', '/profiles'];
   const shift = ['My shift', '/my-shift'];
+  const B = ['BDT updates', '/bdt'];
+  const [O, M, ...late] = rest;
   const MENUS: [FlowRole, string[][]][] = [
-    ['SUPER_ADMIN', [D, ...rest, ['BDT', '/bdt'], P, ['Settings', '/settings']]],
+    ['SUPER_ADMIN', [D, ...rest, B, P, ['Settings', '/settings']]],
     ['VIEWER', [D, ...rest]],
     ['OPS_MANAGER', [D, ...rest]],
     ['OPS_LEADER', [['My team', '/dashboard'], ['Quality check', '/quality-check'], ...rest]],
     ['OPS_MEMBER', [['My work', '/dashboard'], ...rest]],
-    ['SALES_MEMBER', [D, shift, ...rest]],
-    ['SALES_LEADER', [D, shift, ...rest, P]],
-    ['BDT', [['Orders', '/orders'], ['Messages', '/messages']]],
+    ['SALES_MEMBER', [D, shift, O, M, B, ...late]],
+    ['SALES_LEADER', [D, shift, O, M, B, ...late, P]],
+    // ADR 0122, 0125: this BDT member has profile access, so Profiles follows BDT updates.
+    ['BDT', [B, P]],
   ];
   it.each(MENUS)('%s', async (role, items) => {
     const nav = await shell(role);
     expect(nav.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(items);
+  });
+
+  it('a BDT member without profile access has only BDT updates', async () => {
+    s.access = { ...user({}), flowRole: 'BDT' };
+    show(<AppShell>page</AppShell>);
+    const nav = within(await screen.findByRole('navigation', { name: 'Main' }));
+    expect(nav.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['BDT updates', '/bdt']]);
   });
 
   it('marks the current page, also on an order inside Orders', async () => {
@@ -119,6 +129,18 @@ describe('menu', () => {
     expect(screen.getByLabelText('2 open').textContent).toBe('2');
     expect(screen.getByLabelText('6 unread').textContent).toBe('6');
     expect(screen.getByLabelText('3 today').textContent).toBe('3');
+  });
+
+  it('ADR 0125: Sales see their WIP BDT updates on the BDT updates entry, not on Messages', async () => {
+    s.access = ACCESS.SALES_MEMBER;
+    show(
+      <WorkCountsContext.Provider value={{ myWork: 0, issues: 0, meetings: 0, openIssues: 0, meetingsToday: 0, unreadMessages: 6, bdtToSend: 2 }}>
+        <AppShell>page</AppShell>
+      </WorkCountsContext.Provider>,
+    );
+    const nav = within(await screen.findByRole('navigation', { name: 'Main' }));
+    expect(nav.getByRole('link', { name: /BDT updates/ }).textContent).toBe('BDT updates2');
+    expect(nav.getByRole('link', { name: /Messages/ }).textContent).toBe('Messages6');
   });
 });
 
@@ -199,7 +221,7 @@ describe('shift', () => {
 });
 
 describe('addresses', () => {
-  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/orders']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
+  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/bdt']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
     s.access = ACCESS[role];
     show(<Landing />);
     await waitFor(() => expect(s.replace).toHaveBeenCalledWith(to));

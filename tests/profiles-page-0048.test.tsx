@@ -65,13 +65,8 @@ afterEach(() => {
 const wrap = (ui: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
 
-/** Opens a row's ⋯ menu and returns its items. */
-const menuOf = (name: string) => {
-  fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
-  const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
-  fireEvent.keyDown(document, { key: 'Escape' });
-  return items;
-};
+/** ADR 0122: the options of a row's Sales team dropdown. */
+const teamOptions = (name: string) => Array.from((screen.getByRole('combobox', { name: `Sales team for ${name}` }) as HTMLSelectElement).options).map((o) => o.textContent);
 
 describe('ADR 0098 · Add profile', () => {
   it('offers the free KAM names, adds to the chosen team and reports the linked projects', async () => {
@@ -111,7 +106,8 @@ describe('ADR 0098 · Add profile', () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
     await waitFor(() => expect((screen.getByRole('button', { name: 'Add profile' }) as HTMLButtonElement).disabled).toBe(false));
-    expect(menuOf('app cake fiverr')).toEqual(['Rename', 'Remove from Alpha']);
+    expect(teamOptions('app cake fiverr')).toEqual(['Alpha', 'Remove from Alpha']);
+    expect(screen.getByRole('button', { name: 'Edit app cake fiverr' })).toBeTruthy();
     expect(screen.queryByLabelText('Unassigned')).toBeNull();
     expect(screen.queryByLabelText('Select app cake fiverr')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
@@ -123,9 +119,9 @@ describe('Profiles page', () => {
   it('shows the table with aliases, team, projects and Unassigned', async () => {
     wrap(<ProfilesPage />);
     expect(await screen.findByText('app cake fiverr')).toBeTruthy();
-    expect(screen.getByText(/Old name: app_cake/)).toBeTruthy();
+    expect(screen.getByText(/Other KAM name: app_cake/)).toBeTruthy();
     expect(screen.getAllByText('Unassigned').length).toBeGreaterThan(0);
-    expect(menuOf('app cake fiverr')).toEqual(['Rename', 'Move to another team', 'Remove from Alpha']);
+    expect(teamOptions('app cake fiverr')).toEqual(['Alpha', 'Beta', 'Remove from Alpha']);
   });
 
   it('sends the filters to the server', async () => {
@@ -139,8 +135,9 @@ describe('Profiles page', () => {
   it('shows Delete only when the server allows it', async () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
-    expect(menuOf('app cake fiverr')).not.toContain('Delete');
-    expect(menuOf('lonely fiverr')).toEqual(['Rename', 'Add to a team', 'Delete']);
+    expect(screen.queryByRole('button', { name: 'Delete app cake fiverr' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete lonely fiverr' })).toBeTruthy();
+    expect(teamOptions('lonely fiverr')).toEqual(['Unassigned', 'Alpha', 'Beta']);
   });
 
   it('bulk assigns the selected profiles and reports the linked count', async () => {

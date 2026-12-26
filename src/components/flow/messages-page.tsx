@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { Archive, Briefcase, MessageSquare } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Archive, MessageSquare } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
 import { useBdtProfiles, useConversations } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
-import { isSales, useFlowRole } from '@/lib/flow/role';
+import { useFlowRole } from '@/lib/flow/role';
 import type { ConversationRow, MessagesTab } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
@@ -71,16 +71,22 @@ function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
  * Opening one marks it read. On a small screen the list and the conversation take turns.
  */
 export function MessagesPage() {
-  const openId = useSearchParams()?.get('project') || null;
+  const params = useSearchParams();
+  const openId = params?.get('project') || null;
   const [tab, setTab] = useState<MessagesTab>('all');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  // ADR 0104: Sales and the Super Admin can show only the running BDT orders; BDT, which has no others, picks a profile.
+  // ADR 0104: BDT, which has no other orders, picks a profile.
   const { role } = useFlowRole();
   const isBdt = role === 'BDT';
-  const picksBdt = isSales(role) || role === 'SUPER_ADMIN' || role === 'VIEWER';
-  const [onlyBdt, setOnlyBdt] = useState(false);
+  // ADR 0125: BDT updates have their own page; an old notification link to Messages goes there.
+  const router = useRouter();
+  const oldBdtLink = params?.get('bdt') === '1';
+  const oldUpdate = params?.get('update') || null;
+  useEffect(() => {
+    if (oldBdtLink) router.replace(oldUpdate ? `/bdt?update=${encodeURIComponent(oldUpdate)}` : '/bdt');
+  }, [oldBdtLink, oldUpdate, router]);
   const [profileId, setProfileId] = useState('');
   const profiles = useBdtProfiles({ enabled: isBdt });
   useEffect(() => {
@@ -91,7 +97,7 @@ export function MessagesPage() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const list = useConversations({ tab, q, ...(onlyBdt && tab === 'all' ? { bdt: '1' as const } : {}), ...(profileId ? { profileId } : {}), page, limit: LIMIT });
+  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
@@ -132,26 +138,6 @@ export function MessagesPage() {
           )}
           <div className="mt-2 -mb-1 flex items-center gap-1 text-[13px]">
             <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread.toLocaleString('en-US')} unread`}</span>
-            {picksBdt && (
-              <button
-                type="button"
-                aria-pressed={onlyBdt && !inArchive}
-                onClick={() => {
-                  setOnlyBdt(inArchive || !onlyBdt);
-                  setTab('all');
-                  setPage(1);
-                }}
-                className={cn(FILTER_BTN, onlyBdt && !inArchive ? 'bg-mint text-pine' : 'text-ink-2 hover:bg-subtle hover:text-ink')}
-              >
-                <Briefcase aria-hidden className="h-4 w-4" />
-                BDT messages
-                {!!meta?.bdtUnread && (
-                  <span aria-label={`${meta.bdtUnread} unread in BDT messages`} className="min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
-                    {meta.bdtUnread}
-                  </span>
-                )}
-              </button>
-            )}
             <button
               type="button"
               aria-pressed={inArchive}
@@ -178,7 +164,7 @@ export function MessagesPage() {
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : onlyBdt ? 'No running BDT orders' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
+            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
           ) : (
             <ul aria-label="Conversations">
               {rows.map((c) => (

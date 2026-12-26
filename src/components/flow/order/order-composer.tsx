@@ -29,6 +29,9 @@ const PILLS: Record<Side, Pill[]> = {
 };
 /** ADR 0104: a BDT order has two things to send, an update and the Delivery; Sales only writes back. */
 const BDT_PILLS: Record<Side, Pill[]> = { OPERATION: ['MESSAGE', 'DELIVERY'], SALES: ['MESSAGE'] };
+/** ADR 0121: a Super Admin on neither team gets Operation's box (their Delivery needs no QC), plus Issue. */
+const ADMIN_PILLS: Pill[] = [...PILLS.OPERATION, 'ISSUE'];
+const ADMIN_BDT_PILLS: Pill[] = ['MESSAGE', 'DELIVERY'];
 const label = (p: Pill) => (p === 'ISSUE' ? 'Issue' : p === 'REQUEST_INFO' ? 'Ask Sales' : PICKER_LABEL[p]);
 const PLACEHOLDER: Partial<Record<PickerType, string>> = {
   REQUEST_INFO: 'What do you need to know from Sales?',
@@ -144,6 +147,8 @@ export type ComposerProps = {
   lead: boolean;
   /** ADR 0104: an order of BDT. */
   bdt?: boolean;
+  /** ADR 0121: a Super Admin on neither team: both sides' kinds. */
+  admin?: boolean;
   orderId: string;
   client: string;
   /** Never read as a phone number. */
@@ -160,7 +165,7 @@ export type ComposerProps = {
   loadPeople: () => Promise<MeetingPerson[]>;
 };
 
-export function OrderComposer({ side, lead, bdt = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
+export function OrderComposer({ side, lead, bdt = false, admin = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
   const [text, setText] = useState(seed && !forClient(seed.type) ? seed.text : '');
   const [attached, setAttached] = useState<File[]>(files ?? []);
@@ -218,9 +223,9 @@ export function OrderComposer({ side, lead, bdt = false, orderId, client, orderN
   const hasSomething = longEnough(text) || attached.length > 0;
   const enough = type === 'MEETING' ? textOk && meeting.time !== '' : type === 'DAILY_LOG' ? longEnough(text) : textOk && hasSomething;
   const canSend = enough && !sending && !busy;
-  const own = (bdt ? BDT_PILLS : PILLS)[side];
+  const own = admin ? (bdt ? ADMIN_BDT_PILLS : ADMIN_PILLS) : (bdt ? BDT_PILLS : PILLS)[side];
   const pills: Pill[] = own.includes(type) ? own : [...own, type];
-  const other = side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
+  const other = admin ? (bdt ? 'BDT and Sales' : 'Operation and Sales') : side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
 
   const add = async (list: File[]) => {
     const { ok } = await filterFiles(list);

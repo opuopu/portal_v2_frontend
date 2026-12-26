@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // ADR 0102 §20: the Messages page.
 
-const { requestFull, s } = vi.hoisted(() => ({ requestFull: vi.fn(), s: { query: '', role: 'SALES_MEMBER' } }));
+const { requestFull, replace, s } = vi.hoisted(() => ({ requestFull: vi.fn(), replace: vi.fn(), s: { query: '', role: 'SALES_MEMBER' } }));
 vi.mock('../src/lib/flow/role', async (real) => ({ ...(await real<object>()), useFlowRole: () => ({ role: s.role, loading: false }) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(s.query) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(s.query), useRouter: () => ({ replace }) }));
 vi.mock('../src/components/flow/order-page', async () => {
   const { useContext } = await import('react');
   const { InboxContext } = await import('../src/components/flow/order/inbox');
@@ -27,6 +27,7 @@ const lastUrl = () => String(requestFull.mock.calls.at(-1)?.[0]);
 beforeEach(() => {
   s.query = '';
   s.role = 'SALES_MEMBER';
+  replace.mockReset();
   requestFull.mockReset().mockImplementation(async (url: string) => {
     const rows = url.includes('q=') ? [] : [row, { ...row, projectId: 'p2', clientName: 'quiet', orderNumber: 'FO2', unread: 0, last: null }];
     return { data: rows, meta: { page: 1, limit: 20, total: rows.length, totalPage: 1, unread: 7, archived: 2, archivedUnread: 4, bdt: 2, bdtUnread: 5 } };
@@ -71,19 +72,19 @@ it('the open chat shows beside the list', async () => {
   expect((await screen.findByRole('link', { name: /harbor/ })).getAttribute('aria-current')).toBe('true');
 });
 
-it('ADR 0104: Sales can show only the BDT orders, which carry their profile', async () => {
-  requestFull.mockImplementation(async () => ({ data: [{ ...row, bdt: true, profile: 'shine_studio', last: { ...row.last, side: 'OPERATION' } }], meta: { page: 1, limit: 20, total: 1, totalPage: 1, unread: 7, archived: 0, archivedUnread: 0, bdt: 2, bdtUnread: 5 } }));
+it('ADR 0125: Messages has no BDT filter; an old BDT link goes to the BDT updates page', async () => {
+  for (const role of ['SALES_MEMBER', 'SUPER_ADMIN']) {
+    s.role = role;
+    show();
+    await screen.findByRole('link', { name: /harbor/ });
+    expect(screen.queryByRole('button', { name: /BDT/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /To send/ })).toBeNull();
+    expect(requestFull.mock.calls.some(([u]) => String(u).startsWith('/bdt-updates'))).toBe(false);
+    cleanup();
+  }
+  s.query = 'bdt=1&update=u1';
   show();
-  const button = await screen.findByRole('button', { name: /BDT messages/ });
-  expect(await screen.findByLabelText('5 unread in BDT messages')).toBeTruthy();
-  const link = screen.getByRole('link', { name: /harbor/ });
-  expect(link.textContent).toContain('BDT FO1 · shine_studio');
-  expect(link.textContent).toContain('Lina (BDT)');
-  fireEvent.click(button);
-  await waitFor(() => expect(lastUrl()).toContain('bdt=1'));
-  fireEvent.click(button);
-  expect(button.getAttribute('aria-pressed')).toBe('false');
-  expect(screen.queryByLabelText('Profile')).toBeNull();
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/bdt?update=u1'));
 });
 
 it('ADR 0104: BDT filters by profile and has no BDT button; Operation has neither', async () => {

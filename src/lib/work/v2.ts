@@ -120,6 +120,8 @@ export type WorkEvent = {
 export type ProjectView = {
   project: ProjectHead;
   mySide: Side | null;
+  /** ADR 0121: a Super Admin on neither team; the composer offers both sides' kinds. */
+  adminActs?: boolean;
   readOnly: boolean;
   /** ADR 0085: this person archived the thread for themselves. `archived` is the read-only lock. */
   archivedForMe?: boolean;
@@ -639,6 +641,8 @@ export type WorkCounts = {
   meetingsToday?: number;
   /** All unread messages, the number above the list in Messages. */
   unreadMessages?: number;
+  /** ADR 0125: WIP BDT updates for the profiles this person holds (the BDT updates menu badge). */
+  bdtToSend?: number;
   myTickets?: number | null;
   waitingOnUs?: number | null;
   waitingOnSales?: number | null;

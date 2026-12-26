@@ -303,29 +303,13 @@ describe('Profiles · Default Ops team', () => {
     return calls;
   };
 
-  it('lists only active Operation teams, shows the current one, and saves a pick or None', async () => {
+  it('ADR 0122: the Profiles page no longer shows the Default Ops team column or picker', async () => {
     setAccess('SUPER_ADMIN', { canManageProfiles: true });
-    const calls = stub();
+    stub();
     wrap(<ProfilesPage />);
-    const first = (await screen.findByLabelText('Default Ops team for app cake')) as HTMLSelectElement;
-    await waitFor(() => expect(within(first).getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'Code Crafters', 'Pixel Ops']));
-    expect(first.value).toBe('o1');
-    expect(screen.getByRole('columnheader', { name: 'Default Ops team' })).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Default Ops team for lonely'), { target: { value: 'o2' } });
-    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toEqual({ path: '/profiles/p2/default-ops-team', method: 'PATCH', body: { teamId: 'o2' } }));
-    expect(await screen.findByText('Saved.')).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Default Ops team for app cake'), { target: { value: '' } });
-    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')[1]).toEqual({ path: '/profiles/p1/default-ops-team', method: 'PATCH', body: { teamId: null } }));
-  });
-
-  it('shows a refused save in plain words', async () => {
-    setAccess('MEMBER', { canManageProfiles: true });
-    stub(403);
-    wrap(<ProfilesPage />);
-    fireEvent.change(await screen.findByLabelText('Default Ops team for lonely'), { target: { value: 'o2' } });
-    expect(await screen.findByText('Only Super Admin or a Manager can set the default Ops team.')).toBeTruthy();
+    await screen.findByText('app cake');
+    expect(screen.queryByRole('columnheader', { name: 'Default Ops team' })).toBeNull();
+    expect(screen.queryByLabelText('Default Ops team for app cake')).toBeNull();
   });
 
   it('the page stays closed without the server flag', async () => {

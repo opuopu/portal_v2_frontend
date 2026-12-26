@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText } from '@/lib/org/org';
 import type { AddProfilesResult } from '@/lib/profiles';
 
@@ -16,6 +16,8 @@ export type ProfileOptions = {
   moveTeams: Team[];
   canAddWithoutTeam: boolean;
   canSetOpsTeam: boolean;
+  /** ADR 0122: Upload CSV and other KAM names (Super Admin, BDT with profile access). */
+  canImport?: boolean;
   unassigned: { id: string; name: string; projectCount: number }[];
   /** Names in the KAM sheet with no profile yet. */
   newInSheet?: { name: string; orderCount: number }[];
@@ -38,6 +40,11 @@ export function addedText(name: string, team: string | null, r: Pick<AddProfiles
  */
 export function AddProfileDialog({ options, onDone, onClose }: { options: ProfileOptions; onDone: (text: string) => void; onClose: () => void }) {
   const [name, setName] = useState('');
+  const [others, setOthers] = useState('');
+  const kamNames = others
+    .split(/[,|]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
   const [teamId, setTeamId] = useState(options.teams.length === 1 ? options.teams[0].id : '');
   const typed = name.trim().replace(/\s+/g, ' ').toLowerCase();
   const known = options.unassigned.some((p) => p.name.toLowerCase() === typed);
@@ -48,6 +55,15 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
   const team = options.teams.find((t) => t.id === teamId) ?? null;
   const save = useMutation({
     mutationFn: async () => {
+      // ADR 0122: with other KAM names, the CSV import adds the profile, its names and its team in one go.
+      if (kamNames.length && options.canImport) {
+        const r = await api.request<{ add: unknown[]; teamChanges: unknown[]; skipped: { reason: string }[] }>('/profiles/import', {
+          method: 'POST',
+          body: { rows: [{ profileName: name.trim(), salesTeam: team?.name ?? '', kamNames }], dryRun: false },
+        });
+        if (r.skipped.length) throw new ApiError(400, r.skipped[0].reason);
+        return null;
+      }
       if (!team) {
         await api.request('/profiles', { method: 'POST', body: { name: name.trim() } });
         return null;
@@ -90,6 +106,14 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
             </div>
           )}
         </div>
+        {options.canImport && (
+          <div className="space-y-1.5">
+            <label htmlFor="new-profile-others" className="text-sm font-medium text-ink">
+              Other KAM names <span className="font-normal text-ink-2">(optional)</span>
+            </label>
+            <Input id="new-profile-others" value={others} autoComplete="off" placeholder="Other spellings in the sheet, split with commas" onChange={(e) => setOthers(e.target.value)} />
+          </div>
+        )}
         <div className="space-y-1.5">
           <label htmlFor="new-profile-team" className="text-sm font-medium text-ink">
             Sales team

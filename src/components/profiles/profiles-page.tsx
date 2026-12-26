@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { IdCard, Plus } from 'lucide-react';
+import { IdCard, KeyRound, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { Chip, ProfileMark } from '@/components/ui/display';
 import { EmptyCard } from '@/components/ui/feedback';
 import { PageHeader } from '@/components/ui/page';
@@ -12,14 +11,15 @@ import { FilterPick, FilterToggle } from '@/components/ui/pick-pill';
 import { SearchInput, Select } from '@/components/ui/controls';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { Pager } from '@/components/pager';
-import { AddProfileDialog, MoveProfileDialog, type ProfileOptions } from '@/components/profiles/add-profile';
-import { DeleteProfileDialog, RenameInline } from '@/components/profiles/profile-actions';
+import { AddProfileDialog, type ProfileOptions } from '@/components/profiles/add-profile';
+import { DeleteProfileDialog, RenameInline, type DeleteResult } from '@/components/profiles/profile-actions';
+import { ProfileAccessView } from '@/components/profiles/profile-access';
+import { ProfileCsvDialog } from '@/components/profiles/profile-csv';
 import { ProfileLog } from '@/components/profiles/profile-log';
 import { api } from '@/lib/api';
 import { useAccess } from '@/lib/auth/access';
-import { formatDateTime, type PageMeta } from '@/lib/ops/types';
-import { opsTeamError } from '@/lib/ops/team';
-import { errorText, sideOfUnit, useOrgTree } from '@/lib/org/org';
+import { type PageMeta } from '@/lib/ops/types';
+import { errorText } from '@/lib/org/org';
 
 type Team = { id: string; name: string };
 type Row = {
@@ -30,6 +30,10 @@ type Row = {
   /** T-305 / ADR 0060 Q3: where this profile's new orders go when Delivered By names no team. */
   defaultOpsTeamId?: string | null;
   projectCount: number;
+  /** ADR 0122: projects with status WIP. */
+  wipCount?: number;
+  /** ADR 0122: who holds the profile now. */
+  holder?: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
   canDelete: boolean;
@@ -67,25 +71,48 @@ function TeamPicker({ teams, label, exclude, onPick, disabled }: { teams: Team[]
   );
 }
 
-/** T-305: the profile field "Default Ops team". Saves as soon as a team is picked; "None" clears it. */
-export function DefaultOpsTeamPicker({ profile, teams, disabled, onPick }: { profile: Pick<Row, 'id' | 'name' | 'defaultOpsTeamId'>; teams: Team[]; disabled?: boolean; onPick: (teamId: string | null) => void }) {
-  const current = profile.defaultOpsTeamId ?? '';
+/** ADR 0122: who holds the profile now, with a small live dot (still under reduced motion), or "No holder". */
+export function HolderCell({ holder }: { holder: Row['holder'] }) {
+  if (!holder) return <span className="text-sm text-ink-3">No holder</span>;
   return (
-    <Select aria-label={`Default Ops team for ${profile.name}`} className="h-9 w-40" value={current} disabled={disabled} onChange={(e) => e.target.value !== current && onPick(e.target.value || null)}>
-      <option value="">None</option>
-      {current && !teams.some((t) => t.id === current) && <option value={current}>Another team</option>}
-      {teams.map((t) => (
+    <span className="inline-flex items-center gap-2 text-sm text-ink">
+      <span aria-hidden data-testid="holder-dot" className="relative flex h-2 w-2 shrink-0">
+        <span className="absolute inline-flex h-full w-full rounded-full bg-done opacity-60 motion-safe:animate-ping" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-done" />
+      </span>
+      <span className="truncate">{holder.name}</span>
+      <span className="sr-only">(holding now)</span>
+    </span>
+  );
+}
+
+/** ADR 0122: the Sales team as a dropdown. Picking a team moves the profile at once; the last option takes it out of its team. */
+function TeamCell({ row, teams, canRemove, disabled, onMove, onRemove }: { row: Row; teams: Team[]; canRemove: boolean; disabled: boolean; onMove: (teamId: string) => void; onRemove: () => void }) {
+  const options = row.canMove ? teams.filter((t) => t.id !== row.team?.id) : [];
+  if (options.length === 0 && !(canRemove && row.team)) return <>{row.team?.name ?? <Chip tone="warn">Unassigned</Chip>}</>;
+  return (
+    <Select
+      aria-label={`Sales team for ${row.name}`}
+      className="h-9 w-44"
+      value={row.team?.id ?? ''}
+      disabled={disabled}
+      onChange={(e) => (e.target.value === 'remove' ? onRemove() : e.target.value && onMove(e.target.value))}
+    >
+      {row.team ? <option value={row.team.id}>{row.team.name}</option> : <option value="">Unassigned</option>}
+      {options.map((t) => (
         <option key={t.id} value={t.id}>
           {t.name}
         </option>
       ))}
+      {canRemove && row.team && <option value="remove">Remove from {row.team.name}</option>}
     </Select>
   );
 }
 
 /**
- * ADR 0048, 0098: every Sales profile for Super Admin and BDT, a Sales Manager's teams plus the unassigned ones, and
- * a Lead's own team. Add, rename, move, remove from a team, delete when unused, bulk assign, and the log.
+ * ADR 0048, 0098, 0122: every Sales profile for Super Admin and BDT with profile access, a Sales Manager's teams plus
+ * the unassigned ones, and a Lead's own team. Add, edit, move, remove from a team, delete (or hide when used), bulk
+ * assign, CSV upload, the log, and (Super Admin) who in BDT has profile access.
  */
 export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.ReactNode }) {
   const qc = useQueryClient();
@@ -101,8 +128,10 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
-  const [moving, setMoving] = useState<Row | null>(null);
   const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [view, setView] = useState<'list' | 'access'>('list');
+  const isSuperAdmin = access.data?.systemRole === 'SUPER_ADMIN';
   const [notice, setNotice] = useState('');
 
   const opt = useQuery({
@@ -113,10 +142,7 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
   const teamList = opt.data?.teams ?? [];
   const moveTeams = opt.data?.moveTeams ?? [];
   const seesFree = opt.data?.canAddWithoutTeam ?? false;
-  // T-305: the active Operation teams, for the Default Ops team field.
-  const tree = useOrgTree();
-  const canSetOpsTeam = opt.data?.canSetOpsTeam ?? false;
-  const opsTeams: Team[] = (tree.data?.units ?? []).filter((u, _, all) => u.type === 'TEAM' && u.isActive && sideOfUnit(all, u.id) === 'OPERATION').map((u) => ({ id: u.id, name: u.name }));
+  const canImport = opt.data?.canImport ?? false;
 
   // Another filter starts again on page 1.
   const [at, setAt] = useState({ f, page: 1 });
@@ -147,7 +173,6 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
     onSuccess: (r) => {
       setNotice(assignSummary(r));
       setSelected(new Set());
-      setMoving(null);
       refresh();
     },
   });
@@ -155,13 +180,10 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
     mutationFn: (r: Row) => api.request(`/teams/${r.team?.id}/profiles/${r.id}`, { method: 'DELETE' }),
     onSuccess: (_d, r) => (setNotice(`${r.name} removed from ${r.team?.name ?? 'its team'}`), refresh()),
   });
-  const setOpsTeam = useMutation({
-    mutationFn: (v: { id: string; teamId: string | null }) => api.request(`/profiles/${v.id}/default-ops-team`, { method: 'PATCH', body: { teamId: v.teamId } }),
-    onSuccess: () => (setNotice('Saved.'), refresh()),
-  });
   const error = [assign, remove].find((m) => m.isError);
 
   if (access.isSuccess && !allowed) return <p className="text-muted-foreground">Only Super Admin, BDT and Sales Leads can open Profiles.</p>;
+  if (view === 'access' && isSuperAdmin) return <ProfileAccessView onBack={() => setView('list')} />;
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -171,12 +193,7 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
       return next;
     });
 
-  const rowMenu = (r: Row): MenuItem[] => [
-    { label: 'Rename', onSelect: () => setRenaming(r.id) },
-    ...(r.canMove && moveTeams.some((t) => t.id !== r.team?.id) ? [{ label: r.team ? 'Move to another team' : 'Add to a team', onSelect: () => (assign.reset(), setMoving(r)) }] : []),
-    ...(r.team ? [{ label: `Remove from ${r.team.name}`, onSelect: () => remove.mutate(r) }] : []),
-    ...(r.canDelete ? [{ label: 'Delete', danger: true, onSelect: () => setDeleting(r) }] : []),
-  ];
+  const deleted = (r: Row, d: DeleteResult) => (setDeleting(null), setNotice(d.hidden ? `${r.name} hidden. Its projects keep it.` : `${r.name} deleted`), refresh());
 
   return (
     <section className="space-y-5">
@@ -184,10 +201,23 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
         title="Profiles"
         subtitle={seesFree ? 'Every Sales profile and its team. Names must match the KAM sheet.' : "Your team's Sales profiles. Names must match the KAM sheet."}
         actions={
-          <Button type="button" disabled={!opt.data} onClick={() => (setNotice(''), setAdding(true))}>
-            <Plus aria-hidden className="h-4 w-4" />
-            Add profile
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && (
+              <Button type="button" variant="outline" className="w-[42px] px-0" aria-label="Profile access" title="Profile access" onClick={() => setView('access')}>
+                <KeyRound aria-hidden className="h-4 w-4" />
+              </Button>
+            )}
+            {canImport && (
+              <Button type="button" variant="outline" onClick={() => (setNotice(''), setUploading(true))}>
+                <Upload aria-hidden className="h-4 w-4" />
+                Upload CSV
+              </Button>
+            )}
+            <Button type="button" disabled={!opt.data} onClick={() => (setNotice(''), setAdding(true))}>
+              <Plus aria-hidden className="h-4 w-4" />
+              Add profile
+            </Button>
+          </div>
         }
       />
       {tabs}
@@ -229,11 +259,6 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
           {errorText(error.error)}
         </p>
       )}
-      {setOpsTeam.isError && (
-        <p role="alert" className="text-sm text-late-text">
-          {opsTeamError(setOpsTeam.error)}
-        </p>
-      )}
 
       {list.isError && rows.length === 0 && <p className="text-late-text">Could not load the profiles. Reload the page to try again.</p>}
       {list.isSuccess && rows.length === 0 && <EmptyCard icon={IdCard} text="No profiles match. Clear the filters to see more." />}
@@ -249,10 +274,9 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
                 )}
                 <Th>Profile</Th>
                 <Th>Sales team</Th>
-                <Th>Default Ops team</Th>
-                <Th>Projects</Th>
-                <Th>Last change</Th>
-                <Th className="w-12">
+                <Th>Current holder</Th>
+                <Th>WIP projects</Th>
+                <Th className="w-24">
                   <span className="sr-only">Actions</span>
                 </Th>
               </Tr>
@@ -273,23 +297,36 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
                         <ProfileMark name={r.name} />
                         <span className="min-w-0">
                           <span className="block text-ink">{r.name}</span>
-                          <span className="block text-xs font-normal text-ink-2">{r.aliases.length ? `Old ${r.aliases.length > 1 ? 'names' : 'name'}: ${r.aliases.join(', ')}` : 'No old names'}</span>
+                          {r.aliases.length > 0 && <span className="block text-xs font-normal text-ink-2">Other KAM {r.aliases.length > 1 ? 'names' : 'name'}: {r.aliases.join(', ')}</span>}
                         </span>
                       </span>
                     )}
                   </Td>
-                  <Td data-full>{r.team?.name ?? <Chip tone="warn">Unassigned</Chip>}</Td>
-                  <Td data-full className="max-md:flex max-md:items-center max-md:gap-2" data-label="Default Ops team">
-                    {canSetOpsTeam ? (
-                      <DefaultOpsTeamPicker profile={r} teams={opsTeams} disabled={setOpsTeam.isPending} onPick={(teamId) => setOpsTeam.mutate({ id: r.id, teamId })} />
-                    ) : (
-                      <span className="text-sm text-ink-2">{opsTeams.find((t) => t.id === r.defaultOpsTeamId)?.name ?? (r.defaultOpsTeamId ? 'Another team' : 'None')}</span>
-                    )}
+                  <Td data-full data-label="Sales team">
+                    <TeamCell
+                      row={r}
+                      teams={moveTeams}
+                      canRemove={!!r.team}
+                      disabled={assign.isPending || remove.isPending}
+                      onMove={(teamId) => assign.mutate({ teamId, profileIds: [r.id] })}
+                      onRemove={() => remove.mutate(r)}
+                    />
                   </Td>
-                  <Td data-label="Projects">{r.projectCount}</Td>
-                  <Td className="whitespace-nowrap text-ink-2">{formatDateTime(r.updatedAt)}</Td>
+                  <Td data-label="Current holder">
+                    <HolderCell holder={r.holder ?? null} />
+                  </Td>
+                  <Td data-label="WIP projects">{r.wipCount ?? 0}</Td>
                   <Td data-end className="text-right">
-                    <RowMenu label={`Actions for ${r.name}`} items={rowMenu(r)} />
+                    <span className="inline-flex items-center gap-1">
+                      <Button type="button" variant="ghost" size="sm" className="w-[34px] px-0" aria-label={`Edit ${r.name}`} title="Edit" onClick={() => setRenaming(r.id)}>
+                        <Pencil aria-hidden className="h-4 w-4" />
+                      </Button>
+                      {r.canDelete && (
+                        <Button type="button" variant="ghost" size="sm" className="w-[34px] px-0 text-chip-danger-ink hover:bg-chip-danger-bg hover:text-chip-danger-ink" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => setDeleting(r)}>
+                          <Trash2 aria-hidden className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </span>
                   </Td>
                 </Tr>
               ))}
@@ -301,17 +338,8 @@ export function ProfilesPage({ tabs }: { /** Under the title. */ tabs?: React.Re
       <Pager label="Pages of profiles" meta={list.data?.meta} onPage={(n) => setAt({ f, page: n })} />
 
       {adding && opt.data && <AddProfileDialog options={opt.data} onClose={() => setAdding(false)} onDone={(text) => (setAdding(false), setNotice(text), refresh())} />}
-      {moving && (
-        <MoveProfileDialog
-          profile={moving}
-          teams={moveTeams}
-          busy={assign.isPending}
-          error={assign.isError ? errorText(assign.error) : null}
-          onClose={() => setMoving(null)}
-          onPick={(teamId) => assign.mutate({ teamId, profileIds: [moving.id] })}
-        />
-      )}
-      {deleting && <DeleteProfileDialog profile={deleting} onClose={() => setDeleting(null)} onDone={() => (setDeleting(null), setNotice(`${deleting.name} deleted`), refresh())} />}
+      {deleting && <DeleteProfileDialog profile={deleting} onClose={() => setDeleting(null)} onDone={(d) => deleted(deleting, d)} />}
+      {uploading && <ProfileCsvDialog onClose={() => setUploading(false)} onDone={(text) => (setUploading(false), setNotice(text), refresh())} />}
 
       {allowed && <ProfileLog />}
     </section>

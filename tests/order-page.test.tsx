@@ -179,7 +179,8 @@ describe('order page', () => {
     expect(await pills()).toContain('Message');
     expect(screen.getByText('Please send the logo')).toBeTruthy();
     expect(screen.queryByText('Add the tasks to start work')).toBeNull();
-    expect(screen.queryByRole('complementary')).toBeNull();
+    // T-404: the order panel sits beside the chat, with its tabs, and the icon hides it.
+    expect(screen.getByRole('complementary', { name: 'Order panel' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open order' }).getAttribute('href')).toBe('/orders/p1?order=o1');
     expect(request.mock.calls.some(([path]) => path === '/work/projects/p1')).toBe(true);
     expect(screen.queryByText('Ready to start')).toBeNull();
