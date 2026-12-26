@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ExternalLink, SlidersHorizontal } from 'lucide-react';
+import { ExternalLink, Plus, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useJumpToRow } from '@/lib/work/jump';
@@ -18,7 +18,7 @@ import { Chip } from '@/components/ui/display';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { Tabs } from '@/components/flow/parts';
 import { PageHeader } from '@/components/ui/page';
-import { ChangeStatusDialog, RaiseIssueForm } from '@/components/work/work-dialogs';
+import { AssignMembersBox, AssignTeamBox, ChangeStatusDialog, RaiseIssuePopup } from '@/components/work/work-dialogs';
 import { isSales, useFlowRole } from '@/lib/flow/role';
 import { IssueThumbs } from '@/components/work/issue-files';
 import { DateRangeFilter, ProjectFilter, type PickedProject } from '@/components/work/project-date-filters';
@@ -51,7 +51,7 @@ export const ageText = (iso: string, now = Date.now()): string => {
 
 /** One issue as a table row; the whole row opens the details. */
 function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; onOpen: (i: IssueRow) => void; side: Side | null; highlight: boolean }) {
-  const team = teamLabel(side, issue.project?.operationTeam, issue.project?.salesTeam);
+  const team = issue.offPortal ? (issue.team?.name ?? issue.serviceLine?.name) : teamLabel(side, issue.project?.operationTeam, issue.project?.salesTeam);
   const resolved = issue.status === 'RESOLVED';
   const open = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
@@ -65,10 +65,17 @@ function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; on
         </button>
       </Td>
       <Td className="py-3">
-        <div className="text-ink [overflow-wrap:anywhere]" title={issue.project?.name ?? undefined}>
-          <span className="font-semibold">{issue.project?.clientName || issue.project?.name || 'No project'}</span>
-          {issue.project?.orderNumber && <span className="block text-xs text-ink-2">{issue.project.orderNumber}</span>}
-        </div>
+        {issue.offPortal ? (
+          <div className="text-ink [overflow-wrap:anywhere]">
+            <span className="font-semibold">{issue.clientName || 'No client'}</span>
+            <span className="block text-xs text-ink-2">Not in portal</span>
+          </div>
+        ) : (
+          <div className="text-ink [overflow-wrap:anywhere]" title={issue.project?.name ?? undefined}>
+            <span className="font-semibold">{issue.project?.clientName || issue.project?.name || 'No project'}</span>
+            {issue.project?.orderNumber && <span className="block text-xs text-ink-2">{issue.project.orderNumber}</span>}
+          </div>
+        )}
       </Td>
       <Td className="py-3 text-ink-2">{team || '-'}</Td>
       <Td className="py-3 text-ink">{issue.raisedBy.fullName}</Td>
@@ -92,7 +99,21 @@ function IssueTableRow({ issue, onOpen, side, highlight }: { issue: IssueRow; on
 const STATUS_LINE: Record<string, string> = { OPEN: 'Opened again', WIP: 'Work started', DISPUTE: 'Disputed', RESOLVED: 'Resolved', CANCELLED: 'Cancelled' };
 
 /** ADR 0089: the full issue: description, attachments, proof, activity and the actions. */
-function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: IssueRow; onClose: () => void; onChange: (i: IssueRow) => void; onStarted: () => void; side: Side | null }) {
+function IssueDetails({
+  issue,
+  onClose,
+  onChange,
+  onStarted,
+  onAssigned,
+  side,
+}: {
+  issue: IssueRow;
+  onClose: () => void;
+  onChange: (i: IssueRow) => void;
+  onStarted: () => void;
+  onAssigned: (i: IssueRow) => void;
+  side: Side | null;
+}) {
   const resolved = issue.status === 'RESOLVED';
   // ADR 0102 §16: Start work is one button and no form. A member has only that; the Leader or Manager also changes the status.
   const canChange = !!issue.canChangeStatus && !(issue.statusChoices?.length === 1 && issue.statusChoices[0] === 'WIP');
@@ -111,13 +132,26 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
     }
   };
   return (
-    <Dialog wide title={issue.reasonLabel === 'Custom' ? 'Issue' : issue.reasonLabel} subtitle={[issue.project?.clientName || issue.project?.name, issue.project?.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
+    <Dialog wide title={issue.reasonLabel === 'Custom' ? 'Issue' : issue.reasonLabel} subtitle={issue.offPortal ? (issue.clientName ?? undefined) : [issue.project?.clientName || issue.project?.name, issue.project?.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={TONE[issue.status] ?? 'neutral'}>{ISSUE_STATUS_LABEL[issue.status]}</Chip>
-          <ProjectChips p={issue.project} side={side} />
-          {issue.project?.profileName && <span className="text-sm text-ink-2">{issue.project.profileName}</span>}
+          {issue.offPortal ? (
+            <>
+              <Chip tone="warn">Not in portal</Chip>
+              {issue.serviceLine && <Chip>{issue.serviceLine.name}</Chip>}
+              {issue.team && <Chip tone="ack">{issue.team.name}</Chip>}
+              {!!issue.members?.length && <span className="text-sm text-ink-2">{issue.members.map((m) => m.fullName).join(', ')}</span>}
+            </>
+          ) : (
+            <>
+              <ProjectChips p={issue.project} side={side} />
+              {issue.project?.profileName && <span className="text-sm text-ink-2">{issue.project.profileName}</span>}
+            </>
+          )}
         </div>
+        {issue.offPortal && issue.canAssignTeam && !issue.team && <AssignTeamBox issue={issue} onSaved={onAssigned} />}
+        {issue.offPortal && issue.canAssignMembers && <AssignMembersBox key={issue.version} issue={issue} onSaved={onAssigned} />}
         <section className="flex flex-col gap-1">
           <h3 className="text-xs font-medium text-ink-2">Description</h3>
           <p className="text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{issue.summary || issue.reasonLabel}</p>
@@ -176,17 +210,6 @@ function IssueDetails({ issue, onClose, onChange, onStarted, side }: { issue: Is
           </p>
         )}
       </div>
-    </Dialog>
-  );
-}
-
-/** Sales: pick the order's project, then say what is wrong. */
-function RaiseIssue({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [project, setProject] = useState<PickedProject | null>(null);
-  if (project) return <RaiseIssueForm projectId={project.id} projectName={project.label} onClose={onClose} onDone={onDone} />;
-  return (
-    <Dialog title="Raise an issue" subtitle="Find the order first." onClose={onClose}>
-      <ProjectFilter value={project} onChange={setProject} />
     </Dialog>
   );
 }
@@ -293,8 +316,9 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
                 <SlidersHorizontal aria-hidden className="h-4 w-4" />
                 Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
               </Button>
-              {isSales(role) && (
+              {(isSales(role) || role === 'SUPER_ADMIN') && (
                 <Button type="button" size="sm" onClick={() => setRaising(true)}>
+                  <Plus aria-hidden className="h-4 w-4" />
                   Raise an issue
                 </Button>
               )}
@@ -392,11 +416,16 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
         )}
         <Pager meta={q.data?.meta} onPage={goTo} />
       </div>
-      {raising && <RaiseIssue onClose={() => setRaising(false)} onDone={() => {
-        setRaising(false);
-        void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
-        void qc.invalidateQueries({ queryKey: COUNTS_KEY });
-      }} />}
+      {raising && (
+        <RaiseIssuePopup
+          onClose={() => setRaising(false)}
+          onDone={() => {
+            setRaising(false);
+            void qc.invalidateQueries({ queryKey: ['work', 'issues'] });
+            void qc.invalidateQueries({ queryKey: COUNTS_KEY });
+          }}
+        />
+      )}
       {viewing && (
         <IssueDetails
           issue={viewing}
@@ -404,6 +433,10 @@ export function IssuesView({ projectId, teamId, salesTeamId }: { projectId?: str
           onClose={() => setViewing(null)}
           onStarted={() => {
             setViewing(null);
+            issueChanged();
+          }}
+          onAssigned={(row) => {
+            setViewing(row);
             issueChanged();
           }}
           onChange={(i) => {

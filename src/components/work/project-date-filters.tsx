@@ -10,8 +10,8 @@ import { Input } from '@/components/ui/input';
 
 // T-350 / ADR 0089: the Project and From / To filters above the Issues and Meetings tables.
 
-export type PickedProject = { id: string; label: string };
-type Found = { id: string; orderNumber: string | null; clientUserId: string | null; profileName: string | null };
+export type PickedProject = { id: string; label: string; teamName?: string | null };
+type Found = { id: string; orderNumber: string | null; clientUserId: string | null; profileName: string | null; teamName?: string | null };
 
 const useDebounced = (value: string, ms = 250) => {
   const [v, setV] = useState(value);
@@ -25,7 +25,7 @@ const useDebounced = (value: string, ms = 250) => {
 const labelOf = (p: Found) => [p.orderNumber, p.clientUserId, p.profileName].filter(Boolean).join(' · ') || p.id;
 
 /** A small search box over the existing project list; pick one to filter, or clear it. */
-export function ProjectFilter({ value, onChange }: { value: PickedProject | null; onChange: (p: PickedProject | null) => void }) {
+export function ProjectFilter({ value, onChange, showTeam = false }: { value: PickedProject | null; onChange: (p: PickedProject | null) => void; /** T-413: the raise popup shows each project's Operation team. */ showTeam?: boolean }) {
   const [q, setQ] = useState('');
   const term = useDebounced(q).trim();
   const found = useQuery({
@@ -60,12 +60,13 @@ export function ProjectFilter({ value, onChange }: { value: PickedProject | null
               <button
                 type="button"
                 onClick={() => {
-                  onChange({ id: p.id, label: labelOf(p) });
+                  onChange({ id: p.id, label: labelOf(p), teamName: p.teamName ?? null });
                   setQ('');
                 }}
                 className="block w-full truncate rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-subtle"
               >
                 {labelOf(p)}
+                {showTeam && <span className="block truncate text-xs text-ink-2">{p.teamName ? `Operation team: ${p.teamName}` : 'No Operation team yet'}</span>}
               </button>
             </li>
           ))}
