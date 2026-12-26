@@ -65,7 +65,10 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   const pathname = usePathname() ?? '';
   const counts = useWorkCounts();
   const access = useAccess();
-  const entries = role !== 'SUPER_ADMIN' && access.data?.capabilities?.canManagePeople ? [...MENU[role], PEOPLE] : MENU[role];
+  const caps = access.data?.capabilities;
+  // ADR 0122: a BDT member with profile access manages profiles too.
+  const base = role === 'BDT' && caps?.canManageProfiles ? [...MENU[role], PROFILES] : MENU[role];
+  const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...base, PEOPLE] : base;
   // The same answer the Leader's dashboard reads, so the pill and the page agree.
   const overview = useOverview({ enabled: role === 'OPS_LEADER' });
   const countOf: Record<string, { n: number; words: string }> = {

@@ -118,6 +118,8 @@ export const errorText = (e: unknown): string => {
   if (e instanceof ApiError) {
     if (e.status === 403) return 'You are not allowed to do this. Ask your Head or an admin.';
     if (e.status === 409 || e.status === 400) return e.message;
+    // ADR 0122: a message that already says what to do (the KAM sheet check) stays as it is.
+    if (/Try again\.$/.test(e.message)) return e.message;
     return `${e.message}. Try again.`;
   }
   return 'Could not reach the server. Check your connection and try again.';

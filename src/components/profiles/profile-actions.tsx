@@ -12,7 +12,8 @@ type Named = { id: string; name: string };
 
 /**
  * ADR 0048: inline rename. Enter saves, Esc cancels. The old name stays as an alias on the server, so KAM rows
- * that still use it keep matching. A clash (409) shows the server's message under the box.
+ * that still use it keep matching. A clash, or (ADR 0122) a name the KAM sheet does not have yet, shows the server's
+ * message under the box.
  */
 export function RenameInline({ profile, onDone, onCancel }: { profile: Named; onDone: () => void; onCancel: () => void }) {
   const [value, setValue] = useState(profile.name);
@@ -55,16 +56,22 @@ export function RenameInline({ profile, onDone, onCancel }: { profile: Named; on
   );
 }
 
-/** ADR 0048: confirm, then delete. A refusal (projects or updates still use it) shows the server's words as they are. */
-export function DeleteProfileDialog({ profile, onDone, onClose }: { profile: Named; onDone: () => void; onClose: () => void }) {
+export type DeleteResult = { id: string; name: string; hidden: boolean };
+
+/**
+ * ADR 0048, 0122: confirm, then delete. A profile that projects use is hidden instead. The server refuses while the
+ * KAM sheet still has the name; its words show as they are.
+ */
+export function DeleteProfileDialog({ profile, onDone, onClose }: { profile: Named & { projectCount?: number }; onDone: (r: DeleteResult) => void; onClose: () => void }) {
   const del = useMutation({
-    mutationFn: () => api.request(`/profiles/${profile.id}`, { method: 'DELETE' }),
+    mutationFn: () => api.request<DeleteResult>(`/profiles/${profile.id}`, { method: 'DELETE' }),
     onSuccess: onDone,
   });
+  const used = (profile.projectCount ?? 0) > 0;
   return (
     <Dialog title="Delete profile" onClose={onClose}>
       <div className="space-y-3">
-        <p>Delete {profile.name}? This can&apos;t be undone.</p>
+        <p>{used ? `${profile.name} has projects, so it will be hidden and its projects keep it.` : `Delete ${profile.name}? This can't be undone.`}</p>
         {del.isError && (
           <p role="alert" className="text-sm text-late-text">
             {errorText(del.error)}
@@ -72,7 +79,7 @@ export function DeleteProfileDialog({ profile, onDone, onClose }: { profile: Nam
         )}
         <div className="flex gap-2">
           <Button type="button" variant="destructive" disabled={del.isPending} onClick={() => del.mutate()}>
-            {del.isPending ? 'Deleting…' : 'Delete'}
+            {del.isPending ? 'Deleting…' : used ? 'Hide' : 'Delete'}
           </Button>
           <Button type="button" variant="ghost" onClick={onClose}>
             Keep
