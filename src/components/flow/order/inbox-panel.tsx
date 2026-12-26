@@ -32,13 +32,12 @@ const write = (key: string, value: string) => {
 export const clampWidth = (w: number): number => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(w)));
 
 export function useInboxPanel() {
-  const [open, setOpenState] = useState(true);
-  const [width, setWidthState] = useState(PANEL_DEFAULT);
-  useEffect(() => {
-    if (read(OPEN_KEY) === '0') setOpenState(false);
+  // Read once on first render (a client component); no effect, so no second render.
+  const [open, setOpenState] = useState(() => read(OPEN_KEY) !== '0');
+  const [width, setWidthState] = useState(() => {
     const w = Number(read(WIDTH_KEY));
-    if (Number.isFinite(w) && w > 0) setWidthState(clampWidth(w));
-  }, []);
+    return Number.isFinite(w) && w > 0 ? clampWidth(w) : PANEL_DEFAULT;
+  });
   const setOpen = useCallback((v: boolean) => {
     setOpenState(v);
     write(OPEN_KEY, v ? '1' : '0');
