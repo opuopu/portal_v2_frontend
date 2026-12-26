@@ -65,6 +65,6 @@ describe('Super Admin dashboard: New order', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '12345' } });
     fireEvent.submit(within(dialog).getByRole('textbox').closest('form') as HTMLFormElement);
     fireEvent.click(await screen.findByRole('button', { name: 'Add maintenance project' }));
-    expect(await screen.findByRole('option', { name: 'AppCake · Sales A · Nadia' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'AppCake · Sales A · Nadia' })).toBeTruthy();
   });
 });
