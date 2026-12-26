@@ -8,6 +8,7 @@ import { Centrifuge } from 'centrifuge';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth/session';
 import { UNREAD_KEY, URGENT_KEY, UnreadContext, UrgentContext, WorkBadgeContext, WorkCountsContext } from './unread';
+import { BDT_UPDATES_KEY } from '@/lib/bdt-updates/api';
 import { COUNTS_KEY, POLL_MS, TAB_COUNTS_KEY, type WorkCounts } from '@/lib/work/v2';
 import { CHAT_ENABLED, WS_URL } from '@/lib/env';
 import { createTokenKeeper } from '@/lib/realtime/token-keeper';
@@ -230,6 +231,8 @@ export function NotificationsProvider({
       insertLive(qc, n);
       // ADR 0039, 0051: badges reload shortly (debounced); the lists and an open project wait for Show.
       countsLater.schedule();
+      // ADR 0123: a BDT update arrived or was marked sent; its lists reload.
+      if (n.type === 'BDT_UPDATE_NEW' || n.type === 'BDT_UPDATE_SENT') void qc.invalidateQueries({ queryKey: BDT_UPDATES_KEY });
       const p = n.payload as { projectId?: unknown } | null;
       if (p && typeof p.projectId === 'string') emitWorkNotice(p.projectId);
       // ADR 0043: a muted project still counts (above) but makes no toast, sound or browser notification.

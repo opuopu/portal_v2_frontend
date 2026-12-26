@@ -15,6 +15,9 @@ export function noticeHref(n: Pick<AppNotification, 'type' | 'payload'>): string
     const m = str(p, 'messageId');
     return c ? `/chat/${c}${m ? `?m=${m}` : ''}` : '/chat';
   }
+  // ADR 0123: BDT updates open Messages (the holder side) or My updates (the BDT sender).
+  if (n.type === 'BDT_UPDATE_NEW') return `/messages?bdt=1${str(p, 'bdtUpdateId') ? `&update=${str(p, 'bdtUpdateId')}` : ''}`;
+  if (n.type === 'BDT_UPDATE_SENT') return '/my-updates';
   const project = str(p, 'projectId');
   // ADR 0043: meetings and issues open their own pages at the exact row.
   const meeting = str(p, 'meetingId');

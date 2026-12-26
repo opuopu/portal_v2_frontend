@@ -641,6 +641,8 @@ export type WorkCounts = {
   meetingsToday?: number;
   /** All unread messages, the number above the list in Messages. */
   unreadMessages?: number;
+  /** ADR 0123: BDT updates waiting for this person to send to the client. */
+  bdtToSend?: number;
   myTickets?: number | null;
   waitingOnUs?: number | null;
   waitingOnSales?: number | null;

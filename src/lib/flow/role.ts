@@ -37,8 +37,8 @@ export function flowRole(access: Access | undefined): FlowRole {
   return 'NONE';
 }
 
-/** Where login lands. */
-export const homePath = (role: FlowRole): string => (role === 'BDT' ? '/orders' : '/dashboard');
+/** Where login lands. ADR 0123: BDT lands on Send update. */
+export const homePath = (role: FlowRole): string => (role === 'BDT' ? '/send-update' : '/dashboard');
 
 export const isSales = (role: FlowRole): boolean => role === 'SALES_LEADER' || role === 'SALES_MEMBER';
 

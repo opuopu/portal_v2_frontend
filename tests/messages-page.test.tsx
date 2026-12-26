@@ -71,18 +71,24 @@ it('the open chat shows beside the list', async () => {
   expect((await screen.findByRole('link', { name: /harbor/ })).getAttribute('aria-current')).toBe('true');
 });
 
-it('ADR 0104: Sales can show only the BDT orders, which carry their profile', async () => {
-  requestFull.mockImplementation(async () => ({ data: [{ ...row, bdt: true, profile: 'shine_studio', last: { ...row.last, side: 'OPERATION' } }], meta: { page: 1, limit: 20, total: 1, totalPage: 1, unread: 7, archived: 0, archivedUnread: 0, bdt: 2, bdtUnread: 5 } }));
+it('ADR 0123: the BDT filter shows the BDT updates (To send, Sent) instead of the old BDT threads', async () => {
+  requestFull.mockImplementation(async (url: string) =>
+    url.startsWith('/bdt-updates/inbox')
+      ? { data: [{ id: 'u1', kind: 'UPDATE', status: 'OPEN', profile: { id: 'pr1', name: 'shine_studio' }, team: 'Sales A', clientName: 'maria', orderRef: 'FO7', amount: null, message: 'Logo draft ready', file: null, from: { id: 'b1', name: 'Bela' }, to: { id: 'h1', name: 'Nadia' }, createdAt: '2026-12-26T05:00:00.000Z', sentAt: null, sentBy: null, proof: null, proofNote: null }], meta: { page: 1, limit: 20, total: 1, totalPage: 1, counts: { open: 1, sent: 0 } } }
+      : { data: [row], meta: { page: 1, limit: 20, total: 1, totalPage: 1, unread: 7, archived: 0, archivedUnread: 0 } },
+  );
   show();
   const button = await screen.findByRole('button', { name: /BDT messages/ });
-  expect(await screen.findByLabelText('5 unread in BDT messages')).toBeTruthy();
-  const link = screen.getByRole('link', { name: /harbor/ });
-  expect(link.textContent).toContain('BDT FO1 · shine_studio');
-  expect(link.textContent).toContain('Lina (BDT)');
   fireEvent.click(button);
-  await waitFor(() => expect(lastUrl()).toContain('bdt=1'));
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(await screen.findByRole('tab', { name: /To send/ })).toBeTruthy();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: /maria/ }));
+  expect(await screen.findByRole('button', { name: 'Mark sent' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /harbor/ })).toBeNull();
   fireEvent.click(button);
   expect(button.getAttribute('aria-pressed')).toBe('false');
+  expect(await screen.findByRole('link', { name: /harbor/ })).toBeTruthy();
   expect(screen.queryByLabelText('Profile')).toBeNull();
 });
 

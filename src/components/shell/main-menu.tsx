@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Briefcase, CalendarDays, CircleAlert, ClipboardCheck, Clock, History, LayoutDashboard, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useAccess } from '@/lib/auth/access';
 import { useOverview } from '@/lib/flow/api';
@@ -22,6 +22,9 @@ const QUALITY_CHECK: Entry = { label: 'Quality check', href: '/quality-check', i
 const MY_SHIFT: Entry = { label: 'My shift', href: '/my-shift', icon: Clock };
 const SETTINGS: Entry = { label: 'Settings', href: '/settings', icon: Settings };
 /** ADR 0112: a Leader's or Manager's own people and teams. The Super Admin has them in Settings. */
+/** ADR 0123: BDT sends one-way updates instead of working in order threads. */
+const SEND_UPDATE: Entry = { label: 'Send update', href: '/send-update', icon: Send };
+const MY_UPDATES: Entry = { label: 'My updates', href: '/my-updates', icon: History };
 const PEOPLE: Entry = { label: 'People', href: '/people', icon: Users };
 
 /** ADR 0102: each role's menu, in this order. Someone with no team yet has only the dashboard, which says so. */
@@ -33,8 +36,8 @@ const MENU: Record<FlowRole, Entry[]> = {
   OPS_MEMBER: [{ ...DASHBOARD, label: 'My work' }, ORDERS, MESSAGES, ISSUES, MEETINGS],
   SALES_MEMBER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS],
   SALES_LEADER: [DASHBOARD, MY_SHIFT, ORDERS, MESSAGES, ISSUES, MEETINGS, PROFILES],
-  // ADR 0104: BDT adds its orders on Orders and writes with Sales in Messages.
-  BDT: [ORDERS, MESSAGES],
+  // ADR 0123: BDT sends updates and sees its own; the old Orders and Messages screens are gone for them.
+  BDT: [SEND_UPDATE, MY_UPDATES],
   NONE: [DASHBOARD],
 };
 
@@ -76,7 +79,8 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
     // The same numbers as the Open tab of Issues and the meetings of today.
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
     // Every unread message: the number above the list in Messages.
-    [MESSAGES.href]: { n: counts?.unreadMessages ?? 0, words: 'unread' },
+    // ADR 0123: plus the BDT updates waiting for this person to send.
+    [MESSAGES.href]: { n: (counts?.unreadMessages ?? 0) + (counts?.bdtToSend ?? 0), words: counts?.bdtToSend ? 'unread or to send' : 'unread' },
     [MEETINGS.href]: { n: counts?.meetingsToday ?? 0, words: 'today' },
   };
   return (

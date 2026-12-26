@@ -12,7 +12,7 @@ export const PROOF_ACCEPT = UPLOAD_ACCEPT;
 /** The type part only; size is handled by prepareFiles (ADR 0113). */
 export const acceptsProof = (f: File): boolean => TYPES.includes(f.type) && f.size > 0;
 
-export const uploadProof = async (file: File, purpose: 'SENT_PROOF'): Promise<ProofFile> => ({
+export const uploadProof = async (file: File, purpose: 'SENT_PROOF' | 'BDT_UPDATE_FILE'): Promise<ProofFile> => ({
   key: await uploadAttachment(file, purpose),
   name: file.name,
   contentType: file.type,

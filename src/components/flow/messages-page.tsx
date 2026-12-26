@@ -4,10 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Archive, Briefcase, MessageSquare } from 'lucide-react';
+import { BdtUpdateDetail, BdtUpdateList } from '@/components/bdt-updates/bdt-inbox';
+import { useWorkCounts } from '@/components/notifications/unread';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
+import type { BdtUpdate } from '@/lib/bdt-updates/api';
 import { useBdtProfiles, useConversations } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
 import { isSales, useFlowRole } from '@/lib/flow/role';
@@ -71,7 +74,8 @@ function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
  * Opening one marks it read. On a small screen the list and the conversation take turns.
  */
 export function MessagesPage() {
-  const openId = useSearchParams()?.get('project') || null;
+  const params = useSearchParams();
+  const openId = params?.get('project') || null;
   const [tab, setTab] = useState<MessagesTab>('all');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -80,7 +84,12 @@ export function MessagesPage() {
   const { role } = useFlowRole();
   const isBdt = role === 'BDT';
   const picksBdt = isSales(role) || role === 'SUPER_ADMIN' || role === 'VIEWER';
-  const [onlyBdt, setOnlyBdt] = useState(false);
+  // ADR 0123: the BDT filter now lists BDT's Send updates (To send, Sent) instead of the old BDT order threads.
+  const [onlyBdt, setOnlyBdt] = useState(() => params?.get('bdt') === '1');
+  const [update, setUpdate] = useState<BdtUpdate | null>(null);
+  const wantUpdate = params?.get('update') || null;
+  const toSend = useWorkCounts()?.bdtToSend ?? 0;
+  const showBdt = picksBdt && onlyBdt && tab === 'all';
   const [profileId, setProfileId] = useState('');
   const profiles = useBdtProfiles({ enabled: isBdt });
   useEffect(() => {
@@ -91,7 +100,7 @@ export function MessagesPage() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const list = useConversations({ tab, q, ...(onlyBdt && tab === 'all' ? { bdt: '1' as const } : {}), ...(profileId ? { profileId } : {}), page, limit: LIMIT });
+  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
@@ -101,7 +110,7 @@ export function MessagesPage() {
 
   return (
     <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px]">
-      <section aria-label="Chats" className={cn('flex w-full min-w-0 flex-col border-line bg-paper min-[1100px]:w-[360px] min-[1100px]:shrink-0 min-[1100px]:border-r', openId && 'max-[1099px]:hidden')}>
+      <section aria-label="Chats" className={cn('flex w-full min-w-0 flex-col border-line bg-paper min-[1100px]:w-[360px] min-[1100px]:shrink-0 min-[1100px]:border-r', (showBdt ? update : openId) && 'max-[1099px]:hidden')}>
         <div className="shrink-0 border-b border-line px-3.5 pt-3.5 pb-3">
           <div className="mb-3 flex min-h-7 items-center gap-2.5">
             <h1 className="text-xl font-semibold">Messages</h1>
@@ -109,7 +118,7 @@ export function MessagesPage() {
               <BellLink />
             </div>
           </div>
-          <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
+          {!showBdt && <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />}
           {isBdt && (
             <div className="mt-2">
               <Select
@@ -131,13 +140,14 @@ export function MessagesPage() {
             </div>
           )}
           <div className="mt-2 -mb-1 flex items-center gap-1 text-[13px]">
-            <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread.toLocaleString('en-US')} unread`}</span>
+            <span className={cn('mr-auto', showBdt ? 'text-ink-2' : unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{showBdt ? 'Updates from BDT' : `${unread.toLocaleString('en-US')} unread`}</span>
             {picksBdt && (
               <button
                 type="button"
                 aria-pressed={onlyBdt && !inArchive}
                 onClick={() => {
                   setOnlyBdt(inArchive || !onlyBdt);
+                  setUpdate(null);
                   setTab('all');
                   setPage(1);
                 }}
@@ -145,9 +155,9 @@ export function MessagesPage() {
               >
                 <Briefcase aria-hidden className="h-4 w-4" />
                 BDT messages
-                {!!meta?.bdtUnread && (
-                  <span aria-label={`${meta.bdtUnread} unread in BDT messages`} className="min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
-                    {meta.bdtUnread}
+                {toSend > 0 && (
+                  <span aria-label={`${toSend} to send in BDT messages`} className="min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
+                    {toSend}
                   </span>
                 )}
               </button>
@@ -172,13 +182,16 @@ export function MessagesPage() {
             </button>
           </div>
         </div>
+        {showBdt ? (
+          <BdtUpdateList selectedId={update?.id ?? null} wantId={wantUpdate} onSelect={setUpdate} />
+        ) : (
         <div aria-busy={list.isPlaceholderData} className={cn('min-h-0 flex-1 overflow-y-auto', list.isPlaceholderData && 'opacity-60')}>
           {list.isPending ? (
             <PageLoading />
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : onlyBdt ? 'No running BDT orders' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
+            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
           ) : (
             <ul aria-label="Conversations">
               {rows.map((c) => (
@@ -187,14 +200,21 @@ export function MessagesPage() {
             </ul>
           )}
         </div>
-        {meta && meta.totalPage > 1 && (
+        )}
+        {!showBdt && meta && meta.totalPage > 1 && (
           <div className="shrink-0 border-t border-line px-3.5">
             <Pager compact meta={meta} onPage={setPage} />
           </div>
         )}
       </section>
-      <section aria-label="Conversation" className={cn('min-w-0 flex-1', !openId && 'hidden items-center justify-center min-[1100px]:flex')}>
-        {openId ? (
+      <section aria-label="Conversation" className={cn('min-w-0 flex-1', !(showBdt ? update : openId) && 'hidden items-center justify-center min-[1100px]:flex')}>
+        {showBdt ? (
+          update ? (
+            <BdtUpdateDetail key={update.id} update={update} onBack={() => setUpdate(null)} />
+          ) : (
+            <EmptyState icon={Briefcase} title="Pick an update" text="Choose an update from BDT on the left to copy it and mark it sent." />
+          )
+        ) : openId ? (
           <InboxContext.Provider value={true}>
             <OrderPage key={openId} projectId={openId} />
           </InboxContext.Provider>
