@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -47,16 +47,28 @@ export function RenameInline({ profile, onDone, onCancel }: { profile: Named; on
         }}
         onBlur={() => !save.isPending && !save.isError && onCancel()}
       />
+      {/* T-408: a refusal (not in the KAM sheet, name taken) shows as a popup; OK goes back to the box. */}
       {save.isError && (
-        <span role="alert" className="text-sm text-late-text">
-          {errorText(save.error)}
-        </span>
+        <Dialog title="Can't change the name yet" onClose={() => save.reset()}>
+          <div className="space-y-3">
+            <p role="alert">{errorText(save.error)}</p>
+            <div className="flex gap-2">
+              <Button type="button" onClick={() => save.reset()}>
+                OK
+              </Button>
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                Cancel edit
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </span>
   );
 }
 
 export type DeleteResult = { id: string; name: string; hidden: boolean };
+type DeleteCheck = { wipProjects: number; inKamSheet: boolean; reasons: string[] };
 
 /**
  * ADR 0048, 0122: confirm, then delete. A profile that projects use is hidden instead. The server refuses while the
@@ -67,11 +79,45 @@ export function DeleteProfileDialog({ profile, onDone, onClose }: { profile: Nam
     mutationFn: () => api.request<DeleteResult>(`/profiles/${profile.id}`, { method: 'DELETE' }),
     onSuccess: onDone,
   });
+  // T-408: ask first why it can't go yet (WIP projects in the portal, still in the KAM sheet) and list every reason.
+  const check = useQuery({
+    queryKey: ['profile-delete-check', profile.id],
+    queryFn: () => api.request<DeleteCheck>(`/profiles/${profile.id}/delete-check`),
+    retry: false,
+  });
+  const blocked = (check.data?.reasons.length ?? 0) > 0;
   const used = (profile.projectCount ?? 0) > 0;
+  if (check.isPending) {
+    return (
+      <Dialog title="Delete profile" onClose={onClose}>
+        <p>Checking the portal and the KAM sheet…</p>
+      </Dialog>
+    );
+  }
+  if (check.isError || blocked) {
+    return (
+      <Dialog title={`Can't delete ${profile.name} yet`} onClose={onClose}>
+        <div className="space-y-3">
+          {check.isError ? (
+            <p role="alert">{errorText(check.error)}</p>
+          ) : (
+            <ul role="alert" className="list-disc space-y-1 pl-5">
+              {check.data!.reasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+          <Button type="button" onClick={onClose}>
+            OK
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog title="Delete profile" onClose={onClose}>
       <div className="space-y-3">
-        <p>{used ? `${profile.name} has projects, so it will be hidden and its projects keep it.` : `Delete ${profile.name}? This can't be undone.`}</p>
+        <p>{used ? `${profile.name} has delivered projects, so it will be hidden and its projects keep it.` : `Delete ${profile.name}? This can't be undone.`}</p>
         {del.isError && (
           <p role="alert" className="text-sm text-late-text">
             {errorText(del.error)}

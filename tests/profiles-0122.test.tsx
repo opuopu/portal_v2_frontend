@@ -45,12 +45,14 @@ const ROWS = [
     canMove: true,
   },
 ];
+let deleteReasons: string[] = [];
 let people = [{ id: 'b1', name: 'Nadia BDT', employeeId: '39003', role: 'Member', profileAccess: false }];
 
 beforeEach(() => {
   calls = [];
   role = 'SUPER_ADMIN';
   deleteStatus = 200;
+  deleteReasons = [];
   people = [{ id: 'b1', name: 'Nadia BDT', employeeId: '39003', role: 'Member', profileAccess: false }];
   vi.stubGlobal(
     'fetch',
@@ -75,6 +77,9 @@ beforeEach(() => {
         });
       if (path === '/profiles/access') return ok(people);
       if (path.startsWith('/profiles/access/')) return ok({ id: 'b1', profileAccess: body.on });
+      if (path.endsWith('/delete-check')) return ok({ wipProjects: deleteReasons.length ? 2 : 0, inKamSheet: deleteReasons.length > 1, reasons: deleteReasons });
+      if (method === 'PATCH' && path.startsWith('/profiles/'))
+        return json(409, { success: false, message: 'new name is not in the KAM sheet. Change the name in the KAM sheet first, then edit it here.', errorSources: [] });
       if (method === 'DELETE' && path.startsWith('/profiles/'))
         return deleteStatus === 200
           ? ok({ id: 'p1', name: 'app cake fiverr', hidden: true })
@@ -112,20 +117,35 @@ describe('ADR 0122 · Profiles table', () => {
     await screen.findByText('app cake fiverr');
     fireEvent.click(screen.getByRole('button', { name: 'Edit app cake fiverr' }));
     expect(screen.getByLabelText('New name for app cake fiverr')).toBeTruthy();
-    fireEvent.keyDown(screen.getByLabelText('New name for app cake fiverr'), { key: 'Escape' });
+    // T-408: a name not in the KAM sheet shows a popup.
+    fireEvent.change(screen.getByLabelText('New name for app cake fiverr'), { target: { value: 'new name' } });
+    fireEvent.keyDown(screen.getByLabelText('New name for app cake fiverr'), { key: 'Enter' });
+    let dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/not in the KAM sheet/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel edit' }));
+
+    // T-408: WIP projects and the KAM sheet both listed, no Delete button.
+    deleteReasons = ['It has 2 WIP projects in the portal. Deliver them first.', 'It is still in the KAM sheet. Remove it from the KAM sheet first.'];
+    fireEvent.click(screen.getByRole('button', { name: 'Delete app cake fiverr' }));
+    dialog = within(await screen.findByRole('dialog', { name: "Can't delete app cake fiverr yet" }));
+    expect(dialog.getByText('It has 2 WIP projects in the portal. Deliver them first.')).toBeTruthy();
+    expect(dialog.getByText('It is still in the KAM sheet. Remove it from the KAM sheet first.')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: 'Hide' })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
+    deleteReasons = [];
 
     deleteStatus = 409;
     fireEvent.click(screen.getByRole('button', { name: 'Delete app cake fiverr' }));
-    let dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText(/will be hidden/)).toBeTruthy();
+    dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/will be hidden/)).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Hide' }));
     expect(await dialog.findByText('Remove this profile from the KAM sheet first, then delete it here.')).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Keep' }));
 
     deleteStatus = 200;
     fireEvent.click(screen.getByRole('button', { name: 'Delete app cake fiverr' }));
-    dialog = within(screen.getByRole('dialog'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Hide' }));
+    dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Hide' }));
     expect(await screen.findByText('app cake fiverr hidden. Its projects keep it.')).toBeTruthy();
   });
 });
