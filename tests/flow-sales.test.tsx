@@ -219,9 +219,9 @@ describe('My shift', () => {
 });
 
 describe('Profiles', () => {
-  it('BDT has no Profiles page (ADR 0104)', async () => {
+  it('BDT without profile access has no Profiles page (ADR 0104, 0122, 0123)', async () => {
     show(<FlowProfilesPage />, 'BDT');
-    await waitFor(() => expect(s.replace).toHaveBeenCalledWith('/orders'));
+    await waitFor(() => expect(s.replace).toHaveBeenCalledWith('/send-update'));
   });
 
   it('the Super Admin gets the manage page without tabs', () => {

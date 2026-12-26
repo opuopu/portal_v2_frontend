@@ -174,12 +174,12 @@ describe('menu and landing', () => {
   };
 
   it('lands each kind of person on their own page from "/", without asking the dashboard', async () => {
-    // ADR 0102: everyone lands on their dashboard, BDT on Orders.
+    // ADR 0102: everyone lands on their dashboard; ADR 0123: BDT on Send update.
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true }, 'SUPER_ADMIN')).toBe('/dashboard');
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/dashboard');
     expect(await land({ canSeeSalesDesk: true })).toBe('/dashboard');
     expect(await land({ isOpsMember: true })).toBe('/dashboard');
-    expect(await land({ canManageProfiles: true })).toBe('/orders');
+    expect(await land({ canManageProfiles: true })).toBe('/send-update');
   });
 
   it('asks nothing while logged out and leaves the login step to the dashboard', async () => {

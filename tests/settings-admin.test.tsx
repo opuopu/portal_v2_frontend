@@ -117,10 +117,10 @@ describe('settings access', () => {
     expect(h.replace).toHaveBeenCalledWith('/dashboard');
     expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
   });
-  it('sends BDT to Orders', () => {
+  it('sends BDT to Send update (ADR 0123)', () => {
     h.role = 'BDT';
     wrap(<SettingsPage />);
-    expect(h.replace).toHaveBeenCalledWith('/orders');
+    expect(h.replace).toHaveBeenCalledWith('/send-update');
   });
 });
 
