@@ -33,6 +33,7 @@ import { InboxContext } from './inbox';
 import { OrderComposer } from './order-composer';
 import { sayError } from './order-files';
 import { SidePanel } from './side-panel';
+import { InboxPanel, PanelToggle, useInboxPanel } from './inbox-panel';
 
 // ADR 0102: the look of the order page. ProjectPane owns the data, the live updates and every action, and draws the
 // conversation; this puts the header, the composer, the panel and the ⋯ menu around it. It draws one of two pages: the
@@ -89,6 +90,8 @@ export function OrderFrame(p: OrderFrameProps) {
   const archived = archivedNow ?? view.archivedForMe ?? false;
   const qc = useQueryClient();
   const [checklistOpen, setChecklistOpen] = useState(true);
+  // T-404: the order panel beside the chat in Messages.
+  const panel = useInboxPanel();
 
   const turn = stage?.turn ?? null;
   const pending = order.can.checkQc && order.status === 'inQc' ? lastDelivery(view.items, order.orderId, (i) => i.qcState === 'PENDING') : null;
@@ -220,9 +223,12 @@ export function OrderFrame(p: OrderFrameProps) {
               </button>
             )}
             {inbox ? (
-              <Link href={orderPath(projectId, { order: order.orderId })} className={cn(HEAD_BTN, 'text-link')}>
-                Open order
-              </Link>
+              <>
+                <Link href={orderPath(projectId, { order: order.orderId })} className={cn(HEAD_BTN, 'text-link')}>
+                  Open order
+                </Link>
+                <PanelToggle panel={panel} />
+              </>
             ) : (
               <Button asChild size="sm">
                 <Link href={chatPath(projectId, { order: order.orderId })}>
@@ -274,7 +280,8 @@ export function OrderFrame(p: OrderFrameProps) {
       {side === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
       {inbox ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <OpsName.Provider value={order.bdt ? 'BDT' : 'Operation'}>
             <TurnSlot.Provider value={slots}>{p.conversation}</TurnSlot.Provider>
           </OpsName.Provider>
@@ -306,6 +313,10 @@ export function OrderFrame(p: OrderFrameProps) {
               />
             </div>
           )}
+          </div>
+          <InboxPanel panel={panel} order={order}>
+            <SidePanel fill order={order} view={view} orders={p.orders} stage={stage} syncNote={p.syncNote} notify={notify} />
+          </InboxPanel>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 max-[1080px]:flex-col max-[1080px]:overflow-y-auto">
