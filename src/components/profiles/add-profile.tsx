@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
@@ -53,6 +53,22 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
   const offers = [...fresh.map((p) => ({ name: p.name, note: `New, ${plural(p.orderCount, 'order')}` })), ...options.unassigned.map((p) => ({ name: p.name, note: plural(p.projectCount, 'project') }))];
   const matches = picked ? [] : offers.filter((p) => !typed || p.name.toLowerCase().includes(typed)).slice(0, 6);
   const team = options.teams.find((t) => t.id === teamId) ?? null;
+  // T-410: the Super Admin and BDT with profile access may add a name the KAM sheet does not have; a hint says which.
+  const offSheetOk = !!options.canImport;
+  const [asked, setAsked] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setAsked(name.trim()), 300);
+    return () => clearTimeout(t);
+  }, [name]);
+  const sheet = useQuery({
+    queryKey: ['profile-sheet-name', asked.toLowerCase()],
+    enabled: !!asked && !picked,
+    queryFn: () => api.request<{ found: boolean; name: string | null; inPortal: string | null }>(`/profiles/sheet-name?name=${encodeURIComponent(asked)}`),
+  });
+  const settled = !picked && !!typed && asked === name.trim() && !!sheet.data;
+  // No duplicates: a name the portal has already (any case or spacing, or an old name) cannot be added again.
+  const duplicate = settled && !!sheet.data?.inPortal ? sheet.data.inPortal : null;
+  const notInSheet = offSheetOk && settled && !duplicate && sheet.data?.found === false;
   const save = useMutation({
     mutationFn: async () => {
       // ADR 0122: with other KAM names, the CSV import adds the profile, its names and its team in one go.
@@ -73,7 +89,7 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
     onSuccess: (r) => onDone(addedText(name.trim(), team?.name ?? null, r)),
   });
   // A name the sync already made cannot be created again without a team: it is in the list as Unassigned.
-  const ready = !!typed && !name.includes(',') && (team ? true : options.canAddWithoutTeam && !known);
+  const ready = !!typed && !duplicate && !name.includes(',') && (team ? true : options.canAddWithoutTeam && !known);
 
   return (
     <Dialog title="Add profile" onClose={onClose}>
@@ -89,7 +105,18 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
             Profile name
           </label>
           <Input id="new-profile-name" value={name} autoFocus autoComplete="off" placeholder="As written in the KAM sheet" onChange={(e) => setName(e.target.value)} />
-          <p className="text-xs text-ink-2">The name must be in the KAM sheet.</p>
+          {!offSheetOk && <p className="text-xs text-ink-2">The name must be in the KAM sheet.</p>}
+          {duplicate && (
+            <p role="alert" className="rounded-md bg-late-bg px-2 py-1.5 text-xs text-late-text">
+              {duplicate} is already in the portal. Find it in the list instead.
+            </p>
+          )}
+          {offSheetOk && !duplicate && (picked || sheet.data?.found) && typed && <p className="text-xs text-done-text">Found in the KAM sheet.</p>}
+          {notInSheet && (
+            <p role="status" className="rounded-md bg-due-bg px-2 py-1.5 text-xs text-due-text">
+              This profile is not in the KAM sheet. You can still add it.
+            </p>
+          )}
           {matches.length > 0 && (
             <div>
               <p className="mb-1 text-xs text-ink-2">From the KAM sheet, no team yet</p>

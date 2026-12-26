@@ -77,6 +77,10 @@ beforeEach(() => {
         });
       if (path === '/profiles/access') return ok(people);
       if (path.startsWith('/profiles/access/')) return ok({ id: 'b1', profileAccess: body.on });
+      if (path.startsWith('/profiles/sheet-name')) {
+        const n = decodeURIComponent(path.split('name=')[1] ?? '').toLowerCase();
+        return ok({ found: n === 'in sheet one', name: n === 'in sheet one' ? 'In Sheet One' : null, inPortal: n === 'app cake fiverr' ? 'app cake fiverr' : null });
+      }
       if (path.endsWith('/delete-check')) return ok({ wipProjects: deleteReasons.length ? 2 : 0, inKamSheet: deleteReasons.length > 1, reasons: deleteReasons });
       if (method === 'PATCH' && path.startsWith('/profiles/'))
         return json(409, { success: false, message: 'new name is not in the KAM sheet. Change the name in the KAM sheet first, then edit it here.', errorSources: [] });
@@ -151,6 +155,23 @@ describe('ADR 0122 · Profiles table', () => {
 });
 
 describe('ADR 0122 · Upload CSV', () => {
+  it('T-410: Add profile says when a name is not in the KAM sheet but still allows it, and blocks a name the portal has', async () => {
+    wrap(<ProfilesPage />);
+    await screen.findByText('app cake fiverr');
+    fireEvent.click(screen.getByRole('button', { name: /Add profile/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const addBtn = () => dialog.getByRole('button', { name: 'Add profile' }) as HTMLButtonElement;
+    const box = dialog.getByLabelText('Profile name');
+    fireEvent.change(box, { target: { value: 'brand new fiverr' } });
+    expect(await screen.findByText('This profile is not in the KAM sheet. You can still add it.', {}, { timeout: 2000 })).toBeTruthy();
+    expect(addBtn().disabled).toBe(false);
+    fireEvent.change(box, { target: { value: 'In Sheet One' } });
+    expect(await screen.findByText('Found in the KAM sheet.', {}, { timeout: 2000 })).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'APP cake fiverr' } });
+    expect(await screen.findByText('app cake fiverr is already in the portal. Find it in the list instead.', {}, { timeout: 2000 })).toBeTruthy();
+    expect(addBtn().disabled).toBe(true);
+  });
+
   it('reads the file, shows the dry-run line and skipped rows, then adds', async () => {
     wrap(<ProfilesPage />);
     await screen.findByText('app cake fiverr');
