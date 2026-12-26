@@ -59,8 +59,10 @@ export function KamCard({
   const mayAdd = news.length > 0 && canAddOrder && !!onAddOrder;
   // What the sheet still needs, until the server has answered. A client with a thread is held up only by its new order.
   const missing = known ? (mayAdd ? (news.find((o) => o.missing.length > 0)?.missing ?? []) : []) : row.missing;
-  const problem = error || (!known && !row.profileKnown ? KAM_TEXT.profileMissing : missing.length > 0 ? blockedText(missing) : '');
-  const canCreate = !busy && row.profileKnown && row.missing.length === 0;
+  const problem = error || (missing.length > 0 ? blockedText(missing) : '');
+  // ADR 0127: a profile the portal does not have yet is added with the thread.
+  const newProfile = !known && !row.profileKnown && !problem;
+  const canCreate = !busy && row.missing.length === 0;
   // Two threads without a team look the same, so those carry their order number.
   const teamless = row.threads.filter((t) => !t.team).length;
   return (
@@ -102,6 +104,7 @@ export function KamCard({
           </ul>
         </>
       )}
+      {newProfile && <p className="mt-4 text-sm text-ink-2">{KAM_TEXT.profileNew}</p>}
       {problem && (
         <p role="alert" className="mt-4 text-sm text-chip-danger-ink">
           {problem}
