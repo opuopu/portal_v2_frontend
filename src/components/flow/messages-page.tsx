@@ -2,18 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { Archive, Briefcase, MessageSquare } from 'lucide-react';
-import { BdtUpdateDetail, BdtUpdateList } from '@/components/bdt-updates/bdt-inbox';
-import { useWorkCounts } from '@/components/notifications/unread';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Archive, MessageSquare } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
-import type { BdtUpdate } from '@/lib/bdt-updates/api';
 import { useBdtProfiles, useConversations } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
-import { isSales, useFlowRole } from '@/lib/flow/role';
+import { useFlowRole } from '@/lib/flow/role';
 import type { ConversationRow, MessagesTab } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
@@ -80,16 +77,16 @@ export function MessagesPage() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  // ADR 0104: Sales and the Super Admin can show only the running BDT orders; BDT, which has no others, picks a profile.
+  // ADR 0104: BDT, which has no other orders, picks a profile.
   const { role } = useFlowRole();
   const isBdt = role === 'BDT';
-  const picksBdt = isSales(role) || role === 'SUPER_ADMIN' || role === 'VIEWER';
-  // ADR 0123: the BDT filter now lists BDT's Send updates (To send, Sent) instead of the old BDT order threads.
-  const [onlyBdt, setOnlyBdt] = useState(() => params?.get('bdt') === '1');
-  const [update, setUpdate] = useState<BdtUpdate | null>(null);
-  const wantUpdate = params?.get('update') || null;
-  const toSend = useWorkCounts()?.bdtToSend ?? 0;
-  const showBdt = picksBdt && onlyBdt && tab === 'all';
+  // ADR 0125: BDT updates have their own page; an old notification link to Messages goes there.
+  const router = useRouter();
+  const oldBdtLink = params?.get('bdt') === '1';
+  const oldUpdate = params?.get('update') || null;
+  useEffect(() => {
+    if (oldBdtLink) router.replace(oldUpdate ? `/bdt?update=${encodeURIComponent(oldUpdate)}` : '/bdt');
+  }, [oldBdtLink, oldUpdate, router]);
   const [profileId, setProfileId] = useState('');
   const profiles = useBdtProfiles({ enabled: isBdt });
   useEffect(() => {
@@ -110,7 +107,7 @@ export function MessagesPage() {
 
   return (
     <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-banner,0px))] min-h-[420px]">
-      <section aria-label="Chats" className={cn('flex w-full min-w-0 flex-col border-line bg-paper min-[1100px]:w-[360px] min-[1100px]:shrink-0 min-[1100px]:border-r', (showBdt ? update : openId) && 'max-[1099px]:hidden')}>
+      <section aria-label="Chats" className={cn('flex w-full min-w-0 flex-col border-line bg-paper min-[1100px]:w-[360px] min-[1100px]:shrink-0 min-[1100px]:border-r', openId && 'max-[1099px]:hidden')}>
         <div className="shrink-0 border-b border-line px-3.5 pt-3.5 pb-3">
           <div className="mb-3 flex min-h-7 items-center gap-2.5">
             <h1 className="text-xl font-semibold">Messages</h1>
@@ -118,7 +115,7 @@ export function MessagesPage() {
               <BellLink />
             </div>
           </div>
-          {!showBdt && <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />}
+          <Input type="search" aria-label="Search projects by client or order" placeholder="Search client or order" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
           {isBdt && (
             <div className="mt-2">
               <Select
@@ -140,28 +137,7 @@ export function MessagesPage() {
             </div>
           )}
           <div className="mt-2 -mb-1 flex items-center gap-1 text-[13px]">
-            <span className={cn('mr-auto', showBdt ? 'text-ink-2' : unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{showBdt ? 'Updates from BDT' : `${unread.toLocaleString('en-US')} unread`}</span>
-            {picksBdt && (
-              <button
-                type="button"
-                aria-pressed={onlyBdt && !inArchive}
-                onClick={() => {
-                  setOnlyBdt(inArchive || !onlyBdt);
-                  setUpdate(null);
-                  setTab('all');
-                  setPage(1);
-                }}
-                className={cn(FILTER_BTN, onlyBdt && !inArchive ? 'bg-mint text-pine' : 'text-ink-2 hover:bg-subtle hover:text-ink')}
-              >
-                <Briefcase aria-hidden className="h-4 w-4" />
-                BDT messages
-                {toSend > 0 && (
-                  <span aria-label={`${toSend} to send in BDT messages`} className="min-w-[19px] rounded-full bg-amber px-1 text-center text-[11px] leading-[19px] font-semibold text-amber-ink">
-                    {toSend}
-                  </span>
-                )}
-              </button>
-            )}
+            <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread.toLocaleString('en-US')} unread`}</span>
             <button
               type="button"
               aria-pressed={inArchive}
@@ -182,9 +158,6 @@ export function MessagesPage() {
             </button>
           </div>
         </div>
-        {showBdt ? (
-          <BdtUpdateList selectedId={update?.id ?? null} wantId={wantUpdate} onSelect={setUpdate} />
-        ) : (
         <div aria-busy={list.isPlaceholderData} className={cn('min-h-0 flex-1 overflow-y-auto', list.isPlaceholderData && 'opacity-60')}>
           {list.isPending ? (
             <PageLoading />
@@ -200,21 +173,14 @@ export function MessagesPage() {
             </ul>
           )}
         </div>
-        )}
-        {!showBdt && meta && meta.totalPage > 1 && (
+        {meta && meta.totalPage > 1 && (
           <div className="shrink-0 border-t border-line px-3.5">
             <Pager compact meta={meta} onPage={setPage} />
           </div>
         )}
       </section>
-      <section aria-label="Conversation" className={cn('min-w-0 flex-1', !(showBdt ? update : openId) && 'hidden items-center justify-center min-[1100px]:flex')}>
-        {showBdt ? (
-          update ? (
-            <BdtUpdateDetail key={update.id} update={update} onBack={() => setUpdate(null)} />
-          ) : (
-            <EmptyState icon={Briefcase} title="Pick an update" text="Choose an update from BDT on the left to copy it and mark it sent." />
-          )
-        ) : openId ? (
+      <section aria-label="Conversation" className={cn('min-w-0 flex-1', !openId && 'hidden items-center justify-center min-[1100px]:flex')}>
+        {openId ? (
           <InboxContext.Provider value={true}>
             <OrderPage key={openId} projectId={openId} />
           </InboxContext.Provider>

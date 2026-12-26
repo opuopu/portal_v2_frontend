@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// ADR 0123, 0124: BDT's send form, the Updates list, and the holder side's Mark sent with proof.
+// ADR 0123, 0124, 0125: BDT's send form and the one BDT updates page for BDT, the profile holder and the Super Admin.
 
 const { request, requestFull, upload } = vi.hoisted(() => ({ request: vi.fn(), requestFull: vi.fn(), upload: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(''), usePathname: () => '/bdt' }));
@@ -14,7 +14,6 @@ vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: upload, open
 
 import { SendUpdateForm } from '../src/components/bdt-updates/send-update';
 import { UpdatesList } from '../src/components/bdt-updates/updates-list';
-import { BdtUpdateDetail, BdtUpdateList } from '../src/components/bdt-updates/bdt-inbox';
 import type { BdtUpdate } from '../src/lib/bdt-updates/api';
 
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
@@ -65,13 +64,7 @@ beforeEach(() => {
         ],
         meta: { page: 1, limit: 30, total: 4, totalPage: 1 },
       };
-    if (url.startsWith('/bdt-updates/mine'))
-      return {
-        data: [update, { ...update, id: 'u2', status: 'SENT', clientName: 'old client', sentBy: { id: 'h1', name: 'Nadia' }, sentAt: update.createdAt }],
-        meta: { page: 1, limit: 6, total: 2, totalPage: 1 },
-      };
-    if (url.startsWith('/bdt-updates/inbox?status=OPEN')) return { data: [update], meta: { page: 1, limit: 20, total: 1, totalPage: 1, counts: { open: 1, sent: 4 } } };
-    return { data: [], meta: { page: 1, limit: 20, total: 0, totalPage: 0, counts: { open: 1, sent: 4 } } };
+    return { data: [], meta: { page: 1, limit: 20, total: 0, totalPage: 0 } };
   });
 });
 afterEach(cleanup);
@@ -122,10 +115,11 @@ describe('Send update', () => {
 
 });
 
-describe('the Updates list', () => {
+describe('BDT: the BDT updates list', () => {
   it('shows WIP, Sent and Delivered, and the trash only on my own WIP', async () => {
-    wrap(<UpdatesList />);
-    const table = await screen.findByRole('table', { name: 'Updates' });
+    wrap(<UpdatesList view="bdt" />);
+    const table = await screen.findByRole('table', { name: 'BDT updates' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Kind', 'Client', 'Profile', 'Order ID', 'Amount', 'Sent by', 'Added', 'Status']);
     const row = (client: string) => within(table).getByText(client).closest('tr')!;
     expect(within(row('maria')).getByText('WIP')).toBeTruthy();
     expect(within(row('sent client')).getByText('Sent')).toBeTruthy();
@@ -133,12 +127,12 @@ describe('the Updates list', () => {
     expect(within(row('their client')).getByText('WIP')).toBeTruthy();
     expect(within(table).getAllByRole('button', { name: /^Delete update/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Delete update FO123']);
     expect(String(requestFull.mock.calls[0][0])).toBe('/bdt-updates?page=1&limit=30');
-    expect(document.body.textContent).not.toMatch(/sheet/i);
+    expect(within(table).queryByRole('button', { name: /open/i })).toBeNull();
   });
 
   it('filters by status, kind and search', async () => {
-    wrap(<UpdatesList />);
-    await screen.findByRole('table', { name: 'Updates' });
+    wrap(<UpdatesList view="bdt" />);
+    await screen.findByRole('table', { name: 'BDT updates' });
     fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'DELIVERED' } });
     fireEvent.change(screen.getByLabelText('Filter by kind'), { target: { value: 'DELIVERY' } });
     await waitFor(() => expect(String(requestFull.mock.calls.at(-1)?.[0])).toBe('/bdt-updates?page=1&limit=30&kind=DELIVERY&status=DELIVERED'));
@@ -147,8 +141,9 @@ describe('the Updates list', () => {
   });
 
   it('deletes my WIP update after asking once in the app', async () => {
-    wrap(<UpdatesList />);
+    wrap(<UpdatesList view="bdt" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete update FO123' }));
+    expect(screen.queryByRole('dialog', { name: 'maria' })).toBeNull();
     const dialog = screen.getByRole('dialog', { name: 'Delete update' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
     expect(request.mock.calls.some(([, o]) => o?.method === 'DELETE')).toBe(false);
@@ -158,53 +153,98 @@ describe('the Updates list', () => {
     expect(request).toHaveBeenCalledWith('/bdt-updates/u1', { method: 'DELETE' });
   });
 
-  it('opens a row with the message, the file and the proof', async () => {
-    wrap(<UpdatesList />);
-    fireEvent.click(await screen.findByText('done client'));
-    const dialog = within(screen.getByRole('dialog', { name: 'Delivery for done client' }));
-    for (const t of ['Here is the final logo pack.', 'logo.pdf', 'Delivered to the client']) expect(dialog.getByText(t)).toBeTruthy();
-    expect(dialog.getByRole('button', { name: 'Open proof' })).toBeTruthy();
+  it('a click anywhere on a row opens the popup: message, files with a download icon, the log and the status', async () => {
+    wrap(<UpdatesList view="bdt" />);
+    const table = await screen.findByRole('table', { name: 'BDT updates' });
+    fireEvent.click(within(table).getByText('FO3'));
+    const dialog = within(screen.getByRole('dialog', { name: 'done client' }));
+    expect(dialog.getByText('Delivery · shine_studio · FO3 · $150 · from Bela')).toBeTruthy();
+    expect(dialog.getByText('Here is the final logo pack.')).toBeTruthy();
+    expect(dialog.getByRole('button', { name: 'Download logo.pdf' })).toBeTruthy();
+    const log = within(dialog.getByRole('list', { name: 'Log' }));
+    expect(log.getByText('Delivery sent by Bela (BDT) to Nadia')).toBeTruthy();
+    expect(log.getByRole('button', { name: 'Download proof p.png' })).toBeTruthy();
+    expect(dialog.getByText('Delivered')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /^Mark/ })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(within(table).getByText('maria').closest('tr')!, { key: 'Enter' });
+    expect(within(screen.getByRole('dialog', { name: 'maria' })).getByText('Waiting for Nadia to send it.')).toBeTruthy();
   });
 
-  it('Add new update opens the send form', async () => {
-    wrap(<UpdatesList />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add new update' }));
-    const dialog = within(screen.getByRole('dialog', { name: 'Add new update' }));
+  it('Send update opens the send form in a popup', async () => {
+    wrap(<UpdatesList view="bdt" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send update' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Send update' }));
     expect(dialog.getByRole('group', { name: 'What are you sending?' })).toBeTruthy();
     expect(dialog.getByLabelText('Profile')).toBeTruthy();
     expect(dialog.getByRole('button', { name: 'Send' })).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Send update' })).toBeNull();
   });
 });
 
-describe('the holder side', () => {
-  it('lists To send with its count, and Mark sent asks for proof before it shows Sent', async () => {
-    const onSelect = vi.fn();
-    wrap(<BdtUpdateList selectedId={null} onSelect={onSelect} />);
-    const tabs = within(screen.getByRole('tablist', { name: 'BDT updates' }));
-    await waitFor(() => expect(tabs.getByRole('tab', { name: /To send/ }).textContent).toBe('To send1'));
-    expect(tabs.getByRole('tab', { name: /Sent/ }).textContent).toContain('4');
-    fireEvent.click(await screen.findByRole('button', { name: /maria/ }));
-    expect(onSelect).toHaveBeenCalledWith(update);
-    cleanup();
+describe('Sales: the profiles I hold', () => {
+  it('has no profile filter, no send and no trash; Mark delivered asks for proof, then the status changes', async () => {
+    wrap(<UpdatesList view="sales" />);
+    const table = await screen.findByRole('table', { name: 'BDT updates' });
+    expect(screen.queryByLabelText('Filter by profile')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send update' })).toBeNull();
+    expect(within(table).queryByRole('button', { name: /^Delete update/ })).toBeNull();
+    expect(request.mock.calls.some(([u]) => u === '/bdt-updates/profile-options')).toBe(false);
 
-    wrap(<BdtUpdateDetail update={update} />);
-    expect(screen.getByText('Delivery')).toBeTruthy();
-    for (const t of ['shine_studio', 'FO123', '$150', 'Bela (BDT)', 'Here is the final logo pack.', 'logo.pdf']) expect(screen.getByText(t)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy message' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Mark sent' }));
-    const box = within(screen.getByRole('group', { name: 'Proof of sending' }));
-    expect((box.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(table).getByText('maria').closest('tr')!);
+    const view = within(screen.getByRole('dialog', { name: 'maria' }));
+    expect(view.getByText('Send it to the client first, then mark it.')).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Mark delivered' }));
+    const step = within(screen.getByRole('dialog', { name: 'Mark delivered' }));
+    expect((step.getByRole('button', { name: 'Mark delivered' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(step.getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'maria' })).getByRole('button', { name: 'Mark delivered' }));
+    const again = within(screen.getByRole('dialog', { name: 'Mark delivered' }));
     const proof = new File(['x'], 'proof.png', { type: 'image/png' });
-    fireEvent.change(box.getByLabelText('Proof that it was sent'), { target: { files: [proof] } });
-    await box.findByText('proof.png');
-    fireEvent.change(box.getByLabelText('Note (optional)'), { target: { value: 'Sent on Fiverr' } });
-    fireEvent.click(box.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Sent · proof added')).toBeTruthy();
+    fireEvent.change(again.getByLabelText('Proof that it was sent'), { target: { files: [proof] } });
+    await again.findByText('proof.png');
+    fireEvent.click(again.getByRole('button', { name: 'Mark delivered' }));
+    const done = within(await screen.findByRole('dialog', { name: 'maria' }));
+    expect(await done.findByText('Delivered')).toBeTruthy();
+    expect(done.getByText('Marked delivered by Nadia', { exact: false })).toBeTruthy();
+    expect(done.queryByRole('button', { name: 'Mark delivered' })).toBeNull();
     expect(upload).toHaveBeenCalledWith(proof, 'BDT_UPDATE_FILE');
     expect(request).toHaveBeenCalledWith('/bdt-updates/u1/sent', {
       method: 'POST',
-      body: { proof: { key: 'BDT_UPDATE_FILE/me/1-proof.png', name: 'proof.png', contentType: 'image/png', size: 1 }, note: 'Sent on Fiverr' },
+      body: { proof: { key: 'BDT_UPDATE_FILE/me/1-proof.png', name: 'proof.png', contentType: 'image/png', size: 1 } },
     });
-    expect(screen.queryByRole('button', { name: 'Mark sent' })).toBeNull();
+  });
+
+  it('a WIP Update is marked with Mark sent; a done one has no button', async () => {
+    requestFull.mockResolvedValue({
+      data: [
+        { ...update, id: 'u5', kind: 'UPDATE', clientName: 'wip update' },
+        { ...update, id: 'u2', kind: 'UPDATE', status: 'SENT', clientName: 'sent client', sentBy: { id: 'h1', name: 'Nadia' }, sentAt: update.createdAt },
+      ],
+      meta: { page: 1, limit: 30, total: 2, totalPage: 1 },
+    });
+    wrap(<UpdatesList view="sales" />);
+    const table = await screen.findByRole('table', { name: 'BDT updates' });
+    fireEvent.click(within(table).getByText('wip update').closest('tr')!);
+    expect(within(screen.getByRole('dialog', { name: 'wip update' })).getByRole('button', { name: 'Mark sent' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(table).getByText('sent client').closest('tr')!);
+    expect(within(screen.getByRole('dialog', { name: 'sent client' })).queryByRole('button', { name: /^Mark/ })).toBeNull();
+  });
+});
+
+describe('Super Admin: view only', () => {
+  it('sees every update with no send, no trash and no mark buttons', async () => {
+    wrap(<UpdatesList view="admin" />);
+    const table = await screen.findByRole('table', { name: 'BDT updates' });
+    expect(screen.queryByRole('button', { name: 'Send update' })).toBeNull();
+    expect(within(table).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByLabelText('Filter by profile')).toBeTruthy();
+    fireEvent.click(within(table).getByText('maria').closest('tr')!);
+    const dialog = within(screen.getByRole('dialog', { name: 'maria' }));
+    expect(dialog.getByRole('button', { name: 'Download logo.pdf' })).toBeTruthy();
+    expect(dialog.getByRole('list', { name: 'Log' })).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /^Mark/ })).toBeNull();
   });
 });

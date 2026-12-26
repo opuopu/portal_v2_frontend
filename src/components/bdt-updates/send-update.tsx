@@ -11,16 +11,11 @@ import { BDT_PROFILE_MIN, statusWord, useBdtUpdateProfiles, useSendBdtUpdate, ty
 import { cn } from '@/lib/utils';
 import { uploadProof } from '@/lib/work/proof';
 
-// ADR 0123, 0124: BDT's send form, opened from the Updates list. One way: BDT writes, the profile's holder sends it to the client.
+// ADR 0123, 0124, 0125: BDT's send form, opened in a popup from the BDT updates list. One way: BDT writes, the profile's holder sends it to the client.
 
 const TYPING_MS = 250;
 const FIELD = 'grid gap-1.5 text-sm font-medium';
 const NO_RECIPIENT = 'This profile has no holder or team leader yet.';
-
-/** To send (amber) or Sent (green): the holder side in Messages. */
-export function StatusChipBdt({ status }: { status: BdtUpdate['status'] }) {
-  return status === 'SENT' ? <Chip tone="done">Sent</Chip> : <Chip tone="warn">To send</Chip>;
-}
 
 /** ADR 0124: WIP (amber) until the Sales person marks it done; then Sent or Delivered (green). */
 export function UpdateStatusChip({ status, kind }: { status: BdtUpdate['status']; kind: BdtUpdate['kind'] }) {
@@ -168,8 +163,8 @@ function KindChoice({ value, onChange }: { value: BdtKind; onChange: (k: BdtKind
   );
 }
 
-/** ADR 0124: the send form, opened by Add new update on the Updates list. */
-export function SendUpdateForm({ onSent }: { onSent?: (u: BdtUpdate) => void }) {
+/** ADR 0125: the send form, opened by Send update on the BDT updates list. */
+export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) => void; onCancel?: () => void }) {
   const [kind, setKind] = useState<BdtKind>('UPDATE');
   const [profile, setProfile] = useState<BdtProfileHit | null>(null);
   const [profileKey, setProfileKey] = useState(0);
@@ -278,7 +273,12 @@ export function SendUpdateForm({ onSent }: { onSent?: (u: BdtUpdate) => void }) 
           {done}
         </p>
       )}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {onCancel && (
+          <Button type="button" size="lg" variant="outline" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
         <Button type="submit" size="lg" disabled={busy}>
           <Send aria-hidden className="h-4 w-4" />
           {busy ? 'Sending…' : 'Send'}

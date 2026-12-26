@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import type { ProofFile } from '@/lib/work/proof';
 import { COUNTS_KEY } from '@/lib/work/v2';
 
-// ADR 0123: BDT's one-way Send update and the holder side's To send / Sent.
+// ADR 0123: BDT's one-way Send update. ADR 0125: one BDT updates page for BDT, the profile holders and the Super Admin.
 
 export type BdtKind = 'UPDATE' | 'DELIVERY';
 export type BdtStatus = 'OPEN' | 'SENT';
@@ -23,6 +23,8 @@ export type BdtUpdate = {
   amount: number | null;
   message: string;
   file: BdtFile | null;
+  /** ADR 0125: every file of the update (today one at most). */
+  files?: BdtFile[];
   from: Who;
   to: Who;
   createdAt: string;
@@ -35,7 +37,7 @@ export type BdtUpdate = {
 };
 
 export type BdtProfileHit = { id: string; name: string; team: string | null; holder: Who | null; goesTo: (Who & { via: 'HOLDER' | 'TEAM_HEAD' }) | null };
-export type BdtPageMeta = { page: number; limit: number; total: number; totalPage: number; counts?: { open: number; sent: number } };
+export type BdtPageMeta = { page: number; limit: number; total: number; totalPage: number };
 export type SendInput = { kind: BdtKind; profileId: string; clientName: string; orderRef: string; amount: number | null; message: string; file: BdtFile | null };
 
 export const BDT_UPDATES_KEY = ['bdt-updates'] as const;
@@ -51,23 +53,6 @@ export function useBdtUpdateProfiles(q: string) {
   });
 }
 
-export function useMyBdtUpdates(page = 1, limit = 20) {
-  return useQuery({
-    queryKey: [...BDT_UPDATES_KEY, 'mine', page, limit],
-    queryFn: () => api.requestFull<BdtUpdate[], BdtPageMeta>(`/bdt-updates/mine?page=${page}&limit=${limit}`),
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useBdtInbox(status: BdtStatus, page = 1, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: [...BDT_UPDATES_KEY, 'inbox', status, page],
-    queryFn: () => api.requestFull<BdtUpdate[], BdtPageMeta>(`/bdt-updates/inbox?status=${status}&page=${page}&limit=20`),
-    placeholderData: keepPreviousData,
-    enabled,
-  });
-}
-
 /** ADR 0124: the Updates list's filters. Status words: WIP, then Sent (an update) or Delivered (a delivery). */
 export type BdtListStatus = 'ALL' | 'WIP' | 'SENT' | 'DELIVERED';
 export type BdtListFilter = { from?: string; to?: string; q?: string; profileId?: string; status?: BdtListStatus; kind?: BdtKind };
@@ -80,7 +65,7 @@ const listQuery = (page: number, f: BdtListFilter): string => {
   return p.toString();
 };
 
-/** GET /bdt-updates: every update, for the Super Admin and BDT. */
+/** GET /bdt-updates: every update for the Super Admin and BDT; the profiles they hold for anyone else (ADR 0125). */
 export function useBdtUpdatesList(page: number, filter: BdtListFilter) {
   return useQuery({
     queryKey: [...BDT_UPDATES_KEY, 'all', page, filter],
@@ -90,8 +75,8 @@ export function useBdtUpdatesList(page: number, filter: BdtListFilter) {
 }
 
 /** The profiles that have updates, for the profile filter. */
-export function useBdtProfileOptions() {
-  return useQuery({ queryKey: [...BDT_UPDATES_KEY, 'profile-options'], queryFn: () => api.request<Who[]>('/bdt-updates/profile-options') });
+export function useBdtProfileOptions({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: [...BDT_UPDATES_KEY, 'profile-options'], queryFn: () => api.request<Who[]>('/bdt-updates/profile-options'), enabled });
 }
 
 /** ADR 0124: only the person who added it, only while WIP. */
@@ -129,5 +114,5 @@ export function useMarkBdtSent() {
 export const KIND_LABEL: Record<BdtKind, string> = { UPDATE: 'Update', DELIVERY: 'Delivery' };
 export const money = (n: number | null): string => (n === null ? '' : `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`);
 
-/** The text Copy message puts on the clipboard: what the holder pastes to the client. */
-export const copyText = (u: Pick<BdtUpdate, 'message'>): string => u.message;
+/** The update's files: the list the server sends, or its one file. */
+export const filesOf = (u: Pick<BdtUpdate, 'file' | 'files'>): BdtFile[] => u.files ?? (u.file ? [u.file] : []);
