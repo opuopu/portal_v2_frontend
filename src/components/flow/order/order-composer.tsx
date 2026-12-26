@@ -29,8 +29,8 @@ const PILLS: Record<Side, Pill[]> = {
 };
 /** ADR 0104: a BDT order has two things to send, an update and the Delivery; Sales only writes back. */
 const BDT_PILLS: Record<Side, Pill[]> = { OPERATION: ['MESSAGE', 'DELIVERY'], SALES: ['MESSAGE'] };
-/** ADR 0121: a Super Admin on neither team sends what either side sends. */
-const ADMIN_PILLS: Pill[] = ['MESSAGE', 'DRAFT', 'DELIVERY', 'ISSUE', 'REQUEST_INFO', 'MEETING'];
+/** ADR 0121: a Super Admin on neither team gets Operation's box (their Delivery needs no QC), plus Issue. */
+const ADMIN_PILLS: Pill[] = [...PILLS.OPERATION, 'ISSUE'];
 const ADMIN_BDT_PILLS: Pill[] = ['MESSAGE', 'DELIVERY'];
 const label = (p: Pill) => (p === 'ISSUE' ? 'Issue' : p === 'REQUEST_INFO' ? 'Ask Sales' : PICKER_LABEL[p]);
 const PLACEHOLDER: Partial<Record<PickerType, string>> = {
@@ -225,7 +225,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, orderId,
   const canSend = enough && !sending && !busy;
   const own = admin ? (bdt ? ADMIN_BDT_PILLS : ADMIN_PILLS) : (bdt ? BDT_PILLS : PILLS)[side];
   const pills: Pill[] = own.includes(type) ? own : [...own, type];
-  const other = side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
+  const other = admin ? (bdt ? 'BDT and Sales' : 'Operation and Sales') : side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
 
   const add = async (list: File[]) => {
     const { ok } = await filterFiles(list);
