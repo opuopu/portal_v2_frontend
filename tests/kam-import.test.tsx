@@ -109,10 +109,10 @@ describe('KAM import card', () => {
     expect(screen.getByRole('alert').textContent).toBe('Fill these in the KAM sheet first, then try again: Amount.');
   });
 
-  it('disables a profile that is not in the portal', () => {
+  it('ADR 0127: a profile not in the portal can be created, with a note that it is added', () => {
     card(row({ profileKnown: false, profileId: null }));
-    expect(screen.getByText('This profile is not set up in the portal yet. Ask an admin to add it.')).toBeTruthy();
-    expect(create().disabled).toBe(true);
+    expect(screen.getByText('This profile is not in the portal yet. Creating the thread adds it.')).toBeTruthy();
+    expect(create().disabled).toBe(false);
   });
 
   it('formats Dhaka time', () => {

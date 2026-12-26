@@ -1,11 +1,19 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Plus } from 'lucide-react';
 import { Paged } from '@/components/pager';
+import { Button } from '@/components/ui/button';
 import { useSession } from '@/lib/auth/session';
 import { useOverview } from '@/lib/flow/api';
+import { orderPath } from '@/lib/flow/old-links';
+import { useFlowRole } from '@/lib/flow/role';
 import type { GroupRow, OrderRow } from '@/lib/flow/types';
 import { PageError, PageLoading } from './admin/states';
+import { useToast } from './admin/toast';
+import { mayStartOrder, StartOrderDialogs } from './new-order';
 import { Box, DueCell, EmptyState, FlowCard, PageHead, PersonCell, orderHref } from './parts';
 
 const hello = (now = new Date()) => (now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening');
@@ -130,8 +138,26 @@ function ByServiceLine({ lines }: { lines: GroupRow[] }) {
 export function AdminDashboard() {
   const { user } = useSession();
   const q = useOverview();
+  const { role } = useFlowRole();
+  const router = useRouter();
+  const toast = useToast();
+  const [importing, setImporting] = useState(false);
   const first = user?.name?.trim().split(/\s+/)[0];
-  const head = <PageHead title={first ? `${hello()}, ${first}` : hello()} sub="Where every order stands right now." />;
+  // ADR 0126: the Super Admin adds orders exactly as Sales does: the same New order button and dialogs. The Viewer does not.
+  const head = (
+    <>
+      <PageHead title={first ? `${hello()}, ${first}` : hello()} sub="Where every order stands right now.">
+        {mayStartOrder(role) && (
+          <Button type="button" onClick={() => setImporting(true)}>
+            <Plus aria-hidden className="h-4 w-4" />
+            New order
+          </Button>
+        )}
+      </PageHead>
+      {importing && <StartOrderDialogs role={role} onClose={() => setImporting(false)} onOpen={(id) => router.push(orderPath(id))} onToast={toast.show} />}
+      {toast.node}
+    </>
+  );
   if (q.isPending) return <PageLoading />;
   if (q.isError || !q.data) {
     return (

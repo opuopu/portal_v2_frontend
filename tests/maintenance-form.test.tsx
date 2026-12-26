@@ -33,7 +33,8 @@ beforeEach(() => {
   request.mockReset();
   request.mockImplementation(async (url: string, init?: { method?: string; body?: unknown }) => {
     if (url === '/work/me') return { sides: ['SALES'], readOnly: false, teams: [], profiles: [] };
-    if (url === '/work/maintenance/options') return { profiles: [{ id: 'pr1', name: 'Alpha' }], teams: [{ id: 't1', name: 'Code Crafters' }] };
+    if (url === '/work/maintenance/options')
+      return { profiles: [{ id: 'pr1', name: 'Alpha' }], teams: [{ id: 't1', name: 'Code Crafters' }], newProfile: { allowed: true, teamName: 'Sales A' } };
     if (url.startsWith('/work/maintenance/lookup')) return lookupReply;
     if (url === '/work/maintenance' && init?.method === 'POST') {
       posts.push(init.body);
@@ -62,10 +63,13 @@ const openForm = async (side: 'SALES' | 'OPERATION' | null) => {
   else fireEvent.click(await screen.findByRole('tab', { name: /Maintenance/ }));
 };
 const startForm = async () => fireEvent.click(await screen.findByRole('menuitem', { name: 'Add maintenance project' }));
-const fill = async () => {
-  await screen.findByRole('option', { name: 'Alpha' });
+const fill = async (profile: 'Alpha' | null = 'Alpha') => {
+  await screen.findByRole('button', { name: 'Alpha' });
   fireEvent.change(screen.getByLabelText('Client User ID'), { target: { value: 'client9' } });
-  fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'pr1' } });
+  if (profile) {
+    fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'alp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+  }
   fireEvent.change(screen.getByLabelText('Operation team'), { target: { value: 't1' } });
   fireEvent.change(screen.getByLabelText('First message'), { target: { value: 'Please take over' } });
 };
@@ -131,6 +135,32 @@ describe('form', () => {
     lookupReply = { matches: [], existing: { id: 'px', name: 'n', tab: 'WIP' } };
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByRole('button', { name: 'This project already exists · Open it' })).toBeTruthy();
+  });
+
+  it('ADR 0127: the profile search finds a profile; Change clears it; an exact name in another case offers no new profile', async () => {
+    await openForm('SALES');
+    await startForm();
+    await fill();
+    expect(screen.getByLabelText('Chosen profile').textContent).toContain('Alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.change(screen.getByLabelText('Profile'), { target: { value: ' ALPHA ' } });
+    expect(screen.getByRole('button', { name: 'Alpha' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /as a new profile/ })).toBeNull();
+  });
+
+  it('ADR 0127: a name with no match can be added as a new profile, and the form sends newProfileName', async () => {
+    await openForm('SALES');
+    await startForm();
+    await fill(null);
+    fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'Zed   Pro' } });
+    expect(screen.getByText('No profile called “Zed Pro” in the portal.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add “Zed Pro” as a new profile' }));
+    expect(screen.getByText('New profile · will be added to your team, Sales A')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Operation team'), { target: { value: 't1' } });
+    fireEvent.change(screen.getByLabelText('First message'), { target: { value: 'Please take over' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('open:new1')).toBeTruthy();
+    expect(posts).toEqual([{ clientUserId: 'client9', newProfileName: 'Zed Pro', teamId: 't1', body: 'Please take over', attachments: [] }]);
   });
 
   it('shows errors at the fields when empty', async () => {

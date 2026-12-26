@@ -10,10 +10,16 @@ import { filterFiles } from '@/components/work/work-composer';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 
-// ADR 0040: a Sales user adds a maintenance project by hand.
+// ADR 0040: a Sales user adds a maintenance project by hand; ADR 0126: the Super Admin too, with the same form.
 
 type Opt = { id: string; name: string };
-type Options = { profiles: Opt[]; teams: Opt[] };
+/** ADR 0126: for the Super Admin the label also names the Sales team and the holder. */
+type Options = {
+  profiles: (Opt & { label?: string })[];
+  teams: Opt[];
+  /** ADR 0127: whether a name the portal does not have can be added, and the Sales team it goes to (none for the Super Admin). */
+  newProfile?: { allowed: boolean; teamName: string | null };
+};
 type Hit = { id: string; name: string; tab: string };
 type Lookup = { matches: Hit[]; existing: Hit | null };
 
@@ -24,6 +30,95 @@ const SAVE_BTN = buttonVariants();
 
 const TAB_LABEL: Record<string, string> = { OPEN: 'Open', WIP: 'WIP', MAINTENANCE: 'Maintenance', DELIVERED: 'Delivered' };
 const tabLabel = (t: string) => TAB_LABEL[t] ?? t;
+
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** ADR 0127: the note under a profile name typed in the form. */
+export const newProfileNote = (teamName: string | null) =>
+  teamName ? `New profile · will be added to your team, ${teamName}` : 'New profile · no team yet; set it later on Profiles';
+
+/**
+ * ADR 0127: the Profile field is a search over the caller's profiles. When no profile has exactly the typed name, it
+ * offers to add that name as a new profile (no KAM check).
+ */
+function ProfilePicker({
+  options,
+  profileId,
+  newName,
+  invalid,
+  onPick,
+  onNew,
+  onClear,
+}: {
+  options: Options | null;
+  profileId: string;
+  newName: string;
+  invalid: boolean;
+  onPick: (id: string) => void;
+  onNew: (name: string) => void;
+  onClear: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const picked = profileId ? options?.profiles.find((p) => p.id === profileId) : undefined;
+  if (picked || newName) {
+    const note = picked ? (picked.label && picked.label !== picked.name ? picked.label.split(' · ').slice(1).join(' · ') : '') : newProfileNote(options?.newProfile?.teamName ?? null);
+    return (
+      <div aria-label="Chosen profile" className="flex items-start gap-3 rounded-lg border border-line bg-paper px-3 py-2">
+        <div className="min-w-0">
+          <p className="font-medium text-ink [overflow-wrap:anywhere]">{picked ? picked.name : newName}</p>
+          {note && <p className="text-xs text-ink-2">{note}</p>}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setQuery('');
+            onClear();
+          }}
+          className="ml-auto shrink-0 text-sm text-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          Change
+        </button>
+      </div>
+    );
+  }
+  const typed = query.trim().replace(/\s+/g, ' ');
+  const list = options?.profiles ?? [];
+  const hits = typed ? list.filter((p) => (p.label ?? p.name).toLowerCase().includes(typed.toLowerCase())).slice(0, 8) : list.slice(0, 8);
+  const exact = !!typed && list.some((p) => sameName(p.name, typed));
+  const canAdd = !!typed && !exact && !!options?.newProfile?.allowed;
+  return (
+    <>
+      <input
+        id="mf-profile"
+        className={FIELD}
+        value={query}
+        autoComplete="off"
+        placeholder={options ? 'Search profiles' : 'Loading…'}
+        aria-invalid={invalid}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {(hits.length > 0 || canAdd) && (
+        <ul aria-label="Profiles" className="mt-1 flex max-h-48 flex-col overflow-y-auto rounded-lg border border-line bg-paper">
+          {hits.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => onPick(p.id)} className="w-full px-3 py-2 text-left text-sm text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring">
+                {p.label ?? p.name}
+              </button>
+            </li>
+          ))}
+          {canAdd && (
+            <li className="border-t border-line">
+              {hits.length === 0 && <p className="px-3 pt-2 text-sm text-ink-2">No profile called “{typed}” in the portal.</p>}
+              <button type="button" onClick={() => onNew(typed)} className="w-full px-3 py-2 text-left text-sm font-medium text-link hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring">
+                + Add “{typed}” as a new profile
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </>
+  );
+}
 
 function Err({ id, text }: { id: string; text: string }) {
   if (!text) return null;
@@ -39,6 +134,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [clientUserId, setClientUserId] = useState('');
   const [profileId, setProfileId] = useState('');
+  const [newName, setNewName] = useState('');
   const [teamId, setTeamId] = useState('');
   const [body, setBody] = useState('');
   const [value, setValue] = useState('');
@@ -89,7 +185,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
   const amountBad = amount !== '' && !/^\d+$/.test(amount);
   const missing = {
     id: !id,
-    profile: !profileId,
+    profile: !profileId && !newName,
     team: !teamId,
     body: body.trim() === '' && files.length === 0,
   };
@@ -114,12 +210,16 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
       }
       const r = await api.request<{ projectId: string }>('/work/maintenance', {
         method: 'POST',
-        body: { clientUserId: id, profileId, teamId, body: body.trim(), attachments, ...(amount ? { totalValue: Number(amount) } : {}) },
+        body: { clientUserId: id, ...(newName ? { newProfileName: newName } : { profileId }), teamId, body: body.trim(), attachments, ...(amount ? { totalValue: Number(amount) } : {}) },
       });
       onCreated(r.projectId);
     } catch (err) {
       setBusy(false);
-      if (err instanceof ApiError && err.status === 409) setNonce((n) => n + 1);
+      if (err instanceof ApiError && err.status === 409) {
+        setNonce((n) => n + 1);
+        // ADR 0127: a member not on shift is told to start it; a clash shows as "already exists" below.
+        if (newName && err.message && !/already exists/i.test(err.message)) setError(err.message);
+      } else if (err instanceof ApiError && newName && (err.status === 403 || err.status === 422) && err.message) setError(err.message);
       else setError("Couldn't save. Try again.");
     }
   };
@@ -149,14 +249,24 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
         </div>
         <div className={LABEL}>
           <label htmlFor="mf-profile">Profile</label>
-          <select id="mf-profile" className={FIELD} value={profileId} aria-invalid={tried && missing.profile} onChange={(e) => setProfileId(e.target.value)}>
-            <option value="">{options ? 'Choose a profile' : 'Loading…'}</option>
-            {options?.profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <ProfilePicker
+            options={options}
+            profileId={profileId}
+            newName={newName}
+            invalid={tried && missing.profile}
+            onPick={(pid) => {
+              setNewName('');
+              setProfileId(pid);
+            }}
+            onNew={(name) => {
+              setProfileId('');
+              setNewName(name);
+            }}
+            onClear={() => {
+              setProfileId('');
+              setNewName('');
+            }}
+          />
           {tried && missing.profile && <Err id="mf-profile-err" text="Choose a profile." />}
         </div>
         <div className={LABEL}>

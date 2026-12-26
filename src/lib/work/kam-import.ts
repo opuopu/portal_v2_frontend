@@ -47,7 +47,7 @@ export const KAM_TEXT = {
   needsTeam: 'Needs a team',
   nothingNew: 'No new order in the KAM sheet.',
   addOrderFailed: "Couldn't create the thread. Try again.",
-  profileMissing: 'This profile is not set up in the portal yet. Ask an admin to add it.',
+  profileNew: 'This profile is not in the portal yet. Creating the thread adds it.',
   projectButton: 'Sync from KAM',
   statusButton: 'Update order statuses',
 } as const;
