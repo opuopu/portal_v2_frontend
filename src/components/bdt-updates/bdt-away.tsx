@@ -9,7 +9,7 @@ export function BdtAway({ children }: { children: ReactNode }) {
   const { role } = useFlowRole();
   const router = useRouter();
   useEffect(() => {
-    if (role === 'BDT') router.replace('/send-update');
+    if (role === 'BDT') router.replace('/bdt');
   }, [role, router]);
   return role === 'BDT' ? null : <>{children}</>;
 }

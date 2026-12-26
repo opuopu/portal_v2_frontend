@@ -2,17 +2,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// ADR 0123: BDT's Send update form, and the holder side's Mark sent with proof.
+// ADR 0123, 0124: BDT's send form, the Updates list, and the holder side's Mark sent with proof.
 
 const { request, requestFull, upload } = vi.hoisted(() => ({ request: vi.fn(), requestFull: vi.fn(), upload: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams('') }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(''), usePathname: () => '/bdt' }));
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
   return { ApiError, api: { request, requestFull } };
 });
 vi.mock('../src/lib/update-sheet/files', () => ({ uploadAttachment: upload, openAttachment: vi.fn() }));
 
-import { SendUpdatePage } from '../src/components/bdt-updates/send-update';
+import { SendUpdateForm } from '../src/components/bdt-updates/send-update';
+import { UpdatesList } from '../src/components/bdt-updates/updates-list';
 import { BdtUpdateDetail, BdtUpdateList } from '../src/components/bdt-updates/bdt-inbox';
 import type { BdtUpdate } from '../src/lib/bdt-updates/api';
 
@@ -46,12 +47,24 @@ beforeEach(() => {
   upload.mockReset().mockResolvedValue('BDT_UPDATE_FILE/me/1-proof.png');
   request.mockReset().mockImplementation(async (url: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
     if (url.startsWith('/bdt-updates/profiles')) return hits;
+    if (url === '/bdt-updates/profile-options') return [{ id: 'pr1', name: 'shine_studio' }];
+    if (url === '/bdt-updates/u1' && opts?.method === 'DELETE') return { id: 'u1' };
     if (url === '/bdt-updates' && opts?.method === 'POST') return { ...update, to: { id: 'h1', name: 'Nadia' } };
     if (url === '/bdt-updates/u1/sent')
       return { ...update, status: 'SENT', sentAt: '2026-12-26T06:00:00.000Z', sentBy: { id: 'h1', name: 'Nadia' }, proof: opts?.body?.proof, proofNote: opts?.body?.note ?? null };
     return null;
   });
   requestFull.mockReset().mockImplementation(async (url: string) => {
+    if (url.startsWith('/bdt-updates?'))
+      return {
+        data: [
+          { ...update, canDelete: true },
+          { ...update, id: 'u2', kind: 'UPDATE', status: 'SENT', clientName: 'sent client', orderRef: 'FO2', canDelete: false, sentBy: { id: 'h1', name: 'Nadia' }, sentAt: update.createdAt },
+          { ...update, id: 'u3', status: 'SENT', clientName: 'done client', orderRef: 'FO3', canDelete: false, proof: { key: 'BDT_UPDATE_FILE/h/p.png', name: 'p.png', contentType: 'image/png', size: 1 } },
+          { ...update, id: 'u4', clientName: 'their client', orderRef: 'FO4', canDelete: false },
+        ],
+        meta: { page: 1, limit: 30, total: 4, totalPage: 1 },
+      };
     if (url.startsWith('/bdt-updates/mine'))
       return {
         data: [update, { ...update, id: 'u2', status: 'SENT', clientName: 'old client', sentBy: { id: 'h1', name: 'Nadia' }, sentAt: update.createdAt }],
@@ -67,7 +80,7 @@ describe('Send update', () => {
   const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
   it('switches kind, suggests profiles with their holder, says where it goes, and sends', async () => {
-    wrap(<SendUpdatePage />);
+    wrap(<SendUpdateForm />);
     const kinds = within(screen.getByRole('group', { name: 'What are you sending?' }));
     expect(kinds.getByRole('button', { name: /Update/ }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(kinds.getByRole('button', { name: /Delivery/ }));
@@ -107,12 +120,59 @@ describe('Send update', () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
-  it('lists my recent updates with To send and Sent chips', async () => {
-    wrap(<SendUpdatePage />);
-    const recent = within(screen.getByRole('region', { name: 'My recent updates' }));
-    expect(await recent.findByText('To send')).toBeTruthy();
-    expect(recent.getByText('Sent')).toBeTruthy();
-    expect(recent.getByText('To Nadia', { exact: false })).toBeTruthy();
+});
+
+describe('the Updates list', () => {
+  it('shows WIP, Sent and Delivered, and the trash only on my own WIP', async () => {
+    wrap(<UpdatesList />);
+    const table = await screen.findByRole('table', { name: 'Updates' });
+    const row = (client: string) => within(table).getByText(client).closest('tr')!;
+    expect(within(row('maria')).getByText('WIP')).toBeTruthy();
+    expect(within(row('sent client')).getByText('Sent')).toBeTruthy();
+    expect(within(row('done client')).getByText('Delivered')).toBeTruthy();
+    expect(within(row('their client')).getByText('WIP')).toBeTruthy();
+    expect(within(table).getAllByRole('button', { name: /^Delete update/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Delete update FO123']);
+    expect(String(requestFull.mock.calls[0][0])).toBe('/bdt-updates?page=1&limit=30');
+    expect(document.body.textContent).not.toMatch(/sheet/i);
+  });
+
+  it('filters by status, kind and search', async () => {
+    wrap(<UpdatesList />);
+    await screen.findByRole('table', { name: 'Updates' });
+    fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'DELIVERED' } });
+    fireEvent.change(screen.getByLabelText('Filter by kind'), { target: { value: 'DELIVERY' } });
+    await waitFor(() => expect(String(requestFull.mock.calls.at(-1)?.[0])).toBe('/bdt-updates?page=1&limit=30&kind=DELIVERY&status=DELIVERED'));
+    fireEvent.change(screen.getByLabelText('Search client, Order ID or message'), { target: { value: ' FO3 ' } });
+    await waitFor(() => expect(String(requestFull.mock.calls.at(-1)?.[0])).toContain('q=FO3'));
+  });
+
+  it('deletes my WIP update after asking once in the app', async () => {
+    wrap(<UpdatesList />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete update FO123' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete update' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    expect(request.mock.calls.some(([, o]) => o?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete update FO123' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete update' })).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Update deleted')).toBeTruthy();
+    expect(request).toHaveBeenCalledWith('/bdt-updates/u1', { method: 'DELETE' });
+  });
+
+  it('opens a row with the message, the file and the proof', async () => {
+    wrap(<UpdatesList />);
+    fireEvent.click(await screen.findByText('done client'));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delivery for done client' }));
+    for (const t of ['Here is the final logo pack.', 'logo.pdf', 'Delivered to the client']) expect(dialog.getByText(t)).toBeTruthy();
+    expect(dialog.getByRole('button', { name: 'Open proof' })).toBeTruthy();
+  });
+
+  it('Add new update opens the send form', async () => {
+    wrap(<UpdatesList />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add new update' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add new update' }));
+    expect(dialog.getByRole('group', { name: 'What are you sending?' })).toBeTruthy();
+    expect(dialog.getByLabelText('Profile')).toBeTruthy();
+    expect(dialog.getByRole('button', { name: 'Send' })).toBeTruthy();
   });
 });
 

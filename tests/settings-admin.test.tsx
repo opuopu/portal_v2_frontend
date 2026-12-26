@@ -120,7 +120,7 @@ describe('settings access', () => {
   it('sends BDT to Send update (ADR 0123)', () => {
     h.role = 'BDT';
     wrap(<SettingsPage />);
-    expect(h.replace).toHaveBeenCalledWith('/send-update');
+    expect(h.replace).toHaveBeenCalledWith('/bdt');
   });
 });
 

@@ -179,7 +179,7 @@ describe('menu and landing', () => {
     expect(await land({ canSeeDashboard: true, canUseOpsDesk: true })).toBe('/dashboard');
     expect(await land({ canSeeSalesDesk: true })).toBe('/dashboard');
     expect(await land({ isOpsMember: true })).toBe('/dashboard');
-    expect(await land({ canManageProfiles: true })).toBe('/send-update');
+    expect(await land({ canManageProfiles: true })).toBe('/bdt');
   });
 
   it('asks nothing while logged out and leaves the login step to the dashboard', async () => {

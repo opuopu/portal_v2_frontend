@@ -1,7 +1,7 @@
-import { BdtLogPage } from '@/components/flow/bdt-log';
+import { UpdatesPage } from '@/components/bdt-updates/updates-list';
 
-export const metadata = { title: 'BDT' };
+export const metadata = { title: 'Updates' };
 
 export default function Page() {
-  return <BdtLogPage />;
+  return <UpdatesPage />;
 }

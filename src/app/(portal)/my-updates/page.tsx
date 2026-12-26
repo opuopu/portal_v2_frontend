@@ -1,7 +1,6 @@
-import { MyUpdatesPage } from '@/components/bdt-updates/send-update';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'My updates' };
-
+// ADR 0124: the Updates list at /bdt replaces Send update and My updates.
 export default function Page() {
-  return <MyUpdatesPage />;
+  redirect('/bdt');
 }

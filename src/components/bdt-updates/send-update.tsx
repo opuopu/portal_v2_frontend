@@ -1,66 +1,31 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import Link from 'next/link';
-import { PackageCheck, Paperclip, Send, MessageSquareText } from 'lucide-react';
-import { Pager } from '@/components/pager';
+import { PackageCheck, Send, MessageSquareText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
 import { ProofPicker } from '@/components/work/proof-picker';
 import { ApiError } from '@/lib/api';
-import {
-  BDT_PROFILE_MIN,
-  KIND_LABEL,
-  money,
-  useBdtUpdateProfiles,
-  useMyBdtUpdates,
-  useSendBdtUpdate,
-  type BdtKind,
-  type BdtProfileHit,
-  type BdtUpdate,
-} from '@/lib/bdt-updates/api';
-import { openAttachment } from '@/lib/update-sheet/files';
+import { BDT_PROFILE_MIN, statusWord, useBdtUpdateProfiles, useSendBdtUpdate, type BdtKind, type BdtProfileHit, type BdtUpdate } from '@/lib/bdt-updates/api';
 import { cn } from '@/lib/utils';
-import { niceWhen } from '@/lib/when';
 import { uploadProof } from '@/lib/work/proof';
-import { PageError, PageLoading } from '@/components/flow/admin/states';
-import { EmptyState, PageHead } from '@/components/flow/parts';
 
-// ADR 0123: BDT's Send update page and My updates. One way: BDT writes, the profile's holder sends it to the client.
+// ADR 0123, 0124: BDT's send form, opened from the Updates list. One way: BDT writes, the profile's holder sends it to the client.
 
 const TYPING_MS = 250;
 const FIELD = 'grid gap-1.5 text-sm font-medium';
 const NO_RECIPIENT = 'This profile has no holder or team leader yet.';
 
-/** To send (amber) or Sent (green). */
+/** To send (amber) or Sent (green): the holder side in Messages. */
 export function StatusChipBdt({ status }: { status: BdtUpdate['status'] }) {
   return status === 'SENT' ? <Chip tone="done">Sent</Chip> : <Chip tone="warn">To send</Chip>;
 }
 
-/** One update as a card: kind, client and profile, order, who it went to, when, and whether it was sent. */
-export function UpdateCard({ u }: { u: BdtUpdate }) {
-  return (
-    <li className="rounded-lg border border-line bg-paper p-3">
-      <div className="flex items-start gap-2">
-        <span className="min-w-0 flex-1">
-          <b className="block truncate font-semibold">{u.clientName}</b>
-          <small className="f-small block truncate">{[KIND_LABEL[u.kind], u.profile.name, u.orderRef, money(u.amount)].filter(Boolean).join(' · ')}</small>
-        </span>
-        <StatusChipBdt status={u.status} />
-      </div>
-      <p className="mt-1.5 line-clamp-2 text-sm text-ink-2">{u.message}</p>
-      <p className="mt-1.5 text-xs text-ink-2">
-        {u.status === 'SENT' && u.sentBy ? `Sent by ${u.sentBy.name} · ${niceWhen(u.sentAt ?? u.createdAt)}` : `To ${u.to.name} · ${niceWhen(u.createdAt)}`}
-      </p>
-      {u.proof && (
-        <button type="button" onClick={() => void openAttachment(u.proof!.key)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-link hover:underline">
-          <Paperclip aria-hidden className="h-3.5 w-3.5" />
-          Proof
-        </button>
-      )}
-    </li>
-  );
+/** ADR 0124: WIP (amber) until the Sales person marks it done; then Sent or Delivered (green). */
+export function UpdateStatusChip({ status, kind }: { status: BdtUpdate['status']; kind: BdtUpdate['kind'] }) {
+  const word = statusWord({ status, kind });
+  return <Chip tone={word === 'WIP' ? 'warn' : 'done'}>{word}</Chip>;
 }
 
 /** Profile name with suggestions; each says who holds it and where the update goes. */
@@ -203,8 +168,8 @@ function KindChoice({ value, onChange }: { value: BdtKind; onChange: (k: BdtKind
   );
 }
 
-/** /send-update */
-export function SendUpdatePage() {
+/** ADR 0124: the send form, opened by Add new update on the Updates list. */
+export function SendUpdateForm({ onSent }: { onSent?: (u: BdtUpdate) => void }) {
   const [kind, setKind] = useState<BdtKind>('UPDATE');
   const [profile, setProfile] = useState<BdtProfileHit | null>(null);
   const [profileKey, setProfileKey] = useState(0);
@@ -217,7 +182,6 @@ export function SendUpdatePage() {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const send = useSendBdtUpdate();
-  const recent = useMyBdtUpdates(1, 6);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -258,6 +222,7 @@ export function SendUpdatePage() {
       setAmount('');
       setMessage('');
       setFile(null);
+      onSent?.(saved);
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : "Couldn't send. Try again.");
     } finally {
@@ -265,120 +230,60 @@ export function SendUpdatePage() {
     }
   };
 
-  const rows = recent.data?.data ?? [];
   return (
-    <div>
-      <PageHead title="Send update" sub="Goes to whoever holds the profile now. They send it to the client." />
-      <div className="grid gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
-        <form onSubmit={(e) => void submit(e)} noValidate aria-label="Send update" className="grid content-start gap-4 rounded-lg border border-line bg-paper p-4">
-          <KindChoice value={kind} onChange={setKind} />
-          <div className={FIELD}>
-            <label htmlFor="bdt-profile">Profile</label>
-            <ProfileField key={profileKey} id="bdt-profile" value={profile} onChange={setProfile} />
-            {profile && <GoesTo p={profile} />}
-          </div>
-          <div className="grid gap-3 min-[700px]:grid-cols-3">
-            <label className={FIELD}>
-              Client name
-              <Input maxLength={200} value={clientName} onChange={(e) => setClientName(e.target.value)} />
-            </label>
-            <label className={FIELD}>
-              Order ID
-              <Input maxLength={100} value={orderRef} onChange={(e) => setOrderRef(e.target.value)} />
-            </label>
-            <label className={FIELD}>
-              Amount ($)
-              <Input inputMode="decimal" maxLength={20} placeholder="Optional" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </label>
-          </div>
-          <label className={FIELD}>
-            Message
-            <textarea
-              rows={6}
-              maxLength={5000}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={kind === 'DELIVERY' ? 'What is delivered, and anything the client should know' : 'What the client should hear'}
-              className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm font-normal focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-            />
-          </label>
-          <div className={FIELD}>
-            <span>File (optional)</span>
-            <ProofPicker file={file} onChange={setFile} label="File (optional)" />
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-late">
-              {error}
-            </p>
-          )}
-          {done && (
-            <p role="status" className="text-sm font-medium text-pine">
-              {done}
-            </p>
-          )}
-          <div className="flex justify-end">
-            <Button type="submit" size="lg" disabled={busy}>
-              <Send aria-hidden className="h-4 w-4" />
-              {busy ? 'Sending…' : 'Send'}
-            </Button>
-          </div>
-        </form>
-        <section aria-label="My recent updates" className="grid content-start gap-2.5">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-base font-semibold">My recent updates</h2>
-            <Link href="/my-updates" className="text-sm font-medium text-link hover:underline">
-              See all
-            </Link>
-          </div>
-          {recent.isPending ? (
-            <PageLoading />
-          ) : recent.isError ? (
-            <PageError text="Your updates could not be loaded." onRetry={() => void recent.refetch()} />
-          ) : rows.length === 0 ? (
-            <EmptyState icon={Send} title="Nothing sent yet" text="Your updates show here with To send or Sent." />
-          ) : (
-            <ul className="grid gap-2.5">
-              {rows.map((u) => (
-                <UpdateCard key={u.id} u={u} />
-              ))}
-            </ul>
-          )}
-        </section>
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label="Send update" className="grid content-start gap-4">
+      <p className="text-sm text-ink-2">Goes to whoever holds the profile now. They send it to the client.</p>
+      <KindChoice value={kind} onChange={setKind} />
+      <div className={FIELD}>
+        <label htmlFor="bdt-profile">Profile</label>
+        <ProfileField key={profileKey} id="bdt-profile" value={profile} onChange={setProfile} />
+        {profile && <GoesTo p={profile} />}
       </div>
-    </div>
-  );
-}
-
-/** /my-updates: everything this person sent, newest first. */
-export function MyUpdatesPage() {
-  const [page, setPage] = useState(1);
-  const list = useMyBdtUpdates(page, 20);
-  const rows = list.data?.data ?? [];
-  const meta = list.data?.meta;
-  return (
-    <div>
-      <PageHead title="My updates" sub="To send until the holder sends it to the client, then Sent.">
-        <Button asChild>
-          <Link href="/send-update">
-            <Send aria-hidden className="h-4 w-4" />
-            Send update
-          </Link>
-        </Button>
-      </PageHead>
-      {list.isPending ? (
-        <PageLoading />
-      ) : list.isError ? (
-        <PageError text="Your updates could not be loaded." onRetry={() => void list.refetch()} />
-      ) : rows.length === 0 ? (
-        <EmptyState page icon={Send} title="Nothing sent yet" text="Send an update and it shows here." />
-      ) : (
-        <ul className="grid gap-2.5 min-[800px]:grid-cols-2 min-[1200px]:grid-cols-3">
-          {rows.map((u) => (
-            <UpdateCard key={u.id} u={u} />
-          ))}
-        </ul>
+      <div className="grid gap-3 min-[700px]:grid-cols-3">
+        <label className={FIELD}>
+          Client name
+          <Input maxLength={200} value={clientName} onChange={(e) => setClientName(e.target.value)} />
+        </label>
+        <label className={FIELD}>
+          Order ID
+          <Input maxLength={100} value={orderRef} onChange={(e) => setOrderRef(e.target.value)} />
+        </label>
+        <label className={FIELD}>
+          Amount ($)
+          <Input inputMode="decimal" maxLength={20} placeholder="Optional" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+      </div>
+      <label className={FIELD}>
+        Message
+        <textarea
+          rows={6}
+          maxLength={5000}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder={kind === 'DELIVERY' ? 'What is delivered, and anything the client should know' : 'What the client should hear'}
+          className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm font-normal focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        />
+      </label>
+      <div className={FIELD}>
+        <span>File (optional)</span>
+        <ProofPicker file={file} onChange={setFile} label="File (optional)" />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-late">
+          {error}
+        </p>
       )}
-      {meta && meta.totalPage > 1 && <Pager meta={meta} onPage={setPage} />}
-    </div>
+      {done && (
+        <p role="status" className="text-sm font-medium text-pine">
+          {done}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" size="lg" disabled={busy}>
+          <Send aria-hidden className="h-4 w-4" />
+          {busy ? 'Sending…' : 'Send'}
+        </Button>
+      </div>
+    </form>
   );
 }

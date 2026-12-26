@@ -94,12 +94,19 @@ describe('menu', () => {
     ['OPS_MEMBER', [['My work', '/dashboard'], ...rest]],
     ['SALES_MEMBER', [D, shift, ...rest]],
     ['SALES_LEADER', [D, shift, ...rest, P]],
-    // ADR 0122, 0123: this BDT member has profile access, so Profiles follows.
-    ['BDT', [['Send update', '/send-update'], ['My updates', '/my-updates'], P]],
+    // ADR 0122, 0124: this BDT member has profile access, so Profiles follows Updates.
+    ['BDT', [['Updates', '/bdt'], P]],
   ];
   it.each(MENUS)('%s', async (role, items) => {
     const nav = await shell(role);
     expect(nav.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(items);
+  });
+
+  it('a BDT member without profile access has only Updates', async () => {
+    s.access = { ...user({}), flowRole: 'BDT' };
+    show(<AppShell>page</AppShell>);
+    const nav = within(await screen.findByRole('navigation', { name: 'Main' }));
+    expect(nav.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Updates', '/bdt']]);
   });
 
   it('marks the current page, also on an order inside Orders', async () => {
@@ -200,7 +207,7 @@ describe('shift', () => {
 });
 
 describe('addresses', () => {
-  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/send-update']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
+  it.each([['SUPER_ADMIN', '/dashboard'], ['OPS_MEMBER', '/dashboard'], ['SALES_LEADER', '/dashboard'], ['BDT', '/bdt']] as [FlowRole, string][])('%s lands on %s after login', async (role, to) => {
     s.access = ACCESS[role];
     show(<Landing />);
     await waitFor(() => expect(s.replace).toHaveBeenCalledWith(to));
