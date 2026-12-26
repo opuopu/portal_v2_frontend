@@ -7,14 +7,13 @@ import { Search } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Button } from '@/components/ui/button';
-import { KamImportDialog } from '@/components/work/kam-import';
-import { MaintenanceForm } from '@/components/work/maintenance-form';
 import { orderPath } from '@/lib/flow/old-links';
-import { isSales, useFlowRole } from '@/lib/flow/role';
+import { useFlowRole } from '@/lib/flow/role';
 import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
-import type { FlowRole, OrdersTab } from '@/lib/flow/types';
+import type { OrdersTab } from '@/lib/flow/types';
 import { AddOrderDialog, EditOrderDialog } from './add-order';
 import { BdtFilters, BdtOrdersTable } from './bdt-orders';
+import { mayStartOrder, StartOrderDialogs } from './new-order';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
@@ -26,9 +25,6 @@ const TAB_ORDER: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered'
 /** ADR 0104: BDT orders have no due date and no issues. */
 const BDT_TAB_ORDER: OrdersTab[] = ['open', 'delivered'];
 
-/** Sales and the Super Admin start an order by hand, from the KAM sheet. */
-export const mayStartOrder = (role: FlowRole): boolean => isSales(role) || role === 'SUPER_ADMIN';
-
 function Orders() {
   const router = useRouter();
   const { role } = useFlowRole();
@@ -36,7 +32,6 @@ function Orders() {
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [maintenance, setMaintenance] = useState(false);
   const toast = useToast();
   const open = (id: string) => router.push(orderPath(id));
   const params = useSearchParams();
@@ -123,35 +118,13 @@ function Orders() {
         />
       )}
       {importing && (
-        <KamImportDialog
+        <StartOrderDialogs
+          role={role}
           onClose={() => setImporting(false)}
-          onOpen={(id) => {
-            setImporting(false);
-            open(id);
-          }}
-          onCreated={(text, project, visible) => {
-            setImporting(false);
-            toast.show(text);
-            if (visible) open(project.id);
-          }}
-          canAddOrder
-          onOrderAdded={(text, project) => {
-            setImporting(false);
-            toast.show(text);
-            open(project.id);
-          }}
-          // A maintenance project starts from one of the person's own profiles, so it is for Sales only.
-          onMaintenance={
-            isSales(role)
-              ? () => {
-                  setImporting(false);
-                  setMaintenance(true);
-                }
-              : undefined
-          }
+          onOpen={open}
+          onToast={toast.show}
         />
       )}
-      {maintenance && <MaintenanceForm onClose={() => setMaintenance(false)} onOpen={(id) => open(id)} onCreated={(id) => open(id)} />}
       {toast.node}
     </>
   );

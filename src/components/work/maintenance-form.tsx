@@ -10,10 +10,11 @@ import { filterFiles } from '@/components/work/work-composer';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 
-// ADR 0040: a Sales user adds a maintenance project by hand.
+// ADR 0040: a Sales user adds a maintenance project by hand; ADR 0126: the Super Admin too, with the same form.
 
 type Opt = { id: string; name: string };
-type Options = { profiles: Opt[]; teams: Opt[] };
+/** ADR 0126: for the Super Admin the label also names the Sales team and the holder. */
+type Options = { profiles: (Opt & { label?: string })[]; teams: Opt[] };
 type Hit = { id: string; name: string; tab: string };
 type Lookup = { matches: Hit[]; existing: Hit | null };
 
@@ -153,7 +154,7 @@ export function MaintenanceForm({ onClose, onOpen, onCreated }: { onClose: () =>
             <option value="">{options ? 'Choose a profile' : 'Loading…'}</option>
             {options?.profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {p.label ?? p.name}
               </option>
             ))}
           </select>
