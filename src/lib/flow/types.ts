@@ -67,7 +67,12 @@ export type OrdersMeta = { page: number; limit: number; total: number; totalPage
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
 export type MemberRow = { id: string; name: string; isLead: boolean; signIn: 'ACTIVE' | 'INVITED' | 'BLOCKED'; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
-export type AssignTeamCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; projectTypeId: string | null };
+export type AssignTeamCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; projectTypeId: string | null } & {
+  /** The KAM sheet's Delivered By text; null when empty. */
+  deliveredBy: string | null;
+  /** The team of the client's latest other order. */
+  earlierTeam: Unit | null;
+};
 export type AssignMemberCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; members: (Person & { inProgress: number })[] };
 
 /** GET /flow/overview: Super Admin, Viewer, Operation roles. A part the role does not have is an empty list. */

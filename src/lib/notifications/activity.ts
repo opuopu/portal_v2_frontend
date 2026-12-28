@@ -69,7 +69,7 @@ const TYPE_WHAT: Record<string, string> = { DRAFT: 'posted a draft', DELIVERY: '
 const STATUS_WORD: Record<string, string> = { ACKNOWLEDGED: 'Acknowledged', DONE: 'Done', RESOLVED: 'resolved', WIP: 'in progress' };
 
 /** ADR 0047 (T-218): who did it when no person did; automatic events still read "<who> <what>". */
-export const SYSTEM_WHO = 'Portal';
+export const SYSTEM_WHO = 'STA PORTAL';
 export const SHEET_WHO = 'KAM sheet';
 
 const lower = (v: string) => v.replace(/_/g, ' ').toLowerCase();

@@ -9,11 +9,11 @@ const bengali = Noto_Sans_Bengali({ subsets: ['bengali'], weight: ['400', '500',
 const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-jetbrains' });
 
 export const metadata: Metadata = {
-  title: 'Portal',
+  title: 'STA PORTAL',
   description: 'Team portal',
   // ADR 0043: installable app (the manifest comes from app/manifest.ts).
-  applicationName: 'Portal',
-  appleWebApp: { capable: true, title: 'Portal', statusBarStyle: 'default' },
+  applicationName: 'STA PORTAL',
+  appleWebApp: { capable: true, title: 'STA PORTAL', statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 

@@ -53,6 +53,7 @@ export function OpsManagerDashboard() {
       <PageHead title={hello} sub={`You manage ${list(data.scope)}.`} />
       <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
       <Box title="Assign a team" count={data.counts.needsTeam} action={<SeeAll total={data.counts.needsTeam} shown={Math.min(data.assignTeam.length, SHOWN)} status="needsTeam" />}>
+        <p className="mb-3 text-sm text-ink-2">Orders from the KAM sheet that have no team yet. Read the details, choose a team, then click Assign team.</p>
         {data.assignTeam.length === 0 ? (
           <EmptyState title="Every order has a team" />
         ) : (

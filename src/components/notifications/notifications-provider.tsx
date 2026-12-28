@@ -251,7 +251,7 @@ export function NotificationsProvider({
       if (count === 1 && soundOn.current && isPopup(n)) sound();
       // In the background: a browser notification, never for quick updates or status changes.
       if (isPopup(n) && browserOn.current && browserAllowed() && tabHidden()) {
-        showBrowser('Portal', { body: line, tag: projectId ? `work-${projectId}` : `n-${n.id}` }, () => routerRef.current.push(href));
+        showBrowser('STA PORTAL', { body: line, tag: projectId ? `work-${projectId}` : `n-${n.id}` }, () => routerRef.current.push(href));
       }
     });
     // After a reconnect, anything missed is in the database: reload the counts and the list.
