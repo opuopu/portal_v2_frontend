@@ -97,7 +97,19 @@ function Orders() {
       ) : list.isError && !list.data ? (
         <PageError text="The orders could not be loaded." onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState page icon={Search} title="No orders here" text={bdt && (query.q || query.profileId || query.from || query.to) ? 'Try another word, or clear the filters.' : query.q ? 'Try another word, or clear the search.' : 'Nothing matches this list yet.'} />
+        query.q && !bdt ? (
+          <EmptyState page icon={Search} title={`No order found for "${query.q.trim()}"`} text="It is not in the portal, or not in this list. What to check:">
+            <ul className="mx-auto max-w-[560px] list-disc space-y-1 pl-5 text-left text-sm text-ink-2">
+              <li>The Order ID is typed right. A # in front is fine; part of the ID also works.</li>
+              <li>A new order: it must be a row in the KAM sheet with this Order ID. The portal reads the sheet every few minutes, so wait a little after adding it.</li>
+              <li>The row&apos;s Delivered By must name an Operation team of the portal. If it is empty or misspelled, the order waits for the Operations Manager to choose a team.</li>
+              <li>You see only the orders of your own team or service line. If it belongs to someone else, ask your Manager or the Super Admin.</li>
+              <li>A tab or filter is on: open All, or clear the filters.</li>
+            </ul>
+          </EmptyState>
+        ) : (
+          <EmptyState page icon={Search} title="No orders here" text={bdt && (query.q || query.profileId || query.from || query.to) ? 'Try another word, or clear the filters.' : query.q ? 'Try another word, or clear the search.' : 'Nothing matches this list yet.'} />
+        )
       ) : (
         <div aria-busy={list.isPlaceholderData} className={list.isPlaceholderData ? 'opacity-60' : undefined}>
           <Box>

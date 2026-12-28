@@ -6,7 +6,7 @@ import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
 import { useTurnDone } from '@/components/work/ops-header';
 import { QC_TICKS, QC_TICK_LABEL, type QcAction, type QcTick } from '@/components/work/work-composer';
-import { useAssignTeam, useTeamChoices } from '@/lib/flow/api';
+import { teamGroups, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { OrderPage } from '@/lib/flow/types';
 import { postTurn } from '@/lib/work/ops-thread';
 import { SentButton } from '@/components/work/sent-button';
@@ -31,25 +31,39 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
       {teams.data && teams.data.length > CARDS_MAX && (
         <Select aria-label="Team" className="w-full" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
           <option value="">Choose a team</option>
-          {teams.data.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.line ? `${t.name} (${t.line})` : t.name}
-            </option>
-          ))}
+          {teamGroups(teams.data).map((g) => {
+            const options = g.teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {g.title ? t.name : t.line ? `${t.name} (${t.line})` : t.name}
+              </option>
+            ));
+            return g.title ? (
+              <optgroup key={g.title} label={g.title}>
+                {options}
+              </optgroup>
+            ) : (
+              options
+            );
+          })}
         </Select>
       )}
       {teams.data && teams.data.length <= CARDS_MAX && (
         <fieldset>
           <legend className="sr-only">Team</legend>
-          <div className="f-picks">
-            {teams.data.map((t) => (
-              <label key={t.id} className="f-pick">
-                <input type="radio" name="team" checked={teamId === t.id} onChange={() => setTeamId(t.id)} />
-                <b>{t.name}</b>
-                {t.line && <small className="f-small">{t.line}</small>}
-              </label>
-            ))}
-          </div>
+          {teamGroups(teams.data).map((g) => (
+            <div key={g.title || 'all'} className="mb-3">
+              {g.title && <p className="f-small mb-1 font-semibold text-ink-2">{g.title}</p>}
+              <div className="f-picks">
+                {g.teams.map((t) => (
+                  <label key={t.id} className="f-pick">
+                    <input type="radio" name="team" checked={teamId === t.id} onChange={() => setTeamId(t.id)} />
+                    <b>{t.name}</b>
+                    {!g.title && t.line && <small className="f-small">{t.line}</small>}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
           {teams.data.length === 0 && <p className="text-sm text-ink-2">This service line has no team yet.</p>}
         </fieldset>
       )}

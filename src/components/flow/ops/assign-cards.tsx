@@ -4,10 +4,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
-import { useAssignMember, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
+import { teamGroups, useAssignMember, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { AssignMemberCard, AssignTeamCard, ProjectType } from '@/lib/flow/types';
 import { DueCell, orderHref } from '../parts';
 import { KamFacts, errText } from './shared';
+import { formatDay } from '@/lib/ops/team';
 
 function JobHead({ o }: { o: AssignTeamCard | AssignMemberCard }) {
   return (
@@ -28,9 +29,12 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
   const teams = useTeamChoices(card.orderId);
   const assign = useAssignTeam();
   const [typeId, setTypeId] = useState(card.projectTypeId ?? '');
-  const [teamId, setTeamId] = useState('');
+  const [chosen, setTeamId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const id = `team-${card.orderId}`;
+  const suggested = teams.data?.find((t) => t.id === card.earlierTeam?.id)?.id;
+  const teamId = chosen ?? suggested ?? '';
+  const facts = [card.profile && `Profile: ${card.profile}`, card.orderDate && `Order date: ${formatDay(card.orderDate)}`].filter(Boolean).join(' · ');
 
   const submit = () => {
     setError(null);
@@ -43,6 +47,15 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
   return (
     <div className="f-job">
       <JobHead o={card} />
+      <div className="mb-2 text-sm text-ink-2">
+        <p>
+          {card.deliveredBy
+            ? `Delivered By in the sheet says "${card.deliveredBy}", which is not a portal team. Choose the team.`
+            : 'New order from the KAM sheet with no team in Delivered By. Choose the team.'}
+        </p>
+        {facts && <p>{facts}</p>}
+        {card.earlierTeam && <p>Repeat client: the last order was done by {card.earlierTeam.name}</p>}
+      </div>
       <KamFacts
         items={[
           ['Service', card.service],
@@ -71,11 +84,21 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
           </label>
           <Select id={`${id}-team`} value={teamId} onChange={(e) => setTeamId(e.target.value)} disabled={teams.isPending}>
             <option value="">{teams.isError ? 'Could not load teams' : 'Choose a team'}</option>
-            {(teams.data ?? []).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.line ? `${t.name} (${t.line})` : t.name}
-              </option>
-            ))}
+            {teamGroups(teams.data ?? []).map((g) => {
+              const options = g.teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {g.title ? t.name : t.line ? `${t.name} (${t.line})` : t.name}
+                  {t.id === suggested ? ' (suggested)' : ''}
+                </option>
+              ));
+              return g.title ? (
+                <optgroup key={g.title} label={g.title}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              );
+            })}
           </Select>
         </div>
       </div>

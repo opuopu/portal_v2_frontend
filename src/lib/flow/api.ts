@@ -156,9 +156,28 @@ export const useOrderPage = (projectId: string, orderId?: string | null) =>
 export const useTeamChoices = (orderId: string | null) =>
   useQuery({
     queryKey: [...FLOW_KEY, 'team-choices', orderId],
-    queryFn: () => api.request<(Unit & { /** Of another Manager's service line: its name. */ line?: string })[]>(`/flow/team-choices${queryOf({ orderId })}`),
+    queryFn: () => api.request<(Unit & { /** Of another Manager's service line: its name. */ line?: string; /** That line's Manager(s). */ manager?: string })[]>(`/flow/team-choices${queryOf({ orderId })}`),
     enabled: !!orderId,
   });
+
+/**
+ * Groups team choices for the picker: "My teams" (no `line`) first, then one group per other Manager, titled
+ * "Manager · Service line". With only own teams (or the Super Admin, who gets no `line`), one group with no title.
+ */
+export function teamGroups<T extends { line?: string; manager?: string }>(teams: T[]): { title: string; teams: T[] }[] {
+  const mine = teams.filter((t) => !t.line);
+  const others = teams.filter((t) => t.line);
+  if (!others.length) return [{ title: '', teams }];
+  const byManager = new Map<string, T[]>();
+  for (const t of others) {
+    const key = t.manager ?? 'No manager';
+    byManager.set(key, [...(byManager.get(key) ?? []), t]);
+  }
+  const groups = [...byManager]
+    .sort(([a], [b]) => Number(a === 'No manager') - Number(b === 'No manager'))
+    .map(([manager, list]) => ({ title: `${manager} · ${[...new Set(list.map((t) => t.line))].join(', ')}`, teams: list }));
+  return mine.length ? [{ title: 'My teams', teams: mine }, ...groups] : groups;
+}
 
 export function useAssignTeam() {
   const qc = useQueryClient();
