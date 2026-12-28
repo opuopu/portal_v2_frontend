@@ -306,7 +306,7 @@ describe('Activity (T-210)', () => {
     expect(groupByDay(rows, now).map((g) => [g.label, g.rows.length])).toEqual([['Today', 2], ['Yesterday', 1]]);
     expect(activityLine({ type: 'WORK_ITEM_NEW', payload: { actorName: 'Nadia', kind: 'CLIENT_MESSAGE' } })).toEqual({ who: 'Nadia', what: 'sent a client message' });
     expect(activityLine({ type: 'ISSUE_STATUS_CHANGED', payload: { actorName: 'Imran', status: 'WIP' } })).toEqual({ who: 'Imran', what: 'moved an issue to in progress' });
-    expect(activityLine({ type: 'MEETING_REMINDER', payload: { text: 'Meeting in 30 minutes · Harbor' } })).toEqual({ who: 'Portal', what: 'reminds you: meeting in 30 minutes' });
+    expect(activityLine({ type: 'MEETING_REMINDER', payload: { text: 'Meeting in 30 minutes · Harbor' } })).toEqual({ who: 'STA PORTAL', what: 'reminds you: meeting in 30 minutes' });
   });
 
   it('lists rows with project, preview, unread dot and muted icon; filters ask the server; a click marks read and opens the item', async () => {
@@ -406,7 +406,7 @@ describe('settings and manifest (T-211)', () => {
   it('the manifest names the app Portal with icons and the brand theme colour', async () => {
     const { default: manifest } = await import('../src/app/manifest');
     const m = manifest();
-    expect(m).toMatchObject({ name: 'Portal', short_name: 'Portal', display: 'standalone', theme_color: '#1b3f14' });
+    expect(m).toMatchObject({ name: 'STA PORTAL', short_name: 'STA PORTAL', display: 'standalone', theme_color: '#1b3f14' });
     expect(m.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512', '512x512']);
     const fs = await import('fs');
     const path = await import('path');
@@ -508,7 +508,7 @@ describe('Activity rows and system notices (T-218)', () => {
     }
     const { noticeHref } = await import('../src/lib/realtime/work-notice');
     const open = { type: 'ISSUES_OPEN', payload: { text: "20 issues are open and 10 in WIP. Don't forget to close them." } };
-    expect(activityLine(open)).toEqual({ who: 'Portal', what: open.payload.text });
+    expect(activityLine(open)).toEqual({ who: 'STA PORTAL', what: open.payload.text });
     expect(activityKind('ISSUES_OPEN')).toBe('issue');
     expect(noticeHref(open)).toBe('/issues');
     expect(activityLine({ type: 'PROJECT_TEAM_CHANGED', payload: {} })).toEqual({ who: 'KAM sheet', what: 'assigned a new project to your team' });

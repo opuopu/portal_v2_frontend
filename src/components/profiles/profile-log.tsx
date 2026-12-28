@@ -40,7 +40,7 @@ export function ProfileLog({ teamId }: { teamId?: string }) {
                 <span className="font-medium">{r.name ?? 'A profile'}</span> {logAction(r)}
               </span>
               <span className="text-xs text-ink-2">
-                {r.actorName ?? 'Portal'}, {formatDateTime(r.createdAt)}
+                {r.actorName ?? 'STA PORTAL'}, {formatDateTime(r.createdAt)}
               </span>
             </li>
           ))}

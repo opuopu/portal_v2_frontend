@@ -6,8 +6,8 @@ const THEME_COLOR = '#1b3f14';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Portal',
-    short_name: 'Portal',
+    name: 'STA PORTAL',
+    short_name: 'STA PORTAL',
     description: 'Team portal',
     id: '/',
     start_url: '/activity',

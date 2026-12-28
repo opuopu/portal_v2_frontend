@@ -13,7 +13,7 @@ export function LoginScreen() {
             <span className="absolute top-0 left-0 h-5 w-5 rounded-full bg-[var(--flow-end)]" />
             <span className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-amber" />
           </span>
-          Portal
+          STA PORTAL
         </p>
         <div>
           <h1 className="mb-6 text-[28px] leading-[1.12] font-semibold text-side-active md:mb-11 md:text-[clamp(32px,4vw,52px)]">Every order, in the right hands.</h1>

@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="flex items-center gap-2.5 px-2.5 pb-[22px] text-[17px] font-semibold text-side-active">
           <Logo />
-          Portal
+          STA PORTAL
         </div>
         {loading ? <div className="flex-1" /> : <MainMenu role={role} onNavigate={close} />}
         <div className="mt-3.5 flex items-center gap-[7px] border-t border-side-line px-1 pt-3.5">
