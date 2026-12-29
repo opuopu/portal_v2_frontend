@@ -16,6 +16,7 @@ import {
   groupsPath,
   heldByMark,
   heldLineText,
+  holderTipText,
   nothingFoundText,
   nowHoldText,
   searchError,
@@ -280,11 +281,8 @@ export function AskSalesDialog({ client, onClose, onDone }: { client: string; on
   );
 }
 
-/**
- * The one line at the top of a team project the person does not hold. Sales members of the profile's team get
- * Take over (with a confirm) or, when nobody holds it, Take profile. Posting stays possible.
- */
-export function HeldByLine({ projectId, initial, notify }: { projectId: string; initial: Holding | null | undefined; notify: Notify }) {
+/** The live holder of a project's Sales profile, and taking it over. */
+function useHeldBy(projectId: string, initial: Holding | null | undefined, notify: Notify, onError?: (text: string) => void) {
   const qc = useQueryClient();
   const { takeOver } = useShiftActions();
   const [confirm, setConfirm] = useState(false);
@@ -300,9 +298,8 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
     retry: false,
   });
   const h = q.data;
-  if (!h || h.youHold) return null;
-
   const run = () => {
+    if (!h) return;
     setError('');
     takeOver.mutate(h.profileId, {
       onSuccess: () => {
@@ -314,9 +311,21 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
       onError: (e) => {
         setConfirm(false);
         setError(shiftError(e));
+        onError?.(shiftError(e));
       },
     });
   };
+
+  return { h, run, confirm, setConfirm, error, pending: takeOver.isPending };
+}
+
+/**
+ * The one line at the top of a team project the person does not hold. Sales members of the profile's team get
+ * Take over (with a confirm) or, when nobody holds it, Take profile. Posting stays possible.
+ */
+export function HeldByLine({ projectId, initial, notify }: { projectId: string; initial: Holding | null | undefined; notify: Notify }) {
+  const { h, run, confirm, setConfirm, error, pending } = useHeldBy(projectId, initial, notify);
+  if (!h || h.youHold) return null;
 
   return (
     <div className="shrink-0 border-b border-line bg-brand-soft px-5 py-2 text-sm text-ink">
@@ -325,12 +334,12 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
           {heldLineText(h)}
         </p>
         {h.holder && h.canTakeOver && (
-          <Button type="button" variant="outline" size="sm" disabled={takeOver.isPending} onClick={() => setConfirm(true)}>
+          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => setConfirm(true)}>
             {SEARCH_TEXT.takeOver}
           </Button>
         )}
         {!h.holder && h.canTakeProfile && (
-          <Button type="button" variant="outline" size="sm" disabled={takeOver.isPending} onClick={run}>
+          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={run}>
             {SEARCH_TEXT.takeProfile}
           </Button>
         )}
@@ -347,7 +356,55 @@ export function HeldByLine({ projectId, initial, notify }: { projectId: string; 
             <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
               Cancel
             </Button>
-            <Button type="button" disabled={takeOver.isPending} onClick={run}>
+            <Button type="button" disabled={pending} onClick={run}>
+              {SEARCH_TEXT.takeOver}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The chat header's form of the line above: a small pill with the holder. It stays on my own profile too. Take over
+ * and Take profile sit beside it for those who may.
+ */
+export function HolderPill({ projectId, initial, notify }: { projectId: string; initial: Holding | null | undefined; notify: Notify }) {
+  const { h, run, confirm, setConfirm, pending } = useHeldBy(projectId, initial, notify, (text) => notify({ text, error: true }));
+  if (!h) return null;
+  const tip = holderTipText(h);
+  const action = !h.youHold && (h.holder ? h.canTakeOver : h.canTakeProfile);
+  return (
+    <div data-holder-pill className="ml-auto flex min-w-0 items-center justify-end gap-2 max-[700px]:order-last max-[700px]:basis-full">
+      <span
+        role="status"
+        title={tip}
+        aria-label={tip}
+        className={cn('inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px]', h.holder ? 'border-done-tint bg-brand-soft text-ink' : 'border-line bg-subtle text-ink-2')}
+      >
+        <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-done ring-2 ring-done-tint' : 'bg-[var(--nobody-line)]')} />
+        {h.holder ? (
+          <span className="truncate">
+            Sales · <b className="font-semibold">{h.holder.name}</b>
+          </span>
+        ) : (
+          <span className="truncate">No holder</span>
+        )}
+      </span>
+      {action && (
+        <Button size="sm" variant="ghost" className="shrink-0 max-[700px]:h-10" disabled={pending} onClick={() => (h.holder ? setConfirm(true) : run())}>
+          {pending ? 'Taking…' : h.holder ? SEARCH_TEXT.takeOver : SEARCH_TEXT.takeProfile}
+        </Button>
+      )}
+      {confirm && h.holder && (
+        <Dialog title={takeOverTitle(h.profileName)} onClose={() => setConfirm(false)}>
+          <p className="text-sm text-ink-2">{takeOverBody(h.holder.name)}</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={pending} onClick={run}>
               {SEARCH_TEXT.takeOver}
             </Button>
           </div>

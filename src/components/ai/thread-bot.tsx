@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bot, Copy, CornerDownLeft, ImageUp, Send, X } from 'lucide-react';
+import { AlignLeft, ArrowRightToLine, Bot, Check, CheckCheck, Copy, ImageUp, Link as LinkIcon, RotateCw, Send, UserCheck, X } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
+import { AI_UI_ON } from '@/lib/ai/ai-ui';
 import { aiVisible, useAiResult, useAiStatus, type AiRunStart } from '@/lib/ai/ai';
 import { PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
 import { prepareFiles } from '@/lib/files/prepare';
@@ -51,6 +52,14 @@ export function quickQuestions(o: { side: BotSide; canWrite: boolean; clientUpda
       feature: CLIENT_UPDATE_FEATURE,
       draft: true,
     });
+  if (o.side === 'SALES' && o.clientUpdates)
+    list.push({
+      id: 'CALM',
+      label: 'Calm a worried client',
+      feature: CLIENT_UPDATE_FEATURE,
+      input: { mode: 'calm' },
+      draft: true,
+    });
   list.push(t('HANDOVER', 'Write a handover note', true), t('DEADLINE_RISK', 'Is the deadline at risk?'), t('MEETINGS', 'Meeting recap'), t('DELIVERY_CHECK', 'Ready to deliver?'));
   if (o.side === 'OPERATION' && o.lead && o.currentOrderId)
     list.push({
@@ -75,6 +84,7 @@ type Msg =
       id: number;
       who: 'bot';
       feature: string;
+      input?: Record<string, unknown>;
       resultId: string | null;
       error?: string;
       draft?: boolean;
@@ -131,7 +141,7 @@ export function ThreadBot({
     if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight });
   }, [msgs, open]);
 
-  if (side === null || !aiVisible(status.data)) return null;
+  if (!AI_UI_ON || side === null || !aiVisible(status.data)) return null;
   const paused = status.data?.reason === 'CAPPED';
   const quick = quickQuestions({
     side,
@@ -143,14 +153,14 @@ export function ThreadBot({
   const firstName = user?.name?.split(' ')[0];
 
   const push = (m: NewMsg) => setMsgs((xs) => [...xs, { ...m, id: next.current++ } as Msg]);
-  const start = async (feature: string, input: unknown, draft = false) => {
+  const start = async (feature: string, input?: Record<string, unknown>, draft = false) => {
     setBusy(true);
     try {
       const r = await api.request<AiRunStart>('/ai/runs', {
         method: 'POST',
         body: { feature, projectId, ...(input ? { input } : {}) },
       });
-      push({ who: 'bot', feature, resultId: r.resultId, draft });
+      push({ who: 'bot', feature, input, resultId: r.resultId, draft });
     } catch (e) {
       push({
         who: 'bot',
@@ -241,11 +251,14 @@ export function ThreadBot({
             </button>
           </header>
 
-          <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-surface px-3 py-3">
+          <div ref={list} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto bg-surface p-3">
             <BotBubble>
               <p>
-                Hi{firstName ? ` ${firstName}` : ''}! I read this thread and can summarise it, list what is open, and draft updates and handover notes. I only draft: you check it
-                and send it.
+                Hi{firstName ? ` ${firstName}` : ''}! I read this project and can{' '}
+                {side === 'SALES' && clientUpdates
+                  ? 'summarise it, list what is open, draft a client update and help calm a worried client.'
+                  : 'summarise it, list what is open and draft updates and handover notes.'}{' '}
+                I only draft: you check it and send it.
               </p>
             </BotBubble>
             {msgs.map((m) =>
@@ -264,6 +277,8 @@ export function ThreadBot({
                   projectId={projectId}
                   projectKey={projectKey}
                   canWrite={canWrite}
+                  locked={busy || paused}
+                  onRerun={(input) => void start(m.feature, input, m.draft)}
                   onUseDraft={
                     onUseDraft
                       ? (t) => {
@@ -298,14 +313,7 @@ export function ThreadBot({
                     </button>
                   ))}
                 </div>
-                <input
-                  ref={file}
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  aria-label="Delivered screenshot"
-                  onChange={(e) => void upload(e.target.files?.[0])}
-                />
+                <input ref={file} type="file" accept="image/*" className="sr-only" aria-label="Delivered screenshot" onChange={(e) => void upload(e.target.files?.[0])} />
                 <form
                   className="flex items-center gap-2"
                   onSubmit={(e) => {
@@ -376,49 +384,131 @@ export function ThreadBot({
   );
 }
 
-function BotBubble({ children, label }: { children: React.ReactNode; label?: string }) {
+const BUBBLE = 'min-w-0 rounded-[16px] rounded-bl-[6px] bg-paper px-3 py-2.5 text-sm leading-[1.55] break-words text-ink shadow-card';
+
+function BotBubble({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-end gap-2">
-      <span aria-hidden className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-dark-bg text-dark-text">
-        <Bot className="h-4 w-4" />
-      </span>
-      <div className="max-w-[85%] min-w-0 rounded-2xl rounded-bl-md bg-paper px-3 py-2 text-sm break-words text-ink shadow-card" data-ai-draft={label ? '' : undefined}>
-        {label && <p className="mb-1 text-xs font-medium text-ink-2">{label}</p>}
-        {children}
-      </div>
+    <div className="max-w-[92%]">
+      <div className={BUBBLE}>{children}</div>
     </div>
   );
 }
 
 function Typing() {
   return (
-    <BotBubble>
-      <span role="status" aria-label="Writing" className="inline-flex gap-1 py-1">
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink-2" style={{ animationDelay: `${i * 150}ms` }} />
-        ))}
-      </span>
-    </BotBubble>
+    <div role="status" aria-label="Writing" className="inline-flex gap-2 rounded-[16px] bg-paper px-3.5 py-3.5 shadow-card">
+      {[0, 1, 2].map((i) => (
+        <span key={i} aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink-2" style={{ animationDelay: `${i * 150}ms` }} />
+      ))}
+    </div>
   );
 }
 
 const cut = (s: string, n = 120) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+// What the model wrote that is not in the sources: shown as a chip the sender must fill in.
+const MARKER = /(\[(?:date|price|feature)\?\])/;
+
+function Chip({ children }: { children: string }) {
+  return <mark className="rounded bg-chip-warn-bg px-1 text-chip-warn-ink">{children}</mark>;
+}
+
+function Marked({ text }: { text: string }) {
+  return <p className="whitespace-pre-wrap">{text.split(MARKER).map((part, i) => (i % 2 ? <Chip key={i}>{part}</Chip> : part))}</p>;
+}
+
+function MarkerNote({ text }: { text: string }) {
+  const found = [...new Set(text.split(MARKER).filter((_, i) => i % 2))];
+  if (!found.length) return null;
+  return (
+    <p className="text-[11px] text-ink-2">
+      {found.map((m) => (
+        <span key={m}>
+          <Chip>{m}</Chip>{' '}
+        </span>
+      ))}
+      = not in the project. Fill {found.length > 1 ? 'them' : 'it'} in before sending.
+    </p>
+  );
+}
+
+function IconAction({ label, icon: Icon, onClick, disabled }: { label: string; icon: typeof Copy; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-paper text-[var(--chip-plain-ink)] hover:bg-subtle disabled:opacity-50 sm:h-[30px] sm:w-[30px]"
+    >
+      <Icon aria-hidden className="h-[15px] w-[15px]" />
+    </button>
+  );
+}
+
+/** "Daily log · 28 Dec" */
+function sourceText({ label, at }: { label: string; at: string | null }) {
+  const d = at ? new Date(at) : null;
+  return d && !Number.isNaN(d.getTime()) ? `${label} · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : label;
+}
+
+/** An answer that quotes messages: the paragraph, then a small "N messages" link that shows them. */
+function Answer({ answer, ids, projectId, projectKey }: { answer: string; ids: string[]; projectId: string; projectKey: readonly unknown[] }) {
+  const qc = useQueryClient();
+  const [show, setShow] = useState(false);
+  const items = qc.getQueryData<ProjectView>(projectKey as never)?.items ?? [];
+  return (
+    <div className="max-w-[92%]">
+      <div className={BUBBLE}>
+        <Marked text={answer} />
+      </div>
+      {ids.length > 0 && (
+        <button type="button" aria-expanded={show} onClick={() => setShow((v) => !v)} className="mt-1.5 inline-flex min-h-10 items-center gap-1 text-[11px] text-brand sm:min-h-0">
+          <LinkIcon aria-hidden className="h-3 w-3" />
+          <span className="underline underline-offset-2">{ids.length === 1 ? '1 message' : `${ids.length} messages`}</span>
+        </button>
+      )}
+      {show && (
+        <ul className="mt-1.5 space-y-1">
+          {ids.map((id) => {
+            const item = items.find((i) => i.id.toLowerCase() === id);
+            return (
+              <li key={id} className="rounded-lg bg-paper px-2 py-1 text-xs shadow-card">
+                <Link href={`/my-work?project=${projectId}&item=${id}`} className="text-brand underline underline-offset-2">
+                  {item ? `“${cut(item.body)}”` : 'Open message'}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-1.5 empty:hidden">
+        <MarkerNote text={answer} />
+      </div>
+    </div>
+  );
+}
 
 function BotReply({
   msg,
   projectId,
   projectKey,
   canWrite,
+  locked,
+  onRerun,
   onUseDraft,
 }: {
   msg: Extract<Msg, { who: 'bot' }>;
   projectId: string;
   projectKey: readonly unknown[];
   canWrite: boolean;
+  locked: boolean;
+  onRerun: (input?: Record<string, unknown>) => void;
   onUseDraft?: (text: string) => void;
 }) {
   const qc = useQueryClient();
-  const res = useAiResult<ClientUpdateView & { result: ProofView }>(msg.resultId);
+  const res = useAiResult<ClientUpdateView & { result: ProofView; source?: { label: string; at: string | null } }>(msg.resultId);
   const [copied, setCopied] = useState(false);
   const [marked, setMarked] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   if (msg.error)
@@ -459,7 +549,7 @@ function BotReply({
   if (msg.feature === DELIVERY_PROOF_FEATURE && r.result) {
     const p = r.result;
     return (
-      <BotBubble label={r.label}>
+      <BotBubble>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
           <dt className="text-ink-2">Delivered</dt>
           <dd>{proofWord(p.delivered)}</dd>
@@ -475,29 +565,9 @@ function BotReply({
   }
 
   const text = typeof r.text === 'string' ? r.text : '';
-  if (msg.feature === ASK_FEATURE) {
-    const { answer, ids } = parseAnswer(text);
-    const items = qc.getQueryData<ProjectView>(projectKey as never)?.items ?? [];
-    return (
-      <BotBubble label={r.label}>
-        <p className="whitespace-pre-wrap">{answer}</p>
-        {ids.length > 0 && (
-          <ul className="mt-1.5 space-y-1">
-            {ids.map((id) => {
-              const item = items.find((i) => i.id.toLowerCase() === id);
-              return (
-                <li key={id} className="rounded-lg bg-subtle px-2 py-1 text-xs">
-                  <Link href={`/my-work?project=${projectId}&item=${id}`} className="text-brand underline underline-offset-2">
-                    {item ? `“${cut(item.body)}”` : 'Open message'}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </BotBubble>
-    );
-  }
+  // Ask answers, and quick answers that quote messages.
+  const parsed = msg.draft ? null : parseAnswer(text);
+  if (parsed && (msg.feature === ASK_FEATURE || parsed.ids.length > 0)) return <Answer {...parsed} projectId={projectId} projectKey={projectKey} />;
 
   const copy = async () => {
     try {
@@ -521,46 +591,42 @@ function BotReply({
   };
   const isClient = msg.feature === CLIENT_UPDATE_FEATURE;
   return (
-    <BotBubble label={r.label}>
-      <p className="whitespace-pre-wrap">{text}</p>
-      {isClient && (r.flagged?.dates || r.flagged?.prices) ? (
-        <p className="mt-1.5 text-xs text-ink-2">Some dates or prices were removed because the work log does not show them. Check before you send.</p>
-      ) : null}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs font-medium hover:bg-subtle"
-        >
-          <Copy aria-hidden className="h-3.5 w-3.5" />
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-        {msg.draft && !isClient && canWrite && onUseDraft && (
-          <button
-            type="button"
-            onClick={() => onUseDraft(text)}
-            className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-xs font-medium text-white hover:bg-brand-pressed"
-          >
-            <CornerDownLeft aria-hidden className="h-3.5 w-3.5" />
-            Use in reply
-          </button>
-        )}
-        {isClient && (
-          <button
-            type="button"
-            disabled={marked === 'busy' || marked === 'done'}
-            onClick={() => void markUpdated()}
-            className="inline-flex items-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-medium text-white hover:bg-brand-pressed disabled:opacity-50"
-          >
-            {marked === 'done' ? 'Marked client updated' : 'Mark client updated'}
-          </button>
+    <>
+      <div className="max-w-[92%]">
+        <div className={BUBBLE}>
+          <Marked text={text} />
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <IconAction label={copied ? 'Copied' : 'Copy'} icon={copied ? Check : Copy} onClick={() => void copy()} />
+          {msg.draft && (
+            <>
+              {canWrite && onUseDraft && <IconAction label="Use in reply" icon={ArrowRightToLine} onClick={() => onUseDraft(text)} />}
+              <IconAction label="Make shorter" icon={AlignLeft} disabled={locked} onClick={() => onRerun({ ...msg.input, style: 'shorter' })} />
+              <IconAction label="Write again" icon={RotateCw} disabled={locked} onClick={() => onRerun(msg.input)} />
+            </>
+          )}
+          {isClient && (
+            <IconAction
+              label={marked === 'done' ? 'Marked as client updated' : 'Mark client as updated'}
+              icon={marked === 'done' ? CheckCheck : UserCheck}
+              disabled={marked === 'busy' || marked === 'done'}
+              onClick={() => void markUpdated()}
+            />
+          )}
+          {r.source && (
+            <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-ink-2">
+              <LinkIcon aria-hidden className="h-3 w-3" />
+              {sourceText(r.source)}
+            </span>
+          )}
+        </div>
+        {marked === 'failed' && (
+          <p role="alert" className="mt-1 text-xs text-chip-danger-ink">
+            Couldn&apos;t save. Try again.
+          </p>
         )}
       </div>
-      {marked === 'failed' && (
-        <p role="alert" className="mt-1 text-xs text-chip-danger-ink">
-          Couldn&apos;t save. Try again.
-        </p>
-      )}
-    </BotBubble>
+      <MarkerNote text={text} />
+    </>
   );
 }

@@ -7,6 +7,8 @@ export const DEEP_LINKS: RegExp[] = [
   new RegExp(`^/chat/${UUID}$`, 'i'),
   new RegExp(`^/my-work\\?project=${UUID}(&item=${UUID})?$`, 'i'),
   /^\/my-work(\?tab=meetings)?$/,
+  // A meeting's summary popup on the project's order page.
+  new RegExp(`^/my-work\\?project=${UUID}&meetingSummary=${UUID}$`, 'i'),
   new RegExp(`^/meetings(\\?meeting=${UUID})?$`, 'i'),
   new RegExp(`^/issues(\\?projectId=${UUID}(&issue=${UUID})?|\\?issue=${UUID})?$`, 'i'),
   /^\/activity$/,
