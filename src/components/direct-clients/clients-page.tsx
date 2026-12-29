@@ -55,7 +55,7 @@ function Clients({ me }: { me: DcMe }) {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const clients = useClients(query);
-  const filters = useClientFilters(admin);
+  const filters = useClientFilters(admin || salesLeader || opsManager);
   const salesTeams = useSalesTeams();
 
   // Search waits for a pause in typing.
@@ -108,13 +108,9 @@ function Clients({ me }: { me: DcMe }) {
         <div className="w-full sm:w-80">
           <SearchInput aria-label="Search client or project" placeholder="Search client or project" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch('')} />
         </div>
-        {admin && (
-          <>
-            <Filter label="Ops Manager" value={query.opsManagerId} options={filters.data?.opsManagers} onChange={(opsManagerId) => change({ opsManagerId })} />
-            <Filter label="Ops team" value={query.teamId} options={filters.data?.teams} onChange={(teamId) => change({ teamId })} />
-            <Filter label="Sales team" value={query.salesTeamId} options={filters.data?.salesTeams} onChange={(salesTeamId) => change({ salesTeamId })} />
-          </>
-        )}
+        {admin && <Filter label="Ops Manager" value={query.opsManagerId} options={filters.data?.opsManagers} onChange={(opsManagerId) => change({ opsManagerId })} />}
+        {(admin || salesLeader || opsManager) && <Filter label="Ops team" value={query.teamId} options={filters.data?.teams} onChange={(teamId) => change({ teamId })} />}
+        {(admin || salesLeader) && <Filter label="Sales team" value={query.salesTeamId} options={filters.data?.salesTeams} onChange={(salesTeamId) => change({ salesTeamId })} />}
         {(admin || salesLeader) && (
           <FilterPills
             label="Which clients"
