@@ -21,7 +21,7 @@ vi.mock('../src/lib/api', () => ({
     request: async (path: string, opts: { method?: string; body?: Record<string, unknown> } = {}) => {
       s.calls.push({ path, method: opts.method ?? 'GET', body: opts.body });
       if (path === '/direct-clients/me') return s.me;
-      if (path.startsWith('/direct-clients/chats')) return { items: [{ clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'Hello there', mine: false, at: new Date().toISOString() }, unread: 2, waiting: true, archived: false }], nextCursor: null };
+      if (path.startsWith('/direct-clients/chats')) return { items: [{ clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'Hello there', mine: false, author: 'David', at: new Date().toISOString() }, unread: 2, waiting: true, archived: false }], nextCursor: null };
       if (path === '/direct-clients/c1/chat') return s.header;
       if (path.startsWith('/direct-clients/c1/messages?')) return { items: [message('1'), message('2', { direction: 'OUT', mine: true, author: 'Raju · Code Crafters', body: 'Staging link', sendStatus: 'FAILED', failReason: 'WhatsApp did not accept it' })], nextCursor: null };
       if (path === '/direct-clients/c1/read') return { unread: 0 };
@@ -72,7 +72,7 @@ describe('Direct Clients chats', () => {
     await screen.findByText('Staging link');
     act(() => bus.emit({ type: 'dc.status', clientId: 'c1', messageId: '2', sendStatus: 'DELIVERED', failReason: null }));
     await waitFor(() => expect(screen.queryByText(/^Not sent/)).toBeNull());
-    act(() => bus.emit({ type: 'dc.message', clientId: 'c1', message: message('3', { body: 'One more thing' }), chat: { clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'One more thing', mine: false, at: new Date().toISOString() }, unread: 1, waiting: true, archived: false } }));
+    act(() => bus.emit({ type: 'dc.message', clientId: 'c1', message: message('3', { body: 'One more thing' }), chat: { clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'One more thing', mine: false, author: 'David', at: new Date().toISOString() }, unread: 1, waiting: true, archived: false } }));
     await waitFor(() => expect(screen.getAllByText('One more thing').length).toBe(2));
   });
 

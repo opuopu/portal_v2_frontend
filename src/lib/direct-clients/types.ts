@@ -58,7 +58,7 @@ export type DcMessage = {
 
 export type DcChatItem = {
   clientId: string; title: string /* client name, or project name when hidden */; subtitle: string /* project, or "Direct client · Team" */;
-  lastMessage: { body: string | null; mine: boolean; at: string } | null;
+  lastMessage: { body: string | null; mine: boolean; author: string /* "Client" or client name, "Sumon (Operation)", "Auto reply" */; at: string } | null;
   unread: number; waiting: boolean; archived: boolean;
 };
 

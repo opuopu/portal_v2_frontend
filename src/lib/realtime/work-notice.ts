@@ -10,6 +10,12 @@ const str = (p: Payload, k: string): string | null => (typeof p[k] === 'string' 
 /** The page a notification opens: the exact My Work item, meeting, issue, the chat message, or My Work. */
 export function noticeHref(n: Pick<AppNotification, 'type' | 'payload'>): string {
   const p = payloadOf(n);
+  // ADR 0140: Direct Clients notices open the chat; an unassigned client opens its client page.
+  if (n.type.startsWith('dc.')) {
+    const client = str(p, 'clientId');
+    if (!client) return '/direct-clients/chats';
+    return n.type === 'dc.unassigned_client' ? `/direct-clients/clients/${client}` : `/direct-clients/chats?client=${client}`;
+  }
   if (n.type === 'CHAT_MENTION') {
     const c = str(p, 'conversationId');
     const m = str(p, 'messageId');

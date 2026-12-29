@@ -20,6 +20,15 @@ const FILTERS: { value: DcFilter; label: string }[] = [
 ];
 const chip = 'inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-[3px] focus-visible:outline-amber min-[1100px]:h-8';
 
+/** "You: …" or who wrote it. Beside a client's own name the Chats screen leaves the name out (design 02). */
+function preview(c: DcChatItem, member: boolean): string {
+  const m = c.lastMessage;
+  if (!m) return 'No messages yet';
+  const body = m.body ?? 'Message deleted';
+  if (m.mine) return `You: ${body}`;
+  return !member && (m.author === 'Client' || m.author === c.title) ? body : `${m.author}: ${body}`;
+}
+
 function Item({ c, open, member }: { c: DcChatItem; open: boolean; member: boolean }) {
   return (
     <li className="border-b border-line">
@@ -40,7 +49,7 @@ function Item({ c, open, member }: { c: DcChatItem; open: boolean; member: boole
           <span className="block truncate text-xs text-ink-2">{c.subtitle}</span>
           <span className="flex items-center gap-2">
             <span className={cn('min-w-0 flex-1 truncate text-[13px]', c.unread > 0 ? 'text-ink' : 'text-ink-2')}>
-              {c.lastMessage ? `${c.lastMessage.mine ? 'You: ' : ''}${c.lastMessage.body ?? 'Message deleted'}` : 'No messages yet'}
+              {preview(c, member)}
             </span>
             {c.unread > 0 && (
               <span aria-label={`${c.unread} unread`} className={cn('min-w-[21px] shrink-0 rounded-full px-1.5 py-px text-center text-xs font-semibold', member ? 'bg-amber text-amber-ink' : 'bg-primary text-primary-foreground')}>
