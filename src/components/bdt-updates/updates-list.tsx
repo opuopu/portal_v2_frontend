@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, Plus, Send, Trash2 } from 'lucide-react';
+import { Download, ExternalLink, Plus, Send, Trash2 } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
@@ -23,6 +23,7 @@ import {
   useDeleteBdtUpdate,
   useMarkBdtSent,
   type BdtFile,
+  type BdtLink,
   type BdtKind,
   type BdtListFilter,
   type BdtListStatus,
@@ -146,6 +147,25 @@ function FileRow({ f }: { f: BdtFile }) {
   );
 }
 
+/** ADR 0133: one titled link; opens in a new tab. */
+function LinkRow({ l }: { l: BdtLink }) {
+  return (
+    <li className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-line px-3">
+      <span className="min-w-0 truncate text-sm">{l.title}</span>
+      <a
+        href={l.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Open ${l.title}`}
+        title={l.url}
+        className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-md text-pine hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber"
+      >
+        <ExternalLink aria-hidden className="h-5 w-5" strokeWidth={1.8} />
+      </a>
+    </li>
+  );
+}
+
 /** The light grey log: who sent it to whom, then who marked it, with the proof. */
 function UpdateLog({ u }: { u: BdtUpdate }) {
   const done = u.kind === 'DELIVERY' ? 'Marked delivered' : 'Marked sent';
@@ -246,6 +266,16 @@ export function UpdatePopup({ u: first, view, onClose }: { u: BdtUpdate; view: U
               <ul aria-label="Files" className="grid gap-1.5">
                 {files.map((f) => (
                   <FileRow key={f.key} f={f} />
+                ))}
+              </ul>
+            </div>
+          )}
+          {(u.links ?? []).length > 0 && (
+            <div className="grid gap-1.5">
+              <span className="text-xs text-ink-2">Links</span>
+              <ul aria-label="Links" className="grid gap-1.5">
+                {(u.links ?? []).map((l, i) => (
+                  <LinkRow key={`${i}-${l.url}`} l={l} />
                 ))}
               </ul>
             </div>
