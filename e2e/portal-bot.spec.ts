@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { AI_UI_ON } from '../src/lib/ai/ai-ui';
+
+// The buttons are hidden until the AI and Zoom keys are set (src/lib/ai/ai-ui.ts).
+test.skip(!AI_UI_ON, 'Portal AI buttons are off');
 
 // Portal Bot (ADR 0078): the open bot with a client update answer, at desktop and phone sizes. Natural demo data only;
 // every API call is answered here.

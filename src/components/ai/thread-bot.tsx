@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlignLeft, ArrowRightToLine, Bot, Check, CheckCheck, Copy, ImageUp, Link as LinkIcon, RotateCw, Send, UserCheck, X } from 'lucide-react';
 import { ApiError, api } from '@/lib/api';
+import { AI_UI_ON } from '@/lib/ai/ai-ui';
 import { aiVisible, useAiResult, useAiStatus, type AiRunStart } from '@/lib/ai/ai';
 import { PROOF_TYPES, PROOF_TYPE_TEXT, UPLOAD_FAILED_TEXT, checkFile, putFile, type UploadTicket } from '@/lib/ai/upload';
 import { prepareFiles } from '@/lib/files/prepare';
@@ -140,7 +141,7 @@ export function ThreadBot({
     if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight });
   }, [msgs, open]);
 
-  if (side === null || !aiVisible(status.data)) return null;
+  if (!AI_UI_ON || side === null || !aiVisible(status.data)) return null;
   const paused = status.data?.reason === 'CAPPED';
   const quick = quickQuestions({
     side,

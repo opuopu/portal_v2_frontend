@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // or put in the reply box, never sent by the bot. Hidden for Viewers and while AI is off.
 
 const request = vi.fn();
+vi.mock('../src/lib/ai/ai-ui', () => ({ AI_UI_ON: true }));
 vi.mock('../src/lib/api', () => ({
   ApiError: class ApiError extends Error {
     constructor(

@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { AI_UI_ON } from '../src/lib/ai/ai-ui';
+
+// The buttons are hidden until the AI and Zoom keys are set (src/lib/ai/ai-ui.ts).
+test.skip(!AI_UI_ON, 'Portal AI buttons are off');
 
 // The Meetings tab of the order panel and the Meeting summary popup (screens 06-12 of the design): no link → adding →
 // summarising → failed, retry → done → popup with and without red flags. Every API call is answered here.

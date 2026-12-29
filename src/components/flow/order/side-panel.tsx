@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock } from 'lucide-react';
+import { MeetingRecordingPanel } from '@/components/ai/meeting-recording';
 import { MeetingSummaryPopup, PastMeeting } from '@/components/ai/meeting-summary';
 import { Tabs } from '@/components/flow/parts';
 import { Pager } from '@/components/pager';
@@ -13,6 +14,7 @@ import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { CancelMeetingDialog, MeetingForm } from '@/components/work/work-dialogs';
 import { FullLog } from '@/components/work/work-history';
 import { OrdersSection } from '@/components/work/work-orders';
+import { AI_UI_ON } from '@/lib/ai/ai-ui';
 import { api } from '@/lib/api';
 import type { OrderPage } from '@/lib/flow/types';
 import type { PageMeta } from '@/lib/ops/types';
@@ -74,7 +76,7 @@ export function SidePanel({ fill, ...p }: SidePanelProps & { fill: boolean }) {
         {tab === 'details' && <Details {...p} />}
         {tab === 'activity' && <FullLog projectId={order.projectId} lastEventId={view.lastEventId} />}
       </div>
-      {summaryId && <MeetingSummaryPopup key={summaryId} meetingId={summaryId} onClose={closeSummary} />}
+      {AI_UI_ON && summaryId && <MeetingSummaryPopup key={summaryId} meetingId={summaryId} onClose={closeSummary} />}
     </aside>
   );
 }
@@ -200,7 +202,14 @@ function ProjectMeetings({ projectId, notify, onSummary }: { projectId: string; 
           )}
         </div>
       )}
-      {!upcoming && <PastMeeting meeting={m} onSummary={onSummary} />}
+      {!upcoming &&
+        (AI_UI_ON ? (
+          <PastMeeting meeting={m} onSummary={onSummary} />
+        ) : (
+          <div className="[&>div]:mt-2">
+            <MeetingRecordingPanel meetingId={m.id} recordingLink={m.recordingLink} canSetRecordingLink={m.canSetRecordingLink} />
+          </div>
+        ))}
     </li>
   );
   return (
