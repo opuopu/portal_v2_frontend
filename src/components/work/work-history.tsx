@@ -55,12 +55,12 @@ const useSideName = () => {
   return (side: Side): string => (side === 'OPERATION' ? ops : SIDE_NAME[side]);
 };
 
-/** The sender's first name in their side's colour, then the side in grey. */
+/** The sender's full name in their side's colour, then the side in grey. */
 function SenderName({ item }: { item: Item }) {
   const sideName = useSideName();
   return (
-    <p className={cn('text-xs leading-[1.4] font-medium', NAME_INK[item.fromSide])}>
-      {firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {sideName(item.fromSide)}</span>
+    <p className={cn('text-xs leading-[1.4] font-medium [overflow-wrap:anywhere]', NAME_INK[item.fromSide])}>
+      {item.createdBy?.fullName?.trim() || firstName(item.createdBy)} <span className="font-normal text-bubble-meta">· {sideName(item.fromSide)}</span>
     </p>
   );
 }
