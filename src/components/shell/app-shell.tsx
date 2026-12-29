@@ -29,9 +29,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const logOut = () => (onShift ? setAskLogout(true) : void logout());
   // The order page, Messages and chat use the whole window; they place their own edges.
   const path = usePathname() ?? '';
-  const wide = path.startsWith('/chat') || path.startsWith('/orders/') || path === '/messages';
+  const wide = path.startsWith('/chat') || path.startsWith('/orders/') || path === '/messages' || path === '/direct-clients/chats';
   // Messages has its own search and the bell beside its title, so on a wide screen it goes without the top bar.
-  const ownBar = path === '/messages';
+  // ADR 0140: the Direct Clients chats are laid out the same way.
+  const ownBar = path === '/messages' || path === '/direct-clients/chats';
 
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);

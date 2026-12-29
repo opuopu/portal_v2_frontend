@@ -1,0 +1,265 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { Paperclip, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/controls';
+import { Skeleton } from '@/components/ui/feedback';
+import { Input } from '@/components/ui/input';
+import { refusalFor, sendMessage, sendTemplate, uploadDcFile, useDcLimits, useDcTemplates, type DcUpload } from '@/lib/direct-clients/chat-api';
+import type { DcChatHeader, DcMessage, WaTemplate } from '@/lib/direct-clients/types';
+import { fillTemplate, newKey } from './format';
+
+const reason = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+type Props = {
+  header: DcChatHeader;
+  replyTo: DcMessage | null;
+  onCancelReply: () => void;
+  onSent: (m: DcMessage) => void;
+  /** A send was refused: the window may have closed. */
+  onRefused: () => void;
+};
+
+/** Free text and files while the 24-hour window is open. */
+export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: Props) {
+  const limits = useDcLimits();
+  const [text, setText] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  // Kept until the message is accepted, so a second try never sends it twice.
+  const key = useRef('');
+  const uploaded = useRef(new Map<File, DcUpload>());
+  const max = limits.data?.textMax ?? 4096;
+  const changed = () => {
+    key.current = '';
+  };
+
+  const add = (picked: File[]) => {
+    if (!limits.data) return;
+    const refused = picked.map((f) => refusalFor(f, limits.data)).find(Boolean);
+    setError(refused ?? '');
+    changed();
+    setFiles((have) => [...have, ...picked.filter((f) => !refusalFor(f, limits.data))]);
+  };
+
+  const send = async () => {
+    const body = text.trim();
+    if (busy || (!body && files.length === 0)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const attachments: DcUpload[] = [];
+      for (const file of files) {
+        const done = uploaded.current.get(file) ?? (await uploadDcFile(header.clientId, file));
+        uploaded.current.set(file, done);
+        attachments.push(done);
+      }
+      key.current ||= newKey();
+      const message = await sendMessage(header.clientId, { clientKey: key.current, body: body || undefined, replyToId: replyTo?.id, attachments: attachments.length ? attachments : undefined });
+      changed();
+      uploaded.current.clear();
+      setText('');
+      setFiles([]);
+      onCancelReply();
+      onSent(message);
+    } catch (e) {
+      setError(reason(e, 'The message was not sent. Try again.'));
+      onRefused();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-ink-2">Replies go to the client from the official Sparktech number. The client never sees who wrote them.</p>
+      {replyTo && (
+        <div className="flex items-center gap-2 rounded-md border-l-[3px] border-theirs bg-subtle pl-2">
+          <p className="min-w-0 flex-1 truncate text-xs text-ink-2">
+            <b className="text-theirs-text">{replyTo.author}</b>
+            {` · ${replyTo.body ?? 'File'}`}
+          </p>
+          <button type="button" aria-label="Cancel reply" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-paper focus-visible:outline-[3px] focus-visible:outline-amber" onClick={() => (changed(), onCancelReply())}>
+            <X aria-hidden className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {files.length > 0 && (
+        <ul aria-label="Files to send" className="flex flex-wrap gap-2">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex max-w-full items-center rounded-md border border-line pl-3">
+              <span className="max-w-[220px] truncate text-xs">{f.name}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${f.name}`}
+                disabled={busy}
+                className="grid h-10 w-10 shrink-0 place-items-center text-ink-2 focus-visible:outline-[3px] focus-visible:outline-amber"
+                onClick={() => {
+                  changed();
+                  setFiles((have) => have.filter((x) => x !== f));
+                }}
+              >
+                <X aria-hidden className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(error || limits.isError) && (
+        <p role="alert" className="text-xs text-late-text">
+          {error || 'Files cannot be attached right now. Reload the page to try again.'}
+        </p>
+      )}
+      <div className="flex items-end gap-2">
+        <button
+          type="button"
+          aria-label="Attach files"
+          title="Attach files"
+          disabled={busy || !limits.data}
+          onClick={() => picker.current?.click()}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-line bg-paper text-ink-2 hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber disabled:opacity-50"
+        >
+          <Paperclip aria-hidden className="h-4 w-4" />
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          className="hidden"
+          accept={limits.data?.files.map((f) => f.mime).join(',')}
+          onChange={(e) => {
+            add(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
+        <textarea
+          aria-label="Message to the client"
+          placeholder="Write a message to the client"
+          rows={2}
+          maxLength={max}
+          value={text}
+          onChange={(e) => {
+            changed();
+            setText(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+        />
+        <Button type="button" disabled={busy || (!text.trim() && files.length === 0)} onClick={() => void send()}>
+          {busy ? 'Sending…' : 'Send'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const prefill = (t: WaTemplate, header: DcChatHeader): Record<string, string> =>
+  Object.fromEntries(t.variables.map((v) => [v, /project/i.test(v) ? (header.subline.split(' · ')[0] ?? '') : /name/i.test(v) ? header.title : '']));
+
+/** Outside the window only an approved template goes out. */
+export function TemplateComposer({ header, who, onSent, onRefused }: { header: DcChatHeader; who: string; onSent: (m: DcMessage) => void; onRefused: () => void }) {
+  const templates = useDcTemplates(true);
+  const [picked, setPicked] = useState('');
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const key = useRef('');
+  const list = templates.data ?? [];
+  const template = list.find((t) => t.id === picked) ?? list[0];
+  const values = template ? { ...prefill(template, header), ...typed } : {};
+  const ready = Boolean(template) && template!.variables.every((v) => values[v]?.trim());
+
+  const send = async () => {
+    if (!template || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      key.current ||= newKey();
+      const message = await sendTemplate(header.clientId, { clientKey: key.current, templateId: template.id, variables: values });
+      key.current = '';
+      setTyped({});
+      onSent(message);
+    } catch (e) {
+      setError(reason(e, 'The template was not sent. Try again.'));
+      onRefused();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-h-[50dvh] space-y-3 overflow-y-auto">
+      <p className="rounded-lg bg-mine-tint px-3 py-2 text-[13px] text-mine-text">
+        {`${who} ${header.windowClosesAt ? "hasn't written in 24 hours" : "hasn't written yet"}, so WhatsApp accepts only an approved template. When they reply, you can write freely again.`}
+      </p>
+      {templates.isPending ? (
+        <Skeleton className="h-11" />
+      ) : templates.isError ? (
+        <p role="alert" className="text-sm text-late-text">
+          The templates could not be loaded.{' '}
+          <button type="button" className="h-10 px-2 font-medium underline" onClick={() => void templates.refetch()}>
+            Retry
+          </button>
+        </p>
+      ) : !template ? (
+        <p className="text-sm text-ink-2">There is no approved template yet. Ask the Super Admin to sync templates.</p>
+      ) : (
+        <>
+          <label className="block space-y-1 text-[13px] font-medium">
+            <span>Template</span>
+            <Select
+              className="w-full"
+              value={template.id}
+              onChange={(e) => {
+                key.current = '';
+                setTyped({});
+                setPicked(e.target.value);
+              }}
+            >
+              {list.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {template.variables.map((v) => (
+            <label key={v} className="block space-y-1 text-[13px] font-medium">
+              <span>{/^\d+$/.test(v) ? `Value ${v}` : v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
+              <Input
+                value={values[v] ?? ''}
+                maxLength={200}
+                onChange={(e) => {
+                  key.current = '';
+                  setTyped((t) => ({ ...t, [v]: e.target.value }));
+                }}
+              />
+            </label>
+          ))}
+          <div className="space-y-1">
+            <p className="text-[13px] font-medium">Message the client will get</p>
+            <p aria-label="Preview" className="min-h-16 rounded-md border border-line bg-paper px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {fillTemplate(template, values)}
+            </p>
+          </div>
+          {error && (
+            <p role="alert" className="text-xs text-late-text">
+              {error}
+            </p>
+          )}
+          <Button type="button" disabled={!ready || busy} onClick={() => void send()}>
+            {busy ? 'Sending…' : 'Send template'}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}

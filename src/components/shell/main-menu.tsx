@@ -1,10 +1,12 @@
 'use client';
 
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageCircle, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useAccess } from '@/lib/auth/access';
+import { CHATS_HREF, useDcMe, useDcUnreadLive, type DcMe } from '@/lib/direct-clients/chat-api';
 import { useOverview } from '@/lib/flow/api';
 import type { FlowRole } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
@@ -62,11 +64,56 @@ function MenuItem({ href, label, icon: Icon, active, count = 0, countLabel, onNa
   );
 }
 
+/** ADR 0140: the Direct Clients group, or for Operations members one item with its own unread count. */
+function DirectClients({ me, pathname, onNavigate }: { me: DcMe; pathname: string; onNavigate?: () => void }) {
+  const { nav, unread } = me;
+  const at = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const badge = { count: unread, countLabel: `${unread} unread from direct clients` };
+  if (nav.topLevelTab) return <MenuItem label="Direct Clients" href={CHATS_HREF} icon={MessageCircle} active={at(CHATS_HREF)} onNavigate={onNavigate} {...badge} />;
+  const items = [
+    { on: nav.chats, label: 'Chats', href: CHATS_HREF },
+    { on: nav.clients, label: 'Clients', href: '/direct-clients/clients' },
+    { on: nav.automation, label: 'Automation', href: '/direct-clients/automation' },
+    { on: nav.access, label: 'Access', href: '/direct-clients/access' },
+  ].filter((i) => i.on);
+  if (items.length === 0) return null;
+  return (
+    <>
+      <p id="direct-clients-menu" className="flex min-h-[42px] items-center gap-[11px] rounded-md bg-side-box px-3 text-sm font-medium text-side-active">
+        <MessageCircle aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px] shrink-0" />
+        Direct Clients
+      </p>
+      <ul aria-labelledby="direct-clients-menu" className="mt-1 ml-5 grid gap-[3px] border-l border-side-line pl-2">
+        {items.map((i) => (
+          <li key={i.href}>
+            <Link
+              href={i.href}
+              onClick={onNavigate}
+              aria-current={at(i.href) ? 'page' : undefined}
+              className={cn('flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium focus-visible:outline-[3px] focus-visible:outline-amber', at(i.href) ? 'bg-side-active text-pine' : 'text-side-text hover:bg-side-box hover:text-side-active')}
+            >
+              <span className="min-w-0 flex-1 truncate">{i.label}</span>
+              {i.href === CHATS_HREF && unread > 0 && (
+                <span aria-label={badge.countLabel} className="min-w-[21px] rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: () => void }) {
   const pathname = usePathname() ?? '';
   const counts = useWorkCounts();
   const access = useAccess();
   const caps = access.data?.capabilities;
+  const direct = useDcMe().data;
+  useDcUnreadLive();
+  const showDirect = Boolean(direct && (direct.nav.topLevelTab || direct.nav.chats || direct.nav.clients || direct.nav.automation || direct.nav.access));
   // ADR 0122: a BDT member with profile access manages profiles too.
   const base = role === 'BDT' && caps?.canManageProfiles ? [...MENU[role], PROFILES] : MENU[role];
   const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...base, PEOPLE] : base;
@@ -85,12 +132,21 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   return (
     <nav aria-label="Main" className="min-h-0 flex-1">
       <ul className="grid content-start gap-[3px]">
-        {entries.map((i) => {
+        {entries.map((i, n) => {
           const count = countOf[i.href];
+          // Right under Messages; for a menu without Messages, at the end.
+          const after = entries.includes(MESSAGES) ? i === MESSAGES : n === entries.length - 1;
           return (
-            <li key={i.href}>
-              <MenuItem {...i} active={pathname === i.href || pathname.startsWith(`${i.href}/`)} count={count?.n} countLabel={count && `${count.n} ${count.words}`} onNavigate={onNavigate} />
-            </li>
+            <Fragment key={i.href}>
+              <li>
+                <MenuItem {...i} active={pathname === i.href || pathname.startsWith(`${i.href}/`)} count={count?.n} countLabel={count && `${count.n} ${count.words}`} onNavigate={onNavigate} />
+              </li>
+              {showDirect && after && direct && (
+                <li>
+                  <DirectClients me={direct} pathname={pathname} onNavigate={onNavigate} />
+                </li>
+              )}
+            </Fragment>
           );
         })}
       </ul>
