@@ -117,6 +117,8 @@ export const POSITION_LABEL: Record<Position, string> = { HEAD: 'Head', DEPUTY: 
 export const errorText = (e: unknown): string => {
   if (e instanceof ApiError) {
     if (e.status === 403) return 'You are not allowed to do this. Ask your Head or an admin.';
+    // A refused field says why (for example, ADR 0137's official email rule), not just "Validation Error".
+    if (e.status === 400 && e.errorSources[0]?.message) return e.errorSources[0].message;
     if (e.status === 409 || e.status === 400) return e.message;
     // ADR 0122: a message that already says what to do (the KAM sheet check) stays as it is.
     if (/Try again\.$/.test(e.message)) return e.message;
