@@ -546,9 +546,10 @@ export function ItemBubble({
   // T-380: the other side's answer is the chip on the bubble. Who pressed what and when, resolves and QC are in the Full log.
   const reply = replyOf(events);
   const proof = sentProofOf(events);
-  // ADR 0103: Sent is a log line under the message, with its proof one click away; the other answers are the chip.
+  // ADR 0103: Sent is a log line under the message, with its proof one click away. Every answer, Sent too, is also
+  // the chip in the bubble's corner, so "Sent · <name>" shows on the message itself.
   const sentLine = reply?.how === 'SENT_TO_CLIENT' ? reply : null;
-  const chip = sentLine ? null : reply;
+  const chip = reply;
   const hasStatus = item.status !== null;
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
