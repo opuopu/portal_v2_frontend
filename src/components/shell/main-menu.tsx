@@ -1,9 +1,9 @@
 'use client';
 
-import { Fragment } from 'react';
+import { Fragment, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageCircle, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronDown, CircleAlert, ClipboardCheck, Clock, LayoutDashboard, MessageCircle, MessageSquare, Package, Send, Settings, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useWorkCounts } from '@/components/notifications/unread';
 import { useAccess } from '@/lib/auth/access';
 import { CHATS_HREF, useDcMe, useDcUnreadLive, type DcMe } from '@/lib/direct-clients/chat-api';
@@ -77,31 +77,68 @@ function DirectClients({ me, pathname, onNavigate }: { me: DcMe; pathname: strin
     { on: nav.access, label: 'Access', href: '/direct-clients/access' },
   ].filter((i) => i.on);
   if (items.length === 0) return null;
+  const inside = pathname.startsWith('/direct-clients');
+  // The key resets a click made inside or outside Direct Clients when the person crosses that line.
+  return <DirectClientsGroup key={inside ? 'in' : 'out'} items={items} unread={unread} badgeLabel={badge.countLabel} inside={inside} at={at} onNavigate={onNavigate} />;
+}
+
+const DC_OPEN_KEY = 'dc-menu-open';
+const subscribeStorage = (onChange: () => void) => {
+  window.addEventListener('storage', onChange);
+  return () => window.removeEventListener('storage', onChange);
+};
+
+/** Opens and closes like a folder; open on a Direct Clients page, otherwise as the person last left it. */
+function DirectClientsGroup({ items, unread, badgeLabel, inside, at, onNavigate }: { items: { label: string; href: string }[]; unread: number; badgeLabel: string; inside: boolean; at: (href: string) => boolean; onNavigate?: () => void }) {
+  const stored = useSyncExternalStore(subscribeStorage, () => window.localStorage.getItem(DC_OPEN_KEY) === '1', () => false);
+  const [clicked, setClicked] = useState<boolean | null>(null);
+  const open = clicked ?? (inside || stored);
+  const toggle = () => {
+    window.localStorage.setItem(DC_OPEN_KEY, open ? '0' : '1');
+    setClicked(!open);
+  };
   return (
     <>
-      <p id="direct-clients-menu" className="flex min-h-[42px] items-center gap-[11px] rounded-md bg-side-box px-3 text-sm font-medium text-side-active">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls="direct-clients-menu"
+        className={cn(
+          'flex min-h-[42px] w-full items-center gap-[11px] rounded-md px-3 text-left text-sm font-medium focus-visible:outline-[3px] focus-visible:outline-amber',
+          inside || open ? 'bg-side-box text-side-active' : 'text-side-text hover:bg-side-box hover:text-side-active',
+        )}
+      >
         <MessageCircle aria-hidden strokeWidth={1.8} className="h-[18px] w-[18px] shrink-0" />
-        Direct Clients
-      </p>
-      <ul aria-labelledby="direct-clients-menu" className="mt-1 ml-5 grid gap-[3px] border-l border-side-line pl-2">
-        {items.map((i) => (
-          <li key={i.href}>
-            <Link
-              href={i.href}
-              onClick={onNavigate}
-              aria-current={at(i.href) ? 'page' : undefined}
-              className={cn('flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium focus-visible:outline-[3px] focus-visible:outline-amber', at(i.href) ? 'bg-side-active text-pine' : 'text-side-text hover:bg-side-box hover:text-side-active')}
-            >
-              <span className="min-w-0 flex-1 truncate">{i.label}</span>
-              {i.href === CHATS_HREF && unread > 0 && (
-                <span aria-label={badge.countLabel} className="min-w-[21px] rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
+        <span className="min-w-0 flex-1 truncate">Direct Clients</span>
+        {!open && unread > 0 && (
+          <span aria-label={badgeLabel} className="min-w-[21px] rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+        <ChevronDown aria-hidden strokeWidth={1.8} className={cn('h-4 w-4 shrink-0 transition-transform duration-150', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <ul id="direct-clients-menu" aria-label="Direct Clients" className="mt-1 ml-5 grid gap-[3px] border-l border-side-line pl-2">
+          {items.map((i) => (
+            <li key={i.href}>
+              <Link
+                href={i.href}
+                onClick={onNavigate}
+                aria-current={at(i.href) ? 'page' : undefined}
+                className={cn('flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium focus-visible:outline-[3px] focus-visible:outline-amber', at(i.href) ? 'bg-side-active text-pine' : 'text-side-text hover:bg-side-box hover:text-side-active')}
+              >
+                <span className="min-w-0 flex-1 truncate">{i.label}</span>
+                {i.href === CHATS_HREF && unread > 0 && (
+                  <span aria-label={badgeLabel} className="min-w-[21px] rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
