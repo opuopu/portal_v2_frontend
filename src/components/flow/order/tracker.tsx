@@ -14,7 +14,7 @@ import type { OrderPage, TaskDraft } from '@/lib/flow/types';
 import { lastTaskDay, toDayInput } from '@/lib/ops/desk';
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
-import { ChecklistEditor } from './checklist-editor';
+import { ChecklistEditor, TaskText } from './checklist-editor';
 import { sayError } from './order-files';
 
 const H = 'mb-2 text-sm font-semibold text-ink';
@@ -85,7 +85,7 @@ function AddTask({ order, parts, onClose }: { order: OrderPage; parts: string[];
           <option key={p} value={p} />
         ))}
       </datalist>
-      <Input value={task} maxLength={200} placeholder="Task" aria-label="Task" onChange={(e) => setTask(e.target.value)} />
+      <TaskText value={task} label="Task" onChange={setTask} />
       <DatePicker label="Update date" value={day} max={last || undefined} onChange={setDay} />
       {error && (
         <p role="alert" className="text-sm text-late">
@@ -222,7 +222,7 @@ export function Tracker({ order, waiting }: { order: OrderPage; /** New orders t
                           <span aria-hidden className={cn('grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2 transition-colors', t.doneAt ? 'border-leaf bg-leaf text-card' : 'border-[var(--field-line)] bg-card group-hover:border-leaf')}>
                             {t.doneAt && <Check strokeWidth={3} className="h-3 w-3" />}
                           </span>
-                          <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', t.doneAt && 'text-ink-2 line-through')}>{t.task}</span>
+                          <span className={cn('min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]', t.doneAt && 'text-ink-2 line-through')}>{t.task}</span>
                           {day && !t.doneAt && <span className={cn('shrink-0 text-[12.5px]', today && day < today ? 'font-medium text-late' : 'text-ink-2')}>{niceDay(dayOf(day))}</span>}
                         </button>
                         {list.canEdit && (
