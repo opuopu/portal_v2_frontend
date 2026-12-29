@@ -684,9 +684,10 @@ describe('whose turn (T-333)', () => {
     // T-380: Noted, Resolved and Sent to client leave no grey line under the bubble; they are in the Full log.
     expect(screen.queryByText('Noted by Rafi')).toBeNull();
     expect(document.querySelector('[data-mark]')).toBeNull();
-    // ADR 0103: Sent is a log line under the message, not a chip; with no proof there is nothing to open.
-    const chip = document.querySelector('[data-reply="SENT_TO_CLIENT"]');
-    expect(chip?.textContent).toMatch(/^Sent by Rina, /);
+    // ADR 0103: Sent is a log line under the message, and also the chip in the corner; with no proof there is nothing to open.
+    const line = document.querySelector('div[data-reply="SENT_TO_CLIENT"]');
+    expect(line?.textContent).toMatch(/^Sent by Rina, /);
+    expect(document.querySelector('span[data-reply="SENT_TO_CLIENT"]')?.textContent).toBe('Sent · Rina');
     expect(screen.queryByRole('button', { name: 'View proof' })).toBeNull();
     expect(screen.queryByText('Resolved by Rafi')).toBeNull();
     expect(screen.queryByText(/marked it|took over|ticket opened|Ticket closed/)).toBeNull();
@@ -721,7 +722,7 @@ describe('whose turn (T-333)', () => {
     const old = sent('image/png', 'sent.png') as unknown as { meta: { proof: object } }[];
     old[0].meta.proof = { ...old[0].meta.proof, removed: true };
     show(old as never);
-    expect(document.querySelector('[data-reply="SENT_TO_CLIENT"]')?.textContent).toMatch(/ · No longer kept$/);
+    expect(document.querySelector('div[data-reply="SENT_TO_CLIENT"]')?.textContent).toMatch(/ · No longer kept$/);
     expect(screen.queryByRole('button', { name: 'View proof' })).toBeNull();
   });
 
