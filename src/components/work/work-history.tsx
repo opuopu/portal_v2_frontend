@@ -344,11 +344,16 @@ export function Avatar({
   );
 }
 
+/**
+ * A link for showing a picture here. The server's link lasts 2 minutes, so it is kept for less than that; a click
+ * never reuses it but asks for a fresh one (an old link opened "Access Denied" at the file store).
+ */
 export function useDownloadUrl(key: string) {
   return useQuery({
     queryKey: ['file-url', key],
     queryFn: () => api.request<{ url: string }>(`/files/download-url?key=${encodeURIComponent(key)}`).then((r) => r.url),
-    staleTime: 4 * 60_000,
+    staleTime: 90_000,
+    gcTime: 100_000,
   });
 }
 
@@ -393,7 +398,7 @@ function Attachment({ a }: { a: AttachmentT }) {
   return (
     <button
       type="button"
-      onClick={() => (q.data ? window.open(q.data, '_blank', 'noopener') : void openAttachment(a.key))}
+      onClick={() => void openAttachment(a.key)}
       className="w-[220px] max-w-full overflow-hidden rounded-lg bg-paper shadow-card text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
       <span className="flex min-h-[110px] items-center justify-center bg-surface text-ink-3">

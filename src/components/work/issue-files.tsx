@@ -146,7 +146,7 @@ function Thumb({ file }: { file: IssueFile }) {
       type="button"
       title={file.name}
       aria-label={`Open ${file.name}`}
-      onClick={() => (image && q.data ? window.open(q.data, '_blank', 'noopener') : void openAttachment(file.key))}
+      onClick={() => void openAttachment(file.key)}
       className="flex h-24 w-24 flex-col overflow-hidden rounded-lg bg-paper text-left shadow-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
       <span className="flex min-h-0 flex-1 items-center justify-center bg-surface text-ink-3">
