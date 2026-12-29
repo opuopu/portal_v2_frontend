@@ -146,23 +146,22 @@ const serve = () =>
   });
 
 describe('Settings: teams and people', () => {
-  it('a team name opens its members with the add action; Operation keeps the KAM names column', async () => {
+  it('a team name opens its members with the add action; there is no KAM names column (team names match the sheet)', async () => {
     serve();
     h.search = 'tab=teams';
     wrap(<SettingsPage />);
-    expect(await screen.findByRole('columnheader', { name: 'KAM names' })).toBeTruthy();
-    expect(screen.getByText('dsg 1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Design Team 1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Design Team 1' }));
+    expect(screen.queryByRole('columnheader', { name: 'KAM names' })).toBeNull();
+    expect(screen.queryByPlaceholderText('Add a KAM name')).toBeNull();
     expect(await screen.findByText('Sam Member')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add member' })).toBeTruthy();
   });
 
-  it('the Sales switch is kept in the address; Sales teams have several leaders and no KAM names', async () => {
+  it('the Sales switch is kept in the address; Sales teams have several leaders', async () => {
     serve();
     h.search = 'tab=teams';
     const first = wrap(<SettingsPage />);
-    await screen.findByRole('columnheader', { name: 'KAM names' });
-    fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sales' }));
     expect(h.replace).toHaveBeenCalledWith('/settings?tab=teams&side=sales');
     first.unmount();
     h.search = 'tab=teams&side=sales';
