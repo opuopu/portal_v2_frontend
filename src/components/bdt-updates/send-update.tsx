@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { PackageCheck, Send, MessageSquareText } from 'lucide-react';
+import { PackageCheck, Plus, Send, MessageSquareText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,61 @@ import { uploadProof } from '@/lib/work/proof';
 const TYPING_MS = 250;
 const FIELD = 'grid gap-1.5 text-sm font-medium';
 const NO_RECIPIENT = 'This profile has no holder or team leader yet.';
+const MAX_LINKS = 10;
+const WEB_LINK = /^https?:\/\/[^\s/?#]+\.\S+$/i;
+
+type LinkDraft = { id: number; title: string; url: string };
+
+/** ADR 0133: titled links. The round + adds a row, × removes one; empty rows are left out when sending. */
+function LinksField({ rows, onChange }: { rows: LinkDraft[]; onChange: (rows: LinkDraft[]) => void }) {
+  const set = (id: number, patch: Partial<LinkDraft>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">Links (optional)</span>
+        <button
+          type="button"
+          aria-label="Add a link"
+          title="Add a link"
+          disabled={rows.length >= MAX_LINKS}
+          onClick={() => onChange([...rows, { id: Date.now(), title: '', url: '' }])}
+          className="grid size-8 flex-none place-items-center rounded-full bg-primary text-primary-foreground hover:bg-brand-2 active:bg-brand-pressed disabled:opacity-50"
+        >
+          <Plus className="size-4" aria-hidden strokeWidth={2.5} />
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-[13px] text-ink-2">Add a Google Drive, Dropbox or any https:// link, each with a title.</p>
+      ) : (
+        <ul aria-label="Links" className="grid gap-3 sm:gap-2">
+          {rows.map((r, i) => (
+            <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2rem]">
+              <Input maxLength={80} placeholder="Title, e.g. Logo files" aria-label={`Link ${i + 1} title`} value={r.title} onChange={(e) => set(r.id, { title: e.target.value })} />
+              <Input
+                type="url"
+                maxLength={2000}
+                placeholder="https://"
+                aria-label={`Link ${i + 1}`}
+                className="row-start-2 sm:row-start-auto"
+                value={r.url}
+                onChange={(e) => set(r.id, { url: e.target.value })}
+              />
+              <button
+                type="button"
+                aria-label={`Remove link ${i + 1}`}
+                title="Remove"
+                onClick={() => onChange(rows.filter((x) => x.id !== r.id))}
+                className="row-span-2 grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-[var(--chip-plain)] hover:text-late sm:row-span-1"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /** ADR 0124: WIP (amber) until the Sales person marks it done; then Sent or Delivered (green). */
 export function UpdateStatusChip({ status, kind }: { status: BdtUpdate['status']; kind: BdtUpdate['kind'] }) {
@@ -173,6 +228,7 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
   const [amount, setAmount] = useState('');
   const [message, setMessage] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [links, setLinks] = useState<LinkDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -182,6 +238,8 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
     e.preventDefault();
     setDone(null);
     const money = parseAmount(amount);
+    const filled = links.filter((l) => l.title.trim() || l.url.trim());
+    const badLink = filled.find((l) => !WEB_LINK.test(l.url.trim()));
     const missing = !profile
       ? 'Type the profile name and choose it from the suggestions.'
       : !profile.goesTo
@@ -192,7 +250,9 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
             ? 'Enter the amount as a number, like 120 or 120.50.'
             : !message.trim()
               ? 'Write the message.'
-              : null;
+              : badLink
+                ? `Paste the full link${badLink.title.trim() ? ` for "${badLink.title.trim()}"` : ''}, starting with https://`
+                : null;
     if (missing || !profile || money === 'bad') return setError(missing);
     setError(null);
     setBusy(true);
@@ -206,6 +266,7 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
         amount: money,
         message: message.trim(),
         file: uploaded,
+        links: filled.map((l) => ({ title: l.title.trim() || 'Link', url: l.url.trim() })),
       });
       setDone(`Sent to ${saved.to.name}.`);
       setProfile(null);
@@ -215,6 +276,7 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
       setAmount('');
       setMessage('');
       setFile(null);
+      setLinks([]);
       onSent?.(saved);
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : "Couldn't send. Try again.");
@@ -261,6 +323,7 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
         <span>File (optional)</span>
         <ProofPicker file={file} onChange={setFile} label="File (optional)" />
       </div>
+      <LinksField rows={links} onChange={setLinks} />
       {error && (
         <p role="alert" className="text-sm text-late">
           {error}

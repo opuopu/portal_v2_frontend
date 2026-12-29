@@ -59,7 +59,7 @@ beforeEach(() => {
         data: [
           { ...update, canDelete: true },
           { ...update, id: 'u2', kind: 'UPDATE', status: 'SENT', clientName: 'sent client', orderRef: 'FO2', canDelete: false, sentBy: { id: 'h1', name: 'Nadia' }, sentAt: update.createdAt },
-          { ...update, id: 'u3', status: 'SENT', clientName: 'done client', orderRef: 'FO3', canDelete: false, proof: { key: 'BDT_UPDATE_FILE/h/p.png', name: 'p.png', contentType: 'image/png', size: 1 } },
+          { ...update, id: 'u3', status: 'SENT', clientName: 'done client', orderRef: 'FO3', canDelete: false, links: [{ title: 'Logo files', url: 'https://drive.google.com/drive/folders/abc' }], proof: { key: 'BDT_UPDATE_FILE/h/p.png', name: 'p.png', contentType: 'image/png', size: 1 } },
           { ...update, id: 'u4', clientName: 'their client', orderRef: 'FO4', canDelete: false },
         ],
         meta: { page: 1, limit: 30, total: 4, totalPage: 1 },
@@ -108,11 +108,34 @@ describe('Send update', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Nadia.'));
     expect(request).toHaveBeenCalledWith('/bdt-updates', {
       method: 'POST',
-      body: { kind: 'DELIVERY', profileId: 'pr1', clientName: 'maria', orderRef: 'FO123', amount: 1200.5, message: 'Here is the final logo pack.', file: null },
+      body: { kind: 'DELIVERY', profileId: 'pr1', clientName: 'maria', orderRef: 'FO123', amount: 1200.5, message: 'Here is the final logo pack.', file: null, links: [] },
     });
     expect(upload).not.toHaveBeenCalled();
   });
 
+  it('ADR 0133: the round + adds titled link rows, × removes one, a bad link is caught, empty rows are left out', async () => {
+    wrap(<SendUpdateForm />);
+    fill('Profile', 'shine');
+    fireEvent.click(within(await screen.findByRole('listbox', { name: 'Profiles' })).getAllByRole('option')[0]);
+    fill('Client name', 'maria');
+    fill('Message', 'Logo files are in the folder.');
+    const plus = screen.getByRole('button', { name: 'Add a link' });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    expect(screen.getAllByLabelText(/^Link \d title$/)).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link 3' }));
+    expect(screen.getAllByLabelText(/^Link \d title$/)).toHaveLength(2);
+    fill('Link 1 title', 'Logo files');
+    fill('Link 1', 'drive.google.com/folder');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('alert').textContent).toBe('Paste the full link for "Logo files", starting with https://');
+    fill('Link 1', 'https://drive.google.com/drive/folders/abc');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Nadia.'));
+    expect(request).toHaveBeenCalledWith('/bdt-updates', expect.objectContaining({ body: expect.objectContaining({ links: [{ title: 'Logo files', url: 'https://drive.google.com/drive/folders/abc' }] }) }));
+    expect(screen.queryAllByLabelText(/^Link \d title$/)).toHaveLength(0);
+  });
 });
 
 describe('BDT: the BDT updates list', () => {
@@ -161,6 +184,7 @@ describe('BDT: the BDT updates list', () => {
     expect(dialog.getByText('Delivery · shine_studio · FO3 · $150 · from Bela')).toBeTruthy();
     expect(dialog.getByText('Here is the final logo pack.')).toBeTruthy();
     expect(dialog.getByRole('button', { name: 'Download logo.pdf' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Open Logo files' }).getAttribute('href')).toBe('https://drive.google.com/drive/folders/abc');
     const log = within(dialog.getByRole('list', { name: 'Log' }));
     expect(log.getByText('Delivery sent by Bela (BDT) to Nadia')).toBeTruthy();
     expect(log.getByRole('button', { name: 'Download proof p.png' })).toBeTruthy();

@@ -25,6 +25,8 @@ export type BdtUpdate = {
   file: BdtFile | null;
   /** ADR 0125: every file of the update (today one at most). */
   files?: BdtFile[];
+  /** ADR 0133: titled links (Google Drive, Dropbox…), up to 10. */
+  links?: BdtLink[];
   from: Who;
   to: Who;
   createdAt: string;
@@ -38,7 +40,8 @@ export type BdtUpdate = {
 
 export type BdtProfileHit = { id: string; name: string; team: string | null; holder: Who | null; goesTo: (Who & { via: 'HOLDER' | 'TEAM_HEAD' }) | null };
 export type BdtPageMeta = { page: number; limit: number; total: number; totalPage: number };
-export type SendInput = { kind: BdtKind; profileId: string; clientName: string; orderRef: string; amount: number | null; message: string; file: BdtFile | null };
+export type BdtLink = { title: string; url: string };
+export type SendInput = { kind: BdtKind; profileId: string; clientName: string; orderRef: string; amount: number | null; message: string; file: BdtFile | null; links: BdtLink[] };
 
 export const BDT_UPDATES_KEY = ['bdt-updates'] as const;
 export const BDT_PROFILE_MIN = 2;
