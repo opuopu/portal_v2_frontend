@@ -92,7 +92,7 @@ function AddHelper({ excludeTeamId, taken, onAdd }: { excludeTeamId: string; tak
   const people = useOtherPeople(search.trim(), excludeTeamId, open);
   if (!open) {
     return (
-      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
+      <Button type="button" variant="ghost" className="h-auto min-h-10 max-w-full whitespace-normal px-2 text-left" onClick={() => setOpen(true)}>
         <Plus aria-hidden className="h-4 w-4" />
         Add someone from another team
       </Button>
