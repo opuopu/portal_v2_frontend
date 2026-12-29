@@ -200,7 +200,7 @@ export function AddClientModal({ me, onClose, onAdded }: { me: DcMe; onClose: ()
           {template && (
             <>
               {asked.map((v) => (
-                <Field key={v} label={v.replace(/_/g, ' ')} required htmlFor={`dc-var-${v}`} error={tried && !values[v].trim() ? 'Fill this in.' : ''}>
+                <Field key={v} label={/^\d+$/.test(v) ? `Value ${v}` : v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} required htmlFor={`dc-var-${v}`} error={tried && !values[v].trim() ? 'Fill this in.' : ''}>
                   <Input id={`dc-var-${v}`} value={values[v]} onChange={(e) => setTyped((t) => ({ ...t, [v]: e.target.value }))} />
                 </Field>
               ))}
