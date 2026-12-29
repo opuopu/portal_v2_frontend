@@ -1,5 +1,6 @@
 'use client';
 
+import { profileLabel } from '@/lib/flow/profile-label';
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -205,8 +206,12 @@ export function OrderFrame(p: OrderFrameProps) {
             <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
               {order.client}
             </h1>
-            {/* Sales looks the client up on the marketplace by this name. */}
-            {inbox && side === 'SALES' && <CopyIcon label="Copy client name" onCopy={() => copyText(order.client)} className="-ml-2 mr-0 shrink-0 p-1.5" />}
+            {/* The order's profile after the client, light, so everyone sees whose order it is. Shown only, no copy. */}
+            {inbox && !order.bdt && profileLabel(order.profile) && (
+              <span title={order.profile ?? undefined} className="shrink-0 text-base whitespace-nowrap text-ink-3">
+                – {profileLabel(order.profile)}
+              </span>
+            )}
             {inbox && order.bdt && (
               <p data-bdt-facts className="min-w-0 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
                 <span className="font-medium text-ink">{[order.profile, amount, order.dueAt && `Delivery ${niceDay(order.dueAt)}`].filter(Boolean).join(' · ')}</span>
@@ -214,7 +219,17 @@ export function OrderFrame(p: OrderFrameProps) {
               </p>
             )}
           </div>
-          {inbox && order.bdt ? null : inbox ? order.orderNumber && order.orderNumber !== order.client && <small className="f-small truncate max-[700px]:hidden">{order.orderNumber}</small> : <StatusChip status={order.status} sent={order.sent} />}
+          {inbox && order.bdt ? null : inbox ? (
+            order.orderNumber &&
+            order.orderNumber !== order.client && (
+              <span className="flex min-w-0 items-center max-[700px]:hidden">
+                <small className="f-small truncate">{order.orderNumber}</small>
+                <CopyIcon label="Copy order ID" onCopy={() => copyText(order.orderNumber ?? '')} className="mr-0 shrink-0 p-1.5" />
+              </span>
+            )
+          ) : (
+            <StatusChip status={order.status} sent={order.sent} />
+          )}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {log && (

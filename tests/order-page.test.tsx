@@ -186,19 +186,24 @@ describe('order page', () => {
     expect(screen.queryByText('Ready to start')).toBeNull();
   });
 
-  it('Sales copies the client name at the top of a chat; Operation has no such icon', async () => {
+  it('the chat header shows the profile, light and tidied, and copies the order ID (not the client or profile)', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    world.side = 'SALES';
+    for (const side of ['SALES', 'OPERATION'] as const) {
+      world.side = side;
+      world.order = order({ profile: 'app_cake_fiverr' });
+      open();
+      expect(await screen.findByText('– app cake')).toBeTruthy();
+      expect(screen.getByText('– app cake').getAttribute('title')).toBe('app_cake_fiverr');
+      expect(screen.queryByRole('button', { name: 'Copy client name' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy order ID' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('FO1234567890'));
+      cleanup();
+    }
+    world.order = order({ profile: '' });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy client name' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Bright Dental'));
-    expect(await screen.findByText('Copied')).toBeTruthy();
-    cleanup();
-    world.side = 'OPERATION';
-    open();
-    await pills();
-    expect(screen.queryByRole('button', { name: 'Copy client name' })).toBeNull();
+    await screen.findByRole('button', { name: 'Copy order ID' });
+    expect(screen.queryByText(/^– /)).toBeNull();
   });
 
   it('of a BDT order Sales sees the client, the profile and the amount; BDT also sees its Order ID and can edit', async () => {
