@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { WhatsappTab } from '@/components/direct-clients/whatsapp-tab';
 import { ShiftTimes } from '@/components/settings/shift-times';
 import { DesignationsAdmin } from '@/components/team/designations-admin';
 import { homePath, useFlowRole } from '@/lib/flow/role';
@@ -14,7 +15,7 @@ import { TypesTab } from './settings/types-tab';
 import { UnitsTab } from './settings/units-tab';
 import { WordsTab } from './settings/words-tab';
 
-export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts';
+export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts' | 'whatsapp';
 export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'people', label: 'People' },
   { value: 'lines', label: 'Service lines' },
@@ -24,6 +25,7 @@ export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'words', label: 'Restricted words' },
   { value: 'sheet', label: 'KAM sheet' },
   { value: 'shifts', label: 'Shifts' },
+  { value: 'whatsapp', label: 'WhatsApp' },
 ];
 const isTab = (v: string | null): v is SettingsTab => SETTINGS_TABS.some((t) => t.value === v);
 
@@ -85,6 +87,7 @@ function Settings() {
       {current === 'words' && <WordsTab />}
       {current === 'sheet' && <KamTab />}
       {current === 'shifts' && <ShiftTimes />}
+      {current === 'whatsapp' && <WhatsappTab />}
     </DirtyContext.Provider>
   );
 }
