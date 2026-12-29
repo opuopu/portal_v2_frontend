@@ -213,6 +213,11 @@ export function NotificationsProvider({
           return;
         }
       }
+      // ADR 0140: Direct Clients events have nothing to do with the old chat, so the switch below does not apply.
+      if (isChatEvent(ctx.data) && ctx.data.type.startsWith('dc.')) {
+        bus.emit(ctx.data);
+        return;
+      }
       if (isChatEvent(ctx.data) && ctx.data.type !== 'notification' && ctx.data.type !== SLA_ALERT) {
         // ADR 0052: chat events are ignored while chat is hidden.
         if (!CHAT_ENABLED) return;

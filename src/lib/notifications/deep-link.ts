@@ -11,6 +11,9 @@ export const DEEP_LINKS: RegExp[] = [
   new RegExp(`^/issues(\\?projectId=${UUID}(&issue=${UUID})?|\\?issue=${UUID})?$`, 'i'),
   /^\/activity$/,
   new RegExp(`^/projects(/${UUID})?$`, 'i'),
+  // ADR 0140: a Direct Clients chat, or the client page of an unassigned client.
+  new RegExp(`^/direct-clients/chats\\?client=${UUID}$`, 'i'),
+  new RegExp(`^/direct-clients/clients/${UUID}$`, 'i'),
 ];
 
 export const FALLBACK_LINK = '/activity';
