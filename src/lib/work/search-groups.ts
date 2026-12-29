@@ -61,6 +61,9 @@ export const nothingFoundText = (text: string, who: 'SALES' | 'OPS' | null): str
 
 export const heldLineText = (h: Pick<Holding, 'profileName' | 'holder'>): string =>
   h.holder ? `${h.profileName} is held by ${h.holder.name}. Ops requests go to them.` : `Nobody holds ${h.profileName}. Ops requests go to the Sales Lead.`;
+/** The pill in the chat header: its tooltip and accessible name. */
+export const holderTipText = (h: Pick<Holding, 'profileName' | 'holder'>): string =>
+  h.holder ? `Ops requests go to ${h.holder.name}` : `Nobody holds ${h.profileName}. Ops requests go to the Sales Lead.`;
 export const takeOverTitle = (profile: string): string => `Take over ${profile}?`;
 export const takeOverBody = (name: string): string => `${name} will be told. Their open tickets on this profile move to you.`;
 export const nowHoldText = (profile: string): string => `You now hold ${profile}.`;

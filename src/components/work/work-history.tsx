@@ -9,6 +9,7 @@ import { withParam } from '@/lib/work/paging';
 import { api, ApiError } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
 import { ZoomLogo } from '@/components/ui/zoom-logo';
+import { LinkifiedText } from '@/components/ui/linkified-text';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
@@ -604,14 +605,18 @@ export function ItemBubble({
           {item.qcState === 'FAILED' && (
             <p className="text-xs font-medium text-chip-danger-ink">
               QC failed{item.qcBy ? ` by ${item.qcBy.fullName}` : ''}
-              {item.qcNote ? `: ${item.qcNote}` : ''}
+              {item.qcNote && (
+                <>
+                  : <LinkifiedText text={item.qcNote} />
+                </>
+              )}
             </p>
           )}
           {item.kind === 'DAILY_LOG' && typeof item.progress === 'number' && <ProgressBar value={item.progress} />}
           {item.kind === 'MEETING' && item.meeting && <MeetingCard meeting={item.meeting} />}
           {showBody && (
             <p className={TEXT}>
-              {item.body}
+              <LinkifiedText text={item.body} />
               <span aria-hidden className="inline-block" style={{ width: item.editedAt ? META_ROOM + 44 : META_ROOM }} />
             </p>
           )}
@@ -702,7 +707,7 @@ function QuickBubble({ item, first, actions }: { item: Item; first: boolean; act
         <div className={cn(shape(mine, first), mine ? BUBBLE.mine : BUBBLE.theirs)}>
           {first && !mine && <SenderName item={item} />}
           <p className={TEXT}>
-            {item.body}
+            <LinkifiedText text={item.body} />
             <span aria-hidden className="inline-block" style={{ width: (item.editedAt ? META_ROOM + 44 : META_ROOM) + (menu.length ? 28 : 0) }} />
           </p>
           <div className={cn(META, 'absolute right-3.5 bottom-2.5')}>
