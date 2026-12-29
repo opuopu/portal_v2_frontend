@@ -186,10 +186,13 @@ function ReplyChip({ how, by, at }: { how: ReplyHow; by: string; at: string }) {
     <span
       data-reply={how}
       title={`${r.label} by ${by} · ${clock(at)}`}
-      className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap', r.tone)}
+      className={cn('inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap', r.tone)}
     >
-      {how === 'ACKNOWLEDGED' ? <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" /> : <Check aria-hidden className="h-3 w-3" />}
-      {r.label} · {by.split(' ')[0]}
+      {how === 'ACKNOWLEDGED' ? <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" /> : <Check aria-hidden className="h-3 w-3 shrink-0" />}
+      {/* The full name (a first word such as "Md." says nothing); a very long one is cut, the title has it all. */}
+      <span className="min-w-0 truncate">
+        {r.label} · {by.trim().replace(/\s+/g, ' ')}
+      </span>
     </span>
   );
 }
