@@ -149,17 +149,40 @@ export function useSavePeople(clientId: string) {
   });
 }
 
-export const useAccessRows = (query: { tab: 'sales' | 'operations'; page: number; limit: number; search: string }) =>
+export type AccessTab = 'sales' | 'operations';
+export type AccessRole = 'SALES_LEADER' | 'SALES_MEMBER' | 'OPS_MANAGER' | 'TEAM_LEADER' | 'OPS_MEMBER';
+/** team: a team id, or on Operations 'managers' (Ops Managers only) or 'none' (no team); '' means all. */
+export type AccessFilter = { tab: AccessTab; search: string; team: string; role: AccessRole | '' };
+export type AccessQuery = AccessFilter & { page: number; limit: number };
+export type AccessFilterOptions = { tab: AccessTab; teams: Option[]; groups: { label: string; teams: Option[] }[]; roles: { value: AccessRole; label: string }[] };
+export type AccessEveryone = { total: number; truncated: boolean; items: ({ userId: string; name: string } & AccessFlags)[] };
+
+export const useAccessRows = (query: AccessQuery) =>
   useQuery({
     queryKey: ['dc', 'access', query],
     queryFn: () => api.requestFull<AccessRow[], PageMeta>(`/direct-clients/access?${qs(query)}`),
     placeholderData: keepPreviousData,
   });
 
+export const useAccessFilters = (tab: AccessTab) =>
+  useQuery({ queryKey: ['dc', 'access-filters', tab], queryFn: () => api.request<AccessFilterOptions>(`/direct-clients/access/filters?tab=${tab}`), staleTime: 60_000 });
+
+/** Everyone matching the filter (not one page), for the column header ticks. */
+export const loadAccessEveryone = (filter: AccessFilter) => api.request<AccessEveryone>(`/direct-clients/access/all?${qs(filter)}`);
+
+/** The server takes 500 changes per call, so a big header tick is saved in parts. */
+const ACCESS_BATCH = 500;
+
 export function useSaveAccess() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (changes: ({ userId: string } & AccessFlags)[]) => api.request<{ saved: number }>('/direct-clients/access', { method: 'PUT', body: { changes } }),
+    mutationFn: async (changes: ({ userId: string } & AccessFlags)[]) => {
+      let saved = 0;
+      for (let i = 0; i < changes.length; i += ACCESS_BATCH) {
+        saved += (await api.request<{ saved: number }>('/direct-clients/access', { method: 'PUT', body: { changes: changes.slice(i, i + ACCESS_BATCH) } })).saved;
+      }
+      return { saved };
+    },
     onSuccess: () => refreshClients(qc),
   });
 }
