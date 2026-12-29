@@ -199,7 +199,7 @@ function ProofStep({ u, onBack, onDone }: { u: BdtUpdate; onBack: () => void; on
   };
   return (
     <div role="group" aria-label="Proof" className="grid gap-3.5">
-      <p className="text-[13px] text-ink-2">{[u.clientName, u.orderRef, KIND_LABEL[u.kind]].join(' · ')}</p>
+      <p className="text-[13px] text-ink-2">{[u.clientName, u.orderRef, KIND_LABEL[u.kind]].filter(Boolean).join(' · ')}</p>
       <p className="text-sm">Add a screenshot that it reached the client.</p>
       <ProofPicker file={file} onChange={setFile} />
       {error && (
@@ -270,7 +270,7 @@ export function UpdatePopup({ u: first, view, onClose }: { u: BdtUpdate; view: U
 function DeleteUpdate({ u, onClose, onDone }: { u: BdtUpdate; onClose: () => void; onDone: () => void }) {
   const remove = useDeleteBdtUpdate();
   return (
-    <Dialog title="Delete update" subtitle={`${u.clientName} · ${u.orderRef}`} onClose={onClose}>
+    <Dialog title="Delete update" subtitle={[u.clientName, u.orderRef].filter(Boolean).join(' · ')} onClose={onClose}>
       <div className="space-y-3">
         <p>The update and its file are deleted for everyone. This can&apos;t be undone.</p>
         {remove.isError && (
@@ -355,7 +355,7 @@ export function UpdatesList({ view }: { view: UpdatesView }) {
                     key={u.id}
                     className="go"
                     tabIndex={0}
-                    aria-label={`${KIND_LABEL[u.kind]} for ${u.clientName}, ${u.orderRef}`}
+                    aria-label={[`${KIND_LABEL[u.kind]} for ${u.clientName}`, u.orderRef].filter(Boolean).join(', ')}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
                       setOpen(u);
@@ -371,7 +371,7 @@ export function UpdatesList({ view }: { view: UpdatesView }) {
                     </td>
                     <td className="font-medium">{u.clientName}</td>
                     <td>{u.profile.name}</td>
-                    <td>{u.orderRef}</td>
+                    <td>{u.orderRef || <span className="text-ink-3">None</span>}</td>
                     <td className="whitespace-nowrap">{money(u.amount)}</td>
                     <td>{u.from.name}</td>
                     <td className="whitespace-nowrap text-ink-2">{niceWhen(u.createdAt)}</td>
@@ -381,7 +381,7 @@ export function UpdatesList({ view }: { view: UpdatesView }) {
                         {view === 'bdt' && u.canDelete && u.status === 'OPEN' && (
                           <button
                             type="button"
-                            aria-label={`Delete update ${u.orderRef}`}
+                            aria-label={`Delete update ${u.orderRef || u.clientName}`}
                             title="Delete update"
                             onClick={() => setDeleting(u)}
                             className="inline-grid h-9 w-9 place-items-center rounded-md text-late hover:bg-chip-danger-bg focus-visible:outline-[3px] focus-visible:outline-amber"

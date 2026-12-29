@@ -188,13 +188,11 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
         ? NO_RECIPIENT
         : !clientName.trim()
           ? 'Write the client name.'
-          : !orderRef.trim()
-            ? 'Write the Order ID.'
-            : money === 'bad'
-              ? 'Enter the amount as a number, like 120 or 120.50.'
-              : !message.trim()
-                ? 'Write the message.'
-                : null;
+          : money === 'bad'
+            ? 'Enter the amount as a number, like 120 or 120.50.'
+            : !message.trim()
+              ? 'Write the message.'
+              : null;
     if (missing || !profile || money === 'bad') return setError(missing);
     setError(null);
     setBusy(true);
@@ -241,7 +239,7 @@ export function SendUpdateForm({ onSent, onCancel }: { onSent?: (u: BdtUpdate) =
         </label>
         <label className={FIELD}>
           Order ID
-          <Input maxLength={100} value={orderRef} onChange={(e) => setOrderRef(e.target.value)} />
+          <Input maxLength={100} placeholder="Optional" value={orderRef} onChange={(e) => setOrderRef(e.target.value)} />
         </label>
         <label className={FIELD}>
           Amount ($)

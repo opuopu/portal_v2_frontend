@@ -7,7 +7,7 @@ import { useAddProjectType, useEditProjectType, useProjectTypes, useRemoveProjec
 import type { ProjectType } from '@/lib/flow/types';
 import { errorText } from '@/lib/org/org';
 import { PageError, PageLoading } from '../admin/states';
-import { listToCommas, listToLines, textToList } from '../admin/text';
+import { listToCommas, textToList } from '../admin/text';
 import { useToast } from '../admin/toast';
 import { Box, EmptyState } from '../parts';
 import { SaveBar, useDirty } from './dirty';
@@ -21,18 +21,18 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
   const edit = useEditProjectType();
   const remove = useRemoveProjectType();
   const toast = useToast();
-  const start = { name: type.name, words: listToCommas(type.matchWords), files: listToLines(type.requiredFiles) };
+  const start = { name: type.name, words: listToCommas(type.matchWords) };
   const [v, setV] = useState(start);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const dirty = isNew || v.name !== start.name || v.words !== start.words || v.files !== start.files;
-  useDirty(`type-${type.id || 'new'}`, dirty && (!isNew || v.name !== '' || v.words !== '' || v.files !== ''));
+  const dirty = isNew || v.name !== start.name || v.words !== start.words;
+  useDirty(`type-${type.id || 'new'}`, dirty && (!isNew || v.name !== '' || v.words !== ''));
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
 
   const onSave = () => {
     if (!v.name.trim()) return setError('Give the project type a name.');
     setError('');
-    const body = { name: v.name.trim(), matchWords: textToList(v.words, true), tasks: type.tasks, requiredFiles: textToList(v.files) };
+    const body = { name: v.name.trim(), matchWords: textToList(v.words, true), tasks: type.tasks, requiredFiles: type.requiredFiles };
     const fail = (e: unknown) => setError(errorText(e));
     if (isNew) add.mutate(body, { onSuccess: () => (toast.show('Project type added'), onSaved('')), onError: fail });
     else edit.mutate({ id: type.id, ...body }, { onSuccess: () => toast.show('Project type saved'), onError: fail });
@@ -54,18 +54,6 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
           <Input id="pt-words" placeholder="Words in the KAM service name, with commas" value={v.words} onChange={set('words')} disabled={type.isCommon} />
           {type.isCommon && <p className="text-xs text-ink-3">This is the common list, used when nothing matches.</p>}
         </div>
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor="pt-files" className="text-sm font-medium">
-          Required files, one per line
-        </label>
-        <textarea
-          id="pt-files"
-          rows={4}
-          className="w-full rounded-md border border-input bg-paper p-3 text-sm focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
-          value={v.files}
-          onChange={set('files')}
-        />
       </div>
       {error && (
         <p role="alert" className="text-sm text-late-text">
@@ -97,7 +85,7 @@ function TypeEditor({ type, onSaved, onGone }: { type: ProjectType; onSaved: (id
   );
 }
 
-/** Project types: what each kind of order is called, which service names it matches and its required files. */
+/** Project types: what each kind of order is called and which service names it matches. Files are optional on every order (ADR 0132). */
 export function TypesTab() {
   const q = useProjectTypes();
   const [picked, setPicked] = useState<string | null>(null);
@@ -116,7 +104,7 @@ export function TypesTab() {
       }
     >
       {types.length === 0 && picked !== 'new' ? (
-        <EmptyState title="No project types yet" text="Add one to say which files an order needs." />
+        <EmptyState title="No project types yet" text="Add one to name a kind of order and the service names it matches." />
       ) : (
         <div className="grid gap-6 md:grid-cols-[220px_1fr]">
           <ul aria-label="Project types" className="flex gap-2 overflow-x-auto md:flex-col">
