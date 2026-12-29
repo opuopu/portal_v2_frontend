@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api', () => ({ api: { request: vi.fn(async () => ({ holding: null })) } }));
 
-import { HolderChip } from '../src/components/work/search-groups';
+import { HolderChip, HolderPill } from '../src/components/work/search-groups';
 
 afterEach(cleanup);
 
@@ -29,5 +29,24 @@ describe('HolderChip', () => {
   it('shows nothing for a project with no Sales profile', () => {
     const { container } = wrap(<HolderChip projectId="p1" initial={null} />);
     expect(container.querySelector('[data-holder-chip]')).toBeNull();
+  });
+});
+
+describe('HolderPill', () => {
+  it('held: names the holder, with where Ops requests go', () => {
+    wrap(<HolderPill projectId="p1" initial={{ ...base, holder: { id: 'u1', name: 'Jubeyar' } }} notify={vi.fn()} />);
+    const pill = screen.getByRole('status');
+    expect(pill.textContent).toBe('Sales · Jubeyar');
+    expect(pill.getAttribute('aria-label')).toBe('Ops requests go to Jubeyar');
+    expect(pill.getAttribute('title')).toBe('Ops requests go to Jubeyar');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('not held: No holder, and Take profile for those who may', () => {
+    wrap(<HolderPill projectId="p1" initial={{ ...base, holder: null, canTakeProfile: true }} notify={vi.fn()} />);
+    const pill = screen.getByRole('status');
+    expect(pill.textContent).toBe('No holder');
+    expect(pill.getAttribute('aria-label')).toBe('Nobody holds app_cake_fiverr. Ops requests go to the Sales Lead.');
+    expect(screen.getByRole('button', { name: 'Take profile' })).toBeTruthy();
   });
 });

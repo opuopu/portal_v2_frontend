@@ -11,7 +11,7 @@ import { AssignDialog, HelperDialog } from '@/components/ops/ops-desk-dialogs';
 import { Button } from '@/components/ui/button';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ThreadTurnLine, TurnButtons } from '@/components/work/ops-header';
-import { HeldByLine } from '@/components/work/search-groups';
+import { HeldByLine, HolderPill } from '@/components/work/search-groups';
 import type { PickerType, QcAction } from '@/components/work/work-composer';
 import { CopyIcon, OpsName, TurnSlot } from '@/components/work/work-history';
 import { api } from '@/lib/api';
@@ -197,12 +197,12 @@ export function OrderFrame(p: OrderFrameProps) {
   return (
     <>
       <header data-order-header className="shrink-0 border-b border-line bg-paper px-5 py-2.5 max-[700px]:px-4">
-        <div className="flex items-center gap-x-3">
+        <div className="flex items-center gap-x-3 max-[700px]:has-[[data-holder-pill]]:flex-wrap">
           <Link href={inbox ? '/messages' : '/orders'} className={cn(HEAD_BTN, '-ml-2 shrink-0 text-link', inbox && 'min-[1100px]:hidden')}>
             <ArrowLeft aria-hidden className="h-4 w-4" />
             <span className="max-[700px]:sr-only">{inbox ? 'Chats' : 'Orders'}</span>
           </Link>
-          <div className={cn('flex min-w-0 items-center gap-x-3', inbox && order.bdt && 'flex-wrap')}>
+          <div className={cn('flex min-w-0 items-center gap-x-3 max-[700px]:flex-1', inbox && order.bdt && 'flex-wrap')}>
             <h1 title={order.client} className="min-w-0 truncate text-xl leading-tight font-semibold">
               {order.client}
             </h1>
@@ -231,7 +231,9 @@ export function OrderFrame(p: OrderFrameProps) {
             <StatusChip status={order.status} sent={order.sent} />
           )}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {/* The chat shows the holder here; the order page has the line under its header. */}
+          {inbox && side === 'SALES' && <HolderPill projectId={projectId} initial={view.holding} notify={notify} />}
+          <div className="ml-auto flex shrink-0 items-center gap-1 min-[700px]:[[data-holder-pill]+&]:ml-0">
             {log && (
               <button type="button" className={HEAD_BTN} onClick={() => p.onLog(false)}>
                 Back to messages
@@ -292,7 +294,7 @@ export function OrderFrame(p: OrderFrameProps) {
           )}
         </div>
       )}
-      {side === 'SALES' && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
+      {side === 'SALES' && !inbox && <HeldByLine projectId={projectId} initial={view.holding} notify={notify} />}
 
       {inbox ? (
         <div className="flex min-h-0 min-w-0 flex-1">

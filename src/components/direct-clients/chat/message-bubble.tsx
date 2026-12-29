@@ -6,6 +6,7 @@ import { formatSize } from '@/lib/chat/upload';
 import type { DcMessage } from '@/lib/direct-clients/types';
 import { cn } from '@/lib/utils';
 import { clockOf } from './format';
+import { LinkifiedText } from '@/components/ui/linkified-text';
 
 const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Not sent' } as const;
 const action = 'h-10 rounded-md border border-line bg-paper px-3 text-xs text-ink hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber md:h-7';
@@ -112,7 +113,11 @@ export function MessageBubble({ message: m, canReply, retrying, onReply, onRetry
           ) : (
             <>
               <Files items={m.attachments} onOpen={onOpenFile} />
-              {m.body && <p className="text-sm leading-normal whitespace-pre-wrap">{m.body}</p>}
+              {m.body && (
+                <p className="text-sm leading-normal whitespace-pre-wrap">
+                  <LinkifiedText text={m.body} />
+                </p>
+              )}
             </>
           )}
           <p className="text-right text-[11px] text-ink-2">{meta}</p>
