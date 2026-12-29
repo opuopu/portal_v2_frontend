@@ -27,6 +27,8 @@ type Session = {
   login: (identifier: string, password: string) => Promise<void>;
   setFirstPassword: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** ADR 0139: the Super Admin changed their own name; the header and Account page follow at once. */
+  renamed?: (name: string) => void;
 };
 
 const SessionContext = createContext<Session | null>(null);
@@ -111,9 +113,10 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
   // ADR 0114: browser errors carry the person's id only.
   useEffect(() => setSentryUser(user?.id ?? null), [user?.id]);
 
+  const renamed = useCallback((name: string) => setUser((u) => (u ? { ...u, name } : u)), []);
   const value = useMemo<Session>(
-    () => ({ status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout }),
-    [status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout],
+    () => ({ status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout, renamed }),
+    [status, user, mustChangePassword, loggedOut, login, setFirstPassword, logout, renamed],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

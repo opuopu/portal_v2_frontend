@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Field } from '@/components/auth/field';
 import { Switch } from '@/components/ui/controls';
 import { FilterPills, PageHeader } from '@/components/ui/page';
@@ -421,9 +423,51 @@ export function WaitingThreshold({ client }: { client: ApiClient }) {
 
 type AccountTab = 'profile' | 'password' | 'notifications';
 
+/** ADR 0139: the Super Admin changes their own name here (others ask the Super Admin, ADR 0102). */
+function EditOwnName({ client, id, name, onClose, onSaved }: { client: ApiClient; id: string; name: string; onClose: () => void; onSaved: (name: string) => void }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(name);
+  const next = value.trim().replace(/\s+/g, ' ');
+  const save = useMutation({
+    mutationFn: () => client.request(`/users/${id}`, { method: 'PATCH', body: { fullName: next } }),
+    onSuccess: () => {
+      onSaved(next);
+      void queryClient.invalidateQueries();
+      onClose();
+    },
+  });
+  return (
+    <Dialog title="Edit your name" onClose={onClose}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (next && next !== name && !save.isPending) save.mutate();
+        }}
+      >
+        <Input aria-label="Your name" value={value} maxLength={200} autoComplete="off" autoFocus onChange={(e) => setValue(e.target.value)} />
+        {save.isError && (
+          <p role="alert" className="text-sm text-late-text">
+            {save.error instanceof ApiError ? (save.error.errorSources[0]?.message ?? save.error.message) : 'Could not reach the server. Check your connection and try again.'}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!next || next === name || save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
-  const { user } = useSession();
+  const { user, renamed } = useSession();
   const [tab, setTab] = useState<AccountTab>('profile');
+  const [editingName, setEditingName] = useState(false);
   const superAdmin = useAccess().data?.systemRole === 'SUPER_ADMIN';
   const rows: [string, string | null | undefined][] = [
     ['Employee ID', user?.employeeId],
@@ -455,10 +499,16 @@ export function AccountView({ client = defaultApi }: { client?: ApiClient }) {
                 <div key={label} className="flex gap-4">
                   <dt className="w-28 shrink-0 text-ink-2">{label}</dt>
                   <dd className={value ? 'min-w-0 font-medium break-words text-ink' : 'min-w-0 text-ink-2'}>{value || 'Not set'}</dd>
+                  {label === 'Name' && superAdmin && user && (
+                    <button type="button" onClick={() => setEditingName(true)} className="ml-auto shrink-0 text-sm font-medium text-brand hover:underline">
+                      Edit
+                    </button>
+                  )}
                 </div>
               ))}
             </dl>
           </section>
+          {editingName && user && <EditOwnName client={client} id={user.id} name={user.name} onClose={() => setEditingName(false)} onSaved={(n) => renamed?.(n)} />}
           <ProfilePhoto name={user?.name ?? ''} />
           <Privacy client={client} />
           <ChangeEmail client={client} />
