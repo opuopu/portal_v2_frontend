@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MeetingRecordingPanel } from '@/components/ai/meeting-recording';
+import { Clock } from 'lucide-react';
+import { MeetingSummaryPopup, PastMeeting } from '@/components/ai/meeting-summary';
 import { Tabs } from '@/components/flow/parts';
 import { Pager } from '@/components/pager';
 import { Button } from '@/components/ui/button';
@@ -46,6 +48,17 @@ export type SidePanelProps = {
 export function SidePanel({ fill, ...p }: SidePanelProps & { fill: boolean }) {
   const [tab, setTab] = useState<Tab>(p.order.bdt ? 'details' : 'tracker');
   const { order, view } = p;
+  // The summary popup opens from a meeting row, or from a notification with ?meetingSummary=<meetingId>.
+  const linked = useSearchParams()?.get('meetingSummary') ?? null;
+  const [picked, setPicked] = useState<string | null>(null);
+  const summaryId = picked ?? linked;
+  const closeSummary = () => {
+    setPicked(null);
+    if (!linked) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('meetingSummary');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+  };
   return (
     <aside
       aria-label="Order panel"
@@ -57,10 +70,11 @@ export function SidePanel({ fill, ...p }: SidePanelProps & { fill: boolean }) {
       <div role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-[700px]:px-4">
         {tab === 'tracker' && <Tracker key={order.orderId} order={order} waiting={view.mySide === 'SALES' ? (p.orders?.waiting ?? []).map(waitingText) : []} />}
         {tab === 'files' && <OrderFileList orderId={order.orderId} />}
-        {tab === 'meetings' && <ProjectMeetings projectId={order.projectId} notify={p.notify} />}
+        {tab === 'meetings' && <ProjectMeetings projectId={order.projectId} notify={p.notify} onSummary={setPicked} />}
         {tab === 'details' && <Details {...p} />}
         {tab === 'activity' && <FullLog projectId={order.projectId} lastEventId={view.lastEventId} />}
       </div>
+      {summaryId && <MeetingSummaryPopup key={summaryId} meetingId={summaryId} onClose={closeSummary} />}
     </aside>
   );
 }
@@ -123,7 +137,7 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
 
 const MEETINGS_SHOWN = 5;
 
-function ProjectMeetings({ projectId, notify }: { projectId: string; notify: SidePanelProps['notify'] }) {
+function ProjectMeetings({ projectId, notify, onSummary }: { projectId: string; notify: SidePanelProps['notify']; onSummary: (meetingId: string) => void }) {
   const qc = useQueryClient();
   const [changing, setChanging] = useState<{ id: string; how: 'move' | 'cancel' } | null>(null);
   const [pages, setPages] = useState({ upcoming: 1, past: 1 });
@@ -176,8 +190,8 @@ function ProjectMeetings({ projectId, notify }: { projectId: string; notify: Sid
           )}
           {m.canChange && (
             <>
-              <Button type="button" size="sm" variant="outline" onClick={() => setChanging({ id: m.id, how: 'move' })}>
-                Change time
+              <Button type="button" size="sm" variant="outline" aria-label="Change time" title="Change time" className="w-[34px] px-0 max-[700px]:h-10 max-[700px]:w-10" onClick={() => setChanging({ id: m.id, how: 'move' })}>
+                <Clock aria-hidden className="h-[15px] w-[15px]" />
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setChanging({ id: m.id, how: 'cancel' })}>
                 Cancel
@@ -186,11 +200,7 @@ function ProjectMeetings({ projectId, notify }: { projectId: string; notify: Sid
           )}
         </div>
       )}
-      {!upcoming && (
-        <div className="[&>div]:mt-2">
-          <MeetingRecordingPanel meetingId={m.id} recordingLink={m.recordingLink} canSetRecordingLink={m.canSetRecordingLink} />
-        </div>
-      )}
+      {!upcoming && <PastMeeting meeting={m} onSummary={onSummary} />}
     </li>
   );
   return (
