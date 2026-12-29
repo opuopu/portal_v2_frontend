@@ -729,11 +729,11 @@ describe('whose turn (T-333)', () => {
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const ev = (how: string, id: string) => ({ id, itemId: 'i1', type: 'TURN_CLEARED', meta: { how, by: 'Sabbir Khan' }, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;
     const { rerender } = render(<ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[ev('ACKNOWLEDGED', '1')]} mySide="SALES" first actions={actions} />);
-    expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')?.textContent).toBe('Acknowledged · Sabbir');
+    expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')?.textContent).toBe('Acknowledged · Sabbir Khan');
     rerender(
       <ItemBubble item={item({ mine: true, fromSide: 'SALES' })} events={[ev('ACKNOWLEDGED', '1'), ev('DONE', '2'), ev('CLEARED', '3')]} mySide="SALES" first actions={actions} />,
     );
-    expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir');
+    expect(document.querySelector('[data-reply="DONE"]')?.textContent).toBe('Done · Sabbir Khan');
     expect(document.querySelector('[data-reply="ACKNOWLEDGED"]')).toBeNull();
     // 2026-12-14: every press also stays as a log line under the message, with an icon, in order.
     // T-380: no grey lines under the bubble for an answer; the chip shows the furthest one.
