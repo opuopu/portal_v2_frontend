@@ -78,6 +78,7 @@ describe('Direct Clients chats', () => {
 
   it('offers only a filled template when the window is closed', async () => {
     s.header = { ...s.header, windowOpen: false };
+    s.me = { roles: ['SUPER_ADMIN'], access: {}, nav, unread: 2 };
     show(<DirectChatsPage />);
     expect(await screen.findByText('Reply window closed')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Message to the client' })).toBeNull();
