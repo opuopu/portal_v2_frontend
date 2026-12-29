@@ -53,8 +53,6 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
   const offers = [...fresh.map((p) => ({ name: p.name, note: `New, ${plural(p.orderCount, 'order')}` })), ...options.unassigned.map((p) => ({ name: p.name, note: plural(p.projectCount, 'project') }))];
   const matches = picked ? [] : offers.filter((p) => !typed || p.name.toLowerCase().includes(typed)).slice(0, 6);
   const team = options.teams.find((t) => t.id === teamId) ?? null;
-  // T-410: the Super Admin and BDT with profile access may add a name the KAM sheet does not have; a hint says which.
-  const offSheetOk = !!options.canImport;
   const [asked, setAsked] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setAsked(name.trim()), 300);
@@ -68,7 +66,7 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
   const settled = !picked && !!typed && asked === name.trim() && !!sheet.data;
   // No duplicates: a name the portal has already (any case or spacing, or an old name) cannot be added again.
   const duplicate = settled && !!sheet.data?.inPortal ? sheet.data.inPortal : null;
-  const notInSheet = offSheetOk && settled && !duplicate && sheet.data?.found === false;
+  const notInSheet = settled && !duplicate && sheet.data?.found === false;
   const save = useMutation({
     mutationFn: async () => {
       // ADR 0122: with other KAM names, the CSV import adds the profile, its names and its team in one go.
@@ -105,13 +103,12 @@ export function AddProfileDialog({ options, onDone, onClose }: { options: Profil
             Profile name
           </label>
           <Input id="new-profile-name" value={name} autoFocus autoComplete="off" placeholder="As written in the KAM sheet" onChange={(e) => setName(e.target.value)} />
-          {!offSheetOk && <p className="text-xs text-ink-2">The name must be in the KAM sheet.</p>}
           {duplicate && (
             <p role="alert" className="rounded-md bg-late-bg px-2 py-1.5 text-xs text-late-text">
               {duplicate} is already in the portal. Find it in the list instead.
             </p>
           )}
-          {offSheetOk && !duplicate && (picked || sheet.data?.found) && typed && <p className="text-xs text-done-text">Found in the KAM sheet.</p>}
+          {!duplicate && (picked || sheet.data?.found) && typed && <p className="text-xs text-done-text">Found in the KAM sheet.</p>}
           {notInSheet && (
             <p role="status" className="rounded-md bg-due-bg px-2 py-1.5 text-xs text-due-text">
               This profile is not in the KAM sheet. You can still add it.
