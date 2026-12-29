@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { RowMenu } from '@/components/ui/menu';
 import { MeetingFields, PICKER_LABEL, ProgressSlider, emptyMeeting, filterFiles, postKind, type MeetingDraft, type PickerType } from '@/components/work/work-composer';
 import { ApiError } from '@/lib/api';
-import { useOrderFiles, useRestrictedWords } from '@/lib/flow/api';
+import { useRestrictedWords } from '@/lib/flow/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 import type { QuickPhrase } from '@/lib/work/ops-thread';
@@ -389,7 +389,7 @@ function ClientDialog({
   orderId: string;
   client: string;
   lead: boolean;
-  /** No required files on a BDT order. */
+  /** No order files on a BDT order. */
   bdt: boolean;
   orderNumbers: string[];
   draft: ClientText;
@@ -399,16 +399,12 @@ function ClientDialog({
 }) {
   const delivery = type === 'DELIVERY';
   const needsFiles = delivery && !bdt;
-  const files = useOrderFiles(needsFiles ? orderId : null);
   const check = useWordCheck(draft.text, orderNumbers, true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const missing = needsFiles ? (files.data?.missing ?? 0) : 0;
-  // When the list cannot be read the server still checks the files, so only a known gap (or a list on its way) holds it.
-  const held = needsFiles && (missing > 0 || files.isPending);
   // A Draft may be only a picture.
   const enough = longEnough(draft.text) || (!delivery && !draft.text.trim() && draft.files.length > 0);
-  const canSend = enough && !held && !sending;
+  const canSend = enough && !sending;
   const add = async (list: File[]) => {
     const { ok } = await filterFiles(list);
     setError(null);
@@ -428,7 +424,7 @@ function ClientDialog({
       else setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
     }
   };
-  const note = missing > 0 ? `${missing} ${missing === 1 ? 'file is' : 'files are'} missing. Add ${missing === 1 ? 'it' : 'them'} first.` : lead || !delivery ? 'This goes straight to Sales.' : 'Your Lead checks it before Sales sees it.';
+  const note = lead || !delivery ? 'This goes straight to Sales.' : 'Your Lead checks it before Sales sees it.';
   return (
     <Dialog title={PICKER_LABEL[type]} subtitle={client} wide onClose={() => onClose(false)}>
       <div
@@ -448,7 +444,6 @@ function ClientDialog({
       >
         {needsFiles && (
           <div className="mb-4">
-            <h3 className="text-sm font-semibold text-ink">Required files</h3>
             <OrderFileList orderId={orderId} />
           </div>
         )}

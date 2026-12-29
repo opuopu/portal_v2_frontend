@@ -119,7 +119,7 @@ describe('the message box of a BDT order', () => {
     expect(screen.getByPlaceholderText('Write to Sales')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
     const dialog = screen.getByRole('dialog', { name: 'Delivery' });
-    expect(within(dialog).queryByText('Required files')).toBeNull();
+    expect(within(dialog).queryByText('Files (optional)')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Message for the client'), { target: { value: 'Everything is ready' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send to Sales' }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ body: 'Everything is ready', updateType: 'DELIVERY' })));

@@ -158,7 +158,7 @@ describe('order page', () => {
     world.post = () => ({ itemId: 'i2', reopened: false, items: [], events: [], lastEventId: '2' });
     fireEvent.click(screen.getByRole('button', { name: 'Draft' }));
     const box = await screen.findByRole('dialog', { name: 'Draft' });
-    expect(within(box).queryByText('Required files')).toBeNull();
+    expect(within(box).queryByText('Files (optional)')).toBeNull();
     fireEvent.change(within(box).getByLabelText('Message for the client'), { target: { value: 'First look at the home page' } });
     fireEvent.click(within(box).getByRole('button', { name: 'Send to Sales' }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -299,15 +299,31 @@ describe('order page', () => {
     });
   });
 
-  it('holds a Delivery while files are missing', async () => {
-    world.files = { files: [{ label: 'Live link', file: null }], missing: 1, canAdd: true };
+  it('ADR 0132: a Delivery goes without files; the box opens with one optional row and the round + adds another', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Delivery' }));
     const box = await screen.findByRole('dialog', { name: 'Delivery' });
+    expect(await within(box).findByText('Files (optional)')).toBeTruthy();
+    expect(within(box).getAllByLabelText('File title')).toHaveLength(1);
+    fireEvent.click(within(box).getByRole('button', { name: 'Add another file' }));
+    expect(within(box).getAllByLabelText('File title')).toHaveLength(2);
+    fireEvent.click(within(box).getAllByRole('button', { name: 'Cancel this file' })[0]);
+    expect(within(box).getAllByLabelText('File title')).toHaveLength(1);
     fireEvent.change(within(box).getByLabelText('Message for the client'), { target: { value: 'Your website is ready' } });
-    expect(await within(box).findByText('Missing')).toBeTruthy();
-    expect(within(box).getByRole('button', { name: 'Submit for QC' }).hasAttribute('disabled')).toBe(true);
-    expect(sent).toHaveLength(0);
+    await waitFor(() => expect(within(box).getByRole('button', { name: 'Submit for QC' }).hasAttribute('disabled')).toBe(false));
+  });
+
+  it('ADR 0132: an added file shows its title and a bin that asks before deleting', async () => {
+    world.files = { files: [{ label: 'Live site', file: { id: 'f1', url: 'https://bright.example', key: null, name: null, addedBy: 'Rafi', addedAt: '2026-12-28T05:00:00.000Z' } }], missing: 0, canAdd: true };
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delivery' }));
+    const box = await screen.findByRole('dialog', { name: 'Delivery' });
+    expect(await within(box).findByText('Live site')).toBeTruthy();
+    expect(within(box).queryAllByLabelText('File title')).toHaveLength(0);
+    fireEvent.click(within(box).getByRole('button', { name: 'Delete Live site' }));
+    expect(within(box).getByText('Delete this file?')).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'Keep' }));
+    expect(within(box).queryByText('Delete this file?')).toBeNull();
   });
 
   it('marks restricted words before a Delivery goes, and words a Lead’s button for Sales', async () => {
