@@ -1,82 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
 import { Paged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { RowMenu } from '@/components/ui/menu';
 import { ChangeLead, CreateTeam } from '@/components/team/team-lead';
 import { AddTeamMember, MembersTable } from '@/components/team/team-members';
 import { AddUnit, UnitEdit } from '@/components/team/unit-actions';
-import { api } from '@/lib/api';
-import { errorText, leadersOf, sideOfUnit, useOrgTree, type OrgUnitNode } from '@/lib/org/org';
-import type { Alias, PageMeta } from '@/lib/sync/types';
+import { leadersOf, sideOfUnit, useOrgTree } from '@/lib/org/org';
 import { PageError, PageLoading } from '../admin/states';
 import { PersonCell, Box, EmptyState } from '../parts';
 
 type Action = { id: string; kind: 'rename' | 'lead' | 'close' };
 
-/** The KAM names of each team: the words the sheet uses in "Delivered By", mapped to a team. */
-function useAliases() {
-  return useQuery({ queryKey: ['sync', 'aliases', 'all'], queryFn: () => api.requestFull<Alias[], PageMeta>('/team-aliases?page=1&limit=100') });
-}
-
-function KamNames({ team, aliases }: { team: OrgUnitNode; aliases: Alias[] }) {
-  const qc = useQueryClient();
-  const [text, setText] = useState('');
-  const [error, setError] = useState('');
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['sync'] });
-  const add = useMutation({
-    mutationFn: () => api.request('/team-aliases', { method: 'POST', body: { text: text.trim(), teamId: team.id } }),
-    onSuccess: () => (setText(''), setError(''), refresh()),
-    onError: (e) => setError(errorText(e)),
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => api.request(`/team-aliases/${id}`, { method: 'DELETE' }),
-    onSuccess: refresh,
-    onError: (e) => setError(errorText(e)),
-  });
-  return (
-    <div className="space-y-1.5">
-      <ul className="flex flex-wrap gap-1.5">
-        {aliases.map((a) => (
-          <li key={a.id} className="f-chip">
-            {a.text}
-            <button type="button" aria-label={`Remove ${a.text}`} className="ml-1.5" disabled={remove.isPending} onClick={() => remove.mutate(a.id)}>
-              <X aria-hidden className="h-3 w-3" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) add.mutate();
-        }}
-      >
-        <Input aria-label={`New KAM name for ${team.name}`} placeholder="Add a KAM name" value={text} onChange={(e) => setText(e.target.value)} className="h-9 max-w-[220px]" />
-        <Button type="submit" size="sm" variant="outline" disabled={!text.trim() || add.isPending}>
-          Add
-        </Button>
-      </form>
-      {error && (
-        <p role="alert" className="text-sm text-late-text">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** Service lines (the sub-departments of Operation) or their teams. Each change saves at once with the existing forms. */
 export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'; /** Teams only: whose teams to list. */ side?: 'OPERATION' | 'SALES' | 'BDT' }) {
   const tree = useOrgTree();
-  const aliases = useAliases();
   const [action, setAction] = useState<Action | null>(null);
   const [parentId, setParentId] = useState('');
   const [adding, setAdding] = useState(false);
@@ -95,8 +36,6 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
   const parents = side !== 'OPERATION' && dept ? [dept, ...lines] : lines;
   const sameSide = rows;
   const lineName = (id: string | null) => parents.find((l) => l.id === id)?.name ?? '';
-  const byTeam = new Map<string, Alias[]>();
-  for (const a of aliases.data?.data ?? []) byTeam.set(a.team.id, [...(byTeam.get(a.team.id) ?? []), a]);
   const acting = action ? rows.find((r) => r.id === action.id) : undefined;
   const members = membersOf ? rows.find((r) => r.id === membersOf) : undefined;
   const done = () => setAction(null);
@@ -170,7 +109,6 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
                 <th scope="col">Name</th>
                 {kind === 'teams' && <th scope="col">{side === 'OPERATION' ? 'Service line' : 'Under'}</th>}
                 <th scope="col">{leaderWord}</th>
-                {kind === 'teams' && side === 'OPERATION' && <th scope="col">KAM names</th>}
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -191,11 +129,6 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
                     <td>
                       <PersonCell person={lead ? { name: leads.map((l) => l.name).join(', ') } : null} none="Nobody yet" />
                     </td>
-                    {kind === 'teams' && side === 'OPERATION' && (
-                      <td>
-                        <KamNames team={r} aliases={byTeam.get(r.id) ?? []} />
-                      </td>
-                    )}
                     <td className="text-right">
                       <RowMenu
                         label={`Actions for ${r.name}`}
