@@ -104,14 +104,18 @@ function Clients({ me }: { me: DcMe }) {
         }
       />
 
-      {admin && (
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-full sm:w-80">
-            <SearchInput aria-label="Search client or project" placeholder="Search client or project" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch('')} />
-          </div>
-          <Filter label="Ops Manager" value={query.opsManagerId} options={filters.data?.opsManagers} onChange={(opsManagerId) => change({ opsManagerId })} />
-          <Filter label="Ops team" value={query.teamId} options={filters.data?.teams} onChange={(teamId) => change({ teamId })} />
-          <Filter label="Sales team" value={query.salesTeamId} options={filters.data?.salesTeams} onChange={(salesTeamId) => change({ salesTeamId })} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full sm:w-80">
+          <SearchInput aria-label="Search client or project" placeholder="Search client or project" value={search} onChange={(e) => setSearch(e.target.value)} onClear={() => setSearch('')} />
+        </div>
+        {admin && (
+          <>
+            <Filter label="Ops Manager" value={query.opsManagerId} options={filters.data?.opsManagers} onChange={(opsManagerId) => change({ opsManagerId })} />
+            <Filter label="Ops team" value={query.teamId} options={filters.data?.teams} onChange={(teamId) => change({ teamId })} />
+            <Filter label="Sales team" value={query.salesTeamId} options={filters.data?.salesTeams} onChange={(salesTeamId) => change({ salesTeamId })} />
+          </>
+        )}
+        {(admin || salesLeader) && (
           <FilterPills
             label="Which clients"
             value={query.tab}
@@ -122,8 +126,8 @@ function Clients({ me }: { me: DcMe }) {
               { value: 'archived', label: 'Archived' },
             ]}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {needsTeam.length > 0 && (
         <p className="rounded-xl bg-chip-warn-bg px-4 py-3 text-sm text-chip-warn-ink [overflow-wrap:anywhere]">
