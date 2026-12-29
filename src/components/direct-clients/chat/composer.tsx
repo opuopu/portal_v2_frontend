@@ -161,6 +161,10 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
   );
 }
 
+// The server fills these from the client (ADR 0140 §4), so people who may not see the name never type it.
+const SERVER_NAME_VAR = /^(name|client_?name|customer_?name|first_?name)$/i;
+const autoFilled = (v: string, seesNames: boolean) => !seesNames && SERVER_NAME_VAR.test(v);
+
 // People who may not see names get the project name as the chat title, so it is never taken as the client's name.
 const prefill = (t: WaTemplate, header: DcChatHeader, seesNames: boolean): Record<string, string> => {
   const project = seesNames ? (header.subline.split(' · ')[0] ?? '') : header.title;
@@ -179,7 +183,8 @@ export function TemplateComposer({ header, who, onSent, onRefused }: { header: D
   const list = templates.data ?? [];
   const template = list.find((t) => t.id === picked) ?? list[0];
   const values = template ? { ...prefill(template, header, seesNames), ...typed } : {};
-  const ready = Boolean(template) && template!.variables.every((v) => values[v]?.trim());
+  const ready = Boolean(template) && template!.variables.every((v) => autoFilled(v, seesNames) || values[v]?.trim());
+  const preview = template ? { ...values, ...Object.fromEntries(template.variables.filter((v) => autoFilled(v, seesNames)).map((v) => [v, '[client name]'])) } : {};
 
   const send = async () => {
     if (!template || busy) return;
@@ -235,7 +240,7 @@ export function TemplateComposer({ header, who, onSent, onRefused }: { header: D
               ))}
             </Select>
           </label>
-          {template.variables.map((v) => (
+          {template.variables.filter((v) => !autoFilled(v, seesNames)).map((v) => (
             <label key={v} className="block space-y-1 text-[13px] font-medium">
               <span>{/^\d+$/.test(v) ? `Value ${v}` : v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
               <Input
@@ -251,7 +256,7 @@ export function TemplateComposer({ header, who, onSent, onRefused }: { header: D
           <div className="space-y-1">
             <p className="text-[13px] font-medium">Message the client will get</p>
             <p aria-label="Preview" className="min-h-16 rounded-md border border-line bg-paper px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {fillTemplate(template, values)}
+              {fillTemplate(template, preview)}
             </p>
           </div>
           {error && (
