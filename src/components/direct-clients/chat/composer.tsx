@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
-import { refusalFor, sendMessage, sendTemplate, uploadDcFile, useDcLimits, useDcTemplates, type DcUpload } from '@/lib/direct-clients/chat-api';
+import { refusalFor, sendMessage, sendTemplate, uploadDcFile, useDcLimits, useDcMe, useDcTemplates, type DcUpload } from '@/lib/direct-clients/chat-api';
 import type { DcChatHeader, DcMessage, WaTemplate } from '@/lib/direct-clients/types';
 import { fillTemplate, newKey } from './format';
 
@@ -161,12 +161,16 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
   );
 }
 
-const prefill = (t: WaTemplate, header: DcChatHeader): Record<string, string> =>
-  Object.fromEntries(t.variables.map((v) => [v, /project/i.test(v) ? (header.subline.split(' · ')[0] ?? '') : /name/i.test(v) ? header.title : '']));
+// People who may not see names get the project name as the chat title, so it is never taken as the client's name.
+const prefill = (t: WaTemplate, header: DcChatHeader, seesNames: boolean): Record<string, string> => {
+  const project = seesNames ? (header.subline.split(' · ')[0] ?? '') : header.title;
+  return Object.fromEntries(t.variables.map((v) => [v, /project/i.test(v) ? project : /name/i.test(v) && seesNames ? header.title : '']));
+};
 
 /** Outside the window only an approved template goes out. */
 export function TemplateComposer({ header, who, onSent, onRefused }: { header: DcChatHeader; who: string; onSent: (m: DcMessage) => void; onRefused: () => void }) {
   const templates = useDcTemplates(true);
+  const seesNames = useDcMe().data?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'OPS_MANAGER' || r === 'SALES_LEADER') ?? false;
   const [picked, setPicked] = useState('');
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -174,7 +178,7 @@ export function TemplateComposer({ header, who, onSent, onRefused }: { header: D
   const key = useRef('');
   const list = templates.data ?? [];
   const template = list.find((t) => t.id === picked) ?? list[0];
-  const values = template ? { ...prefill(template, header), ...typed } : {};
+  const values = template ? { ...prefill(template, header, seesNames), ...typed } : {};
   const ready = Boolean(template) && template!.variables.every((v) => values[v]?.trim());
 
   const send = async () => {
