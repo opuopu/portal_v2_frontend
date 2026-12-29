@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -11,16 +11,26 @@ import { lastTaskDay } from '@/lib/ops/desk';
 import { niceDay } from '@/lib/when';
 import { sayError } from './order-files';
 
-/** ADR 0135: the task text has no length limit worth noticing; the box grows with what is written, line breaks kept. */
+/** ADR 0135: the task text takes up to 1,000 characters; the box grows with what is written, line breaks kept. */
 export function TaskText({ value, onChange, label, className = '' }: { value: string; onChange: (v: string) => void; label: string; className?: string }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Grows and shrinks with the text in every browser (field-sizing alone is Chromium only).
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [value]);
   return (
     <textarea
+      ref={box}
       value={value}
       rows={1}
+      maxLength={1000}
       placeholder="Task"
       aria-label={label}
       onChange={(e) => onChange(e.target.value)}
-      className={`block min-h-[42px] w-full resize-none rounded-md border border-input bg-background px-3 py-[10px] text-sm leading-5 text-foreground [field-sizing:content] placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 ${className}`}
+      className={`block min-h-[42px] w-full resize-none rounded-md border border-input bg-background px-3 py-[10px] text-sm leading-5 overflow-hidden text-foreground placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35 ${className}`}
     />
   );
 }
