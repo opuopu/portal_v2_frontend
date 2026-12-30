@@ -203,6 +203,8 @@ export function wantedPeople(sel: Sel, c: Catalog): Map<string, Wanted> {
   };
   for (const m of sel.managers) put(m, m, c.names.managers[m] ?? 'Unknown', 'OPS_MANAGER');
   for (const t of sel.opsTeams) {
+    const m = c.teamManager[t];
+    if (m && sel.managers.includes(m)) put(m, m, c.names.managers[m] ?? 'Unknown', 'OPS_MANAGER', c.names.opsTeams[t]);
     const l = c.teamLeader[t];
     if (l) put(l.id || null, l.id || `leader:${t}`, l.name, 'TEAM_LEADER', c.names.opsTeams[t]);
   }
@@ -316,7 +318,8 @@ export function chatRows(d: PeoplePanelData, sel: Sel, c: Catalog, canRemoveNewM
     if (there.has(w.key)) continue;
     rows.push({ key: w.key, userId: w.userId, name: w.name, role: w.role, why: w.role === 'MEMBER' ? 'Member' : 'Auto', active: true, removable: w.role === 'MEMBER' && canRemoveNewMember, isNew: true, leaving: false, teams: w.teams });
   }
-  return rows;
+  // Super Admin, Ops Managers, Team Leaders, Sales Leaders, then members; A to Z inside each.
+  return rows.sort((a, b) => RANK[a.role] - RANK[b.role] || a.name.localeCompare(b.name));
 }
 
 export const toBody = (sel: Sel, version: string | number): PeopleSaveBody => ({

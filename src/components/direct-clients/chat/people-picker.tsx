@@ -104,6 +104,12 @@ export function Picker(p: PickerProps) {
     };
   }, [p.open, onDone, onCancel]);
 
+  // An open list can reach below the panel's fold: bring it, with Cancel and Done, into view.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (p.open) list.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [p.open, opts.data]);
+
   const openIt = () => {
     setQ('');
     p.onOpen();
@@ -162,7 +168,7 @@ export function Picker(p: PickerProps) {
       {p.lockText && <LockNote>{p.lockText}</LockNote>}
 
       {p.open && (
-        <div role="listbox" aria-multiselectable={!p.single} aria-label={p.label} className="absolute inset-x-0 top-full z-20 mt-1 flex max-h-[420px] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-md">
+        <div ref={list} role="listbox" aria-multiselectable={!p.single} aria-label={p.label} className="absolute inset-x-0 top-full z-20 mt-1 flex max-h-[min(420px,60dvh)] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-md">
           <div className="p-2">
             <Input autoFocus aria-label={`Search ${p.label}`} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>

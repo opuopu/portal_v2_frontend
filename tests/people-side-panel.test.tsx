@@ -114,6 +114,17 @@ describe('People panel: Super Admin', () => {
     ]);
   });
 
+  it('brings an open dropdown, with Cancel and Done, into view', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await show();
+    openOps();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Ops Manager' }));
+    await screen.findByRole('checkbox', { name: /Faruk Ahmed/ });
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(scroll.mock.instances.at(-1)).toBe(screen.getByRole('listbox', { name: 'Ops Manager' }));
+  });
+
   it('shows the team leader as Auto in the members list', async () => {
     await show();
     openOps();
@@ -175,6 +186,16 @@ describe('People panel: Super Admin', () => {
     };
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('You can only change your own teams.'));
+  });
+
+  it('shows a manager’s team line and the Auto badge colours per role', async () => {
+    await show();
+    const row = (name: string) => inChat().getByText(name).closest('li')!;
+    expect(row('Md Nur Mohammod').textContent).toContain('Ops Manager · Neural Nexus');
+    expect(within(row('Md Nur Mohammod')).getByText('Auto').parentElement!.className).toContain('bg-chip-done-bg');
+    expect(within(row('Hasibul Hasan Shanto')).getByText('Auto').parentElement!.className).toContain('bg-chip-ack-bg');
+    expect(within(row('Jubeyar Hossain')).getByText('Auto').parentElement!.className).toContain('bg-chip-new-bg');
+    expect(within(row('Super Admin')).getByText('Always').parentElement!.className).toContain('bg-subtle');
   });
 
   it('greys out an inactive person and lists a person in two teams once', async () => {

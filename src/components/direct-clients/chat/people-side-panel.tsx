@@ -6,7 +6,7 @@ import { ChevronRight, X } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Avatar, Chip } from '@/components/ui/display';
+import { Avatar, Chip, type ChipTone } from '@/components/ui/display';
 import { ErrorState, Skeleton, Toast, TOAST_MS } from '@/components/ui/feedback';
 import { useSession } from '@/lib/auth/session';
 import { usePeoplePanel, useSavePeoplePanel } from '@/lib/direct-clients/people-panel-api';
@@ -44,15 +44,17 @@ export const SAVED_TOAST = 'Saved. Added people see the chat now; removed people
 export const CONFLICT_TEXT = 'Someone changed the people in this chat. Reload to see it.';
 const INTRO = "Everyone here reads and replies in this one chat. Super Admin always sees it. Team Leaders, the teams' Ops Managers and Sales Leaders join automatically.";
 
+// The mockup's Auto badges: green for managers, blue for Team Leaders, amber for Sales Leaders.
+const AUTO_TONE: Record<ChatRow['role'], ChipTone> = { SUPER_ADMIN: 'neutral', OPS_MANAGER: 'done', TEAM_LEADER: 'ack', SALES_LEADER: 'new', MEMBER: 'neutral' };
 const ROLE_LABEL: Record<ChatRow['role'], string> = { SUPER_ADMIN: 'Super Admin', OPS_MANAGER: 'Ops Manager', TEAM_LEADER: 'Team Leader', SALES_LEADER: 'Sales Leader', MEMBER: 'Member' };
 
 function Section({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
     <section className="rounded-lg border border-line">
-      <button type="button" aria-expanded={open} className={cn('flex min-h-12 w-full items-center gap-2 rounded-lg bg-surface px-3 text-left', open && 'rounded-b-none border-b border-line')} onClick={onToggle}>
+      <button type="button" aria-expanded={open} className={cn('flex min-h-12 w-full items-center gap-2 rounded-lg bg-surface px-3 py-2 text-left', open && 'rounded-b-none border-b border-line')} onClick={onToggle}>
         <ChevronRight aria-hidden className={cn('h-4 w-4 shrink-0 text-ink-2 transition-transform duration-150', open && 'rotate-90')} />
         <span className="text-xs font-bold tracking-wide text-brand-2 uppercase">{title}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-xs text-ink-2">{summary}</span>
+        <span className="min-w-0 flex-1 text-right text-xs text-ink-2">{summary}</span>
       </button>
       {open && <div className="space-y-4 p-3">{children}</div>}
     </section>
@@ -86,7 +88,7 @@ function PersonRow({ row, onRemove, onUndo }: { row: ChatRow; onRemove?: () => v
       </div>
       {!row.leaving && row.why !== 'Member' && (
         <span title={tip}>
-          <Chip tone={row.why === 'Always' ? 'neutral' : row.role === 'OPS_MANAGER' ? 'done' : 'new'}>{row.why}</Chip>
+          <Chip tone={AUTO_TONE[row.role]}>{row.why}</Chip>
         </span>
       )}
       {!row.leaving && onRemove && (
@@ -284,12 +286,14 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
           {showChanges && dirty && (
             <ul aria-label="Unsaved changes" className="max-h-56 divide-y divide-line overflow-y-auto border-b border-line">
               {list.map((c) => (
-                <li key={`${c.type}:${c.kind}:${c.id}`} className="flex min-h-10 items-center gap-2 px-4 text-sm">
+                <li key={`${c.type}:${c.kind}:${c.id}`} className="flex min-h-10 items-center gap-2 px-4 text-[13px]">
                   <span aria-hidden className={cn('w-3 font-bold', c.type === 'add' ? 'text-done-text' : 'text-late-text')}>
                     {c.type === 'add' ? '+' : '−'}
                   </span>
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{c.label}</span>
-                  <button type="button" className="min-h-8 px-1 text-sm font-medium text-link hover:text-brand-2" onClick={() => setSel((s) => undoChange(s, saved, catalog, c))}>
+                  <span title={c.label} className="min-w-0 flex-1 truncate">
+                    {c.label}
+                  </span>
+                  <button type="button" className="min-h-8 shrink-0 px-1 font-medium text-link hover:text-brand-2" onClick={() => setSel((s) => undoChange(s, saved, catalog, c))}>
                     Undo
                   </button>
                 </li>
@@ -306,8 +310,8 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
               )}
             </div>
           )}
-          <div className="flex items-center gap-2 px-4 py-3">
-            <p className="min-w-0 flex-1 text-sm text-ink-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
+            <p className="mr-auto text-[13px] whitespace-nowrap text-ink-2">
               {dirty ? (
                 <>
                   <b className="text-ink">
@@ -322,22 +326,24 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                 'No changes'
               )}
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!dirty || save.isPending}
-              onClick={() => {
-                setSel(saved);
-                setShowChanges(false);
-                save.reset();
-                onToast('All changes discarded');
-              }}
-            >
-              Discard
-            </Button>
-            <Button type="button" disabled={!dirty || save.isPending} onClick={send}>
-              {save.isPending ? 'Saving…' : 'Save'}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!dirty || save.isPending}
+                onClick={() => {
+                  setSel(saved);
+                  setShowChanges(false);
+                  save.reset();
+                  onToast('All changes discarded');
+                }}
+              >
+                Discard
+              </Button>
+              <Button type="button" disabled={!dirty || save.isPending} onClick={send}>
+                {save.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
           </div>
         </div>
       )}

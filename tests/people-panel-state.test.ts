@@ -102,6 +102,14 @@ describe('people panel state: who is in the chat', () => {
     expect(rows.find((r) => r.userId === 'u9')).toMatchObject({ active: false, leaving: false });
   });
 
+  it('orders the chat by role, then A to Z, and shows a manager’s chosen teams', () => {
+    const d = superAdminPanel();
+    const { sel, catalog } = fromPanel(d);
+    const rows = chatRows(d, sel, catalog, true);
+    expect(rows.map((r) => r.name)).toEqual(['Super Admin', 'Anisur Rahman', 'Md Nur Mohammod', 'Hasibul Hasan Shanto', 'Tauhidul Islam', 'Jubeyar Hossain', 'Karim Uddin', 'Nusrat Jahan', 'Rakib Akter', 'Sadia Islam']);
+    expect(rows.find((r) => r.userId === 'm1')!.teams).toEqual(['Neural Nexus']);
+  });
+
   it('lists a person in two teams once', () => {
     const { sel, catalog } = start();
     const rakib = [...wantedPeople(sel, catalog).values()].filter((w) => w.userId === 'u2');
