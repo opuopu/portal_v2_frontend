@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 import { clockOf } from './format';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 
+/** The same words as order chats once the nightly job removed a file (backend File/file.retention.ts). */
+const FILE_REMOVED = 'This file is no longer kept. Old screenshots and PDFs are removed after a while.';
 const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Failed' } as const;
 const action = 'h-10 rounded-md border border-line bg-paper px-3 text-xs text-ink hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber md:h-7';
 
@@ -40,7 +42,9 @@ function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id
             </a>
           ) : (
             <span className={cn('block text-sm', a.state === 'FAILED' ? 'text-late-text' : 'text-ink-2')}>
-              {`${a.fileName} · ${a.state === 'FAILED' ? 'could not be downloaded' : 'downloading…'}`}
+              {a.removed
+                ? `${a.fileName} · ${formatSize(a.size)} · ${FILE_REMOVED}`
+                : `${a.fileName} · ${a.state === 'FAILED' ? 'could not be downloaded' : 'downloading…'}`}
             </span>
           )}
         </li>

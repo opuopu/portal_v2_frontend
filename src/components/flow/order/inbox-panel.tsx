@@ -99,7 +99,8 @@ export function InboxPanel({ panel, order, children }: { panel: InboxPanelState;
   const width = live ?? panel.width;
   const orders = [
     { orderId: order.orderId, label: order.orderNumber ?? order.client },
-    ...order.siblings.map((s) => ({
+    // `siblings` holds this order too: list it once.
+    ...order.siblings.filter((s) => s.orderId !== order.orderId).map((s) => ({
       orderId: s.orderId,
       label: s.orderNumber ?? s.label,
     })),

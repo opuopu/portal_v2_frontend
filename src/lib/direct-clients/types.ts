@@ -47,7 +47,7 @@ export type DcMessage = {
   author: string;                 // IN: clientLabel; OUT: "Raju · Code Crafters"; automation: "Auto reply"
   mine: boolean;
   replyTo: { id: string; author: string; body: string | null } | null;
-  attachments: { id: string; fileName: string; mimeType: string; size: number; state: 'READY' | 'PENDING' | 'FAILED'; url: string | null }[];
+  attachments: { id: string; fileName: string; mimeType: string; size: number; state: 'READY' | 'PENDING' | 'FAILED'; url: string | null; removed?: boolean }[];
   sendStatus: DcSendStatus | null;
   failReason: string | null;
   templateName: string | null;
