@@ -143,6 +143,8 @@ export function OrderFrame(p: OrderFrameProps) {
     );
   const sheetUrl = order.details.instructionUrl;
   const writes = !!side && !view.archived;
+  // The Operation Manager of the order's team raises issues as Sales does (same flow after it).
+  const managerIssue = writes && side === 'OPERATION' && !order.bdt && !!order.team && !!order.can.assignTeam && !view.adminActs;
   const closed = order.status === 'delivered' || order.status === 'cancelled';
   const needsTeam = !!inbox && !order.team && !order.bdt && !closed;
   const menu: MenuItem[] = [
@@ -156,6 +158,7 @@ export function OrderFrame(p: OrderFrameProps) {
         : []),
     ...(order.can.assignMember ? [{ label: 'Helpers', onSelect: () => setDialog('helpers') }] : []),
     ...(writes && !order.bdt ? [{ label: 'Schedule a meeting', onSelect: p.onMeeting }] : []),
+    ...(managerIssue ? [{ label: 'Raise an issue', onSelect: p.onIssue }] : []),
     ...(writes && side === 'SALES' && !order.bdt
       ? [
           { label: 'Raise an issue', onSelect: p.onIssue },
@@ -315,6 +318,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 side={side}
                 bdt={order.bdt}
                 admin={!!view.adminActs}
+                issue={managerIssue}
                 lead={!!stage?.canQc}
                 orderId={order.orderId}
                 client={order.client}

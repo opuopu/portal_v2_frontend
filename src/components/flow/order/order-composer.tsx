@@ -149,6 +149,8 @@ export type ComposerProps = {
   bdt?: boolean;
   /** ADR 0121: a Super Admin on neither team: both sides' kinds. */
   admin?: boolean;
+  /** The Operation Manager of the order's team also raises issues, as Sales does. */
+  issue?: boolean;
   orderId: string;
   client: string;
   /** Never read as a phone number. */
@@ -165,7 +167,7 @@ export type ComposerProps = {
   loadPeople: () => Promise<MeetingPerson[]>;
 };
 
-export function OrderComposer({ side, lead, bdt = false, admin = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
+export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
   const [text, setText] = useState(seed && !forClient(seed.type) ? seed.text : '');
   const [attached, setAttached] = useState<File[]>(files ?? []);
@@ -223,7 +225,8 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, orderId,
   const hasSomething = longEnough(text) || attached.length > 0;
   const enough = type === 'MEETING' ? textOk && meeting.time !== '' : type === 'DAILY_LOG' ? longEnough(text) : textOk && hasSomething;
   const canSend = enough && !sending && !busy;
-  const own = admin ? (bdt ? ADMIN_BDT_PILLS : ADMIN_PILLS) : (bdt ? BDT_PILLS : PILLS)[side];
+  const base = admin ? (bdt ? ADMIN_BDT_PILLS : ADMIN_PILLS) : (bdt ? BDT_PILLS : PILLS)[side];
+  const own = issue && !bdt && !base.includes('ISSUE') ? [...base, 'ISSUE' as const] : base;
   const pills: Pill[] = own.includes(type) ? own : [...own, type];
   const other = admin ? (bdt ? 'BDT and Sales' : 'Operation and Sales') : side === 'OPERATION' ? 'Sales' : bdt ? 'BDT' : 'Operation';
 

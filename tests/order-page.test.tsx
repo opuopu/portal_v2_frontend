@@ -165,6 +165,14 @@ describe('order page', () => {
     expect(sent[0]).toMatchObject({ path: '/work/projects/p1/items', body: { kind: 'WORK_UPDATE', updateType: 'DRAFT', body: 'First look at the home page' } });
   });
 
+  it("gives the Operation Manager of the order's team an Issue pill too; a member does not get it", async () => {
+    world.order = order({}, { assignTeam: true });
+    open();
+    expect(await pills()).toEqual(['Message', 'Draft', 'Delivery', 'Ask Sales', 'Meeting', 'Issue']);
+    fireEvent.click(screen.getByRole('button', { name: 'Issue' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
   it('gives Sales three pills, and Issue opens its form', async () => {
     world.side = 'SALES';
     open();
