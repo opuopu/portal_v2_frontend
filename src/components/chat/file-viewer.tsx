@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Maximize, X, Z
 import { Button } from '@/components/ui/button';
 import { Toast, TOAST_MS } from '@/components/ui/feedback';
 import { cn } from '@/lib/utils';
-import { clampZoom, copyFile, downloadFile, extLabel, formatBytes, kindOf, sentLabel, stepZoom, type ViewerFile } from '@/lib/chat/file-viewer';
+import { clampZoom, copyFile, downloadFile, extLabel, FILE_REMOVED, formatBytes, isGone, kindOf, sentLabel, stepZoom, type ViewerFile } from '@/lib/chat/file-viewer';
 
 export type { ViewerFile } from '@/lib/chat/file-viewer';
 
@@ -52,6 +52,7 @@ export function FileViewer({ files, startId, onClose, returnFocus }: Props) {
   const [zoom, setZoom] = useState(1);
   const [link, setLink] = useState<Link | null>(null);
   const [status, setStatus] = useState<Status>('loading');
+  const [gone, setGone] = useState(false);
   const [toast, setToast] = useState('');
 
   const box = useRef<HTMLDivElement>(null);
@@ -75,6 +76,7 @@ export function FileViewer({ files, startId, onClose, returnFocus }: Props) {
     if (!file) return;
     let live = true;
     setStatus('loading');
+    setGone(false);
     setZoom(1);
     file.getUrl().then(
       (u) => {
@@ -82,7 +84,11 @@ export function FileViewer({ files, startId, onClose, returnFocus }: Props) {
         setLink({ id: file.id, url: u, at: Date.now() });
         if (kindOf(file) !== 'image') setStatus('ready');
       },
-      () => live && setStatus('error'),
+      (e: unknown) => {
+        if (!live) return;
+        setGone(isGone(e));
+        setStatus('error');
+      },
     );
     return () => {
       live = false;
@@ -261,8 +267,8 @@ export function FileViewer({ files, startId, onClose, returnFocus }: Props) {
   if (status === 'error') {
     body = (
       <div role="alert" className="m-auto max-w-sm px-6 text-center">
-        <p>{"This file can't be opened here."}</p>
-        {actions}
+        <p>{gone ? FILE_REMOVED : "This file can't be opened here."}</p>
+        {!gone && actions}
       </div>
     );
   } else if (kind === 'other') {
@@ -346,15 +352,20 @@ export function FileViewer({ files, startId, onClose, returnFocus }: Props) {
               <span aria-hidden className="mx-1 h-6 w-px bg-white/20" />
             </div>
           )}
-          <IconButton label={kind === 'image' ? 'Copy image' : 'Copy link'} onClick={() => void copy()}>
-            <Copy aria-hidden className="h-5 w-5" />
-          </IconButton>
-          <IconButton label="Download" onClick={() => void download()}>
-            <Download aria-hidden className="h-5 w-5" />
-          </IconButton>
-          <IconButton label="Open in new tab" onClick={() => void openTab()}>
-            <ExternalLink aria-hidden className="h-5 w-5" />
-          </IconButton>
+          {/* Nothing to copy or download once the file was removed. */}
+          {!gone && (
+            <>
+              <IconButton label={kind === 'image' ? 'Copy image' : 'Copy link'} onClick={() => void copy()}>
+                <Copy aria-hidden className="h-5 w-5" />
+              </IconButton>
+              <IconButton label="Download" onClick={() => void download()}>
+                <Download aria-hidden className="h-5 w-5" />
+              </IconButton>
+              <IconButton label="Open in new tab" onClick={() => void openTab()}>
+                <ExternalLink aria-hidden className="h-5 w-5" />
+              </IconButton>
+            </>
+          )}
           <button ref={closeBtn} type="button" aria-label="Close" title="Close" onClick={onClose} className={iconBtn}>
             <X aria-hidden className="h-5 w-5" />
           </button>

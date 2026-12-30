@@ -393,6 +393,28 @@ describe('Direct Clients chats', () => {
     expect(dcViewerFiles([old], vi.fn())).toEqual([]);
   });
 
+  it('a failed message whose file was removed shows no Retry', () => {
+    const failed = dc('mf', '2026-09-01T05:00:00.000Z', [{ id: 'df', fileName: 'quote.pdf', mimeType: 'application/pdf', size: 48_000, state: 'READY', url: null, removed: true }], {
+      direction: 'OUT',
+      mine: true,
+      sendStatus: 'FAILED',
+      failReason: 'Timed out',
+    });
+    render(<MessageBubble message={failed} canReply retrying={false} onReply={vi.fn()} onRetry={vi.fn()} onOpenFile={vi.fn()} onJump={vi.fn()} />);
+    expect(screen.getByText('Timed out')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('a file removed while the chat was open says it is no longer kept in the viewer, with no download', async () => {
+    const before = dc('mo', '2026-09-01T05:00:00.000Z', [{ id: 'do', fileName: 'quote.pdf', mimeType: 'application/pdf', size: 48_000, state: 'READY', url: 'https://wa.example/quote.pdf' }]);
+    const after = { ...before, attachments: [{ ...before.attachments[0], url: null, removed: true }] };
+    const refetch = vi.fn(async () => ({ data: { pages: [{ items: [after] }] } }));
+    const files = dcViewerFiles([before], (id) => freshDcLink(id, [{ items: [before] }], Date.now() - 120_000, refetch));
+    render(<FileViewer files={files} startId="do" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/This file is no longer kept\./));
+    expect(screen.queryByRole('button', { name: /download/i })).toBeNull();
+  });
+
   it('the viewer gets this chat\'s ready files in sent order and fresh links', async () => {
     const linkOf = vi.fn(async (id: string) => `https://wa.example/fresh/${id}`);
     const files = dcViewerFiles([m1, m2], linkOf);

@@ -1,4 +1,4 @@
-import type { ViewerFile } from '@/lib/chat/file-viewer';
+import { FileGone, FILE_REMOVED, type ViewerFile } from '@/lib/chat/file-viewer';
 import type { DcMessage } from './types';
 
 /** The files of one Direct Clients chat for the viewer, in the order they were sent. Files still downloading or failed are left out. */
@@ -27,7 +27,9 @@ type Page = { items: DcMessage[] };
 export async function freshDcLink(attachmentId: string, pages: Page[] | undefined, updatedAt: number, refetch: () => Promise<{ data?: { pages: Page[] } }>): Promise<string> {
   let list = pages;
   if (Date.now() - updatedAt > 60_000) list = (await refetch()).data?.pages ?? list;
-  const url = list?.flatMap((p) => p.items).flatMap((m) => m.attachments).find((a) => a.id === attachmentId)?.url;
-  if (!url) throw new Error('This file is not available.');
-  return url;
+  const file = list?.flatMap((p) => p.items).flatMap((m) => m.attachments).find((a) => a.id === attachmentId);
+  // Removed by the nightly job while the chat was open.
+  if (file?.removed) throw new FileGone(FILE_REMOVED);
+  if (!file?.url) throw new Error('This file is not available.');
+  return file.url;
 }

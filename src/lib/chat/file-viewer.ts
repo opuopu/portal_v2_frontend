@@ -12,6 +12,15 @@ export type ViewerFile = {
   thumbUrl?: string | null;
 };
 
+/** The server's words once the nightly job removed a stored file (backend File/file.kept.ts). */
+export const FILE_REMOVED = 'This file is no longer kept. Old screenshots and PDFs are removed after a while.';
+
+/** A file that is gone for good: the viewer shows its message instead of the usual error. */
+export class FileGone extends Error {}
+
+/** True for a removed file: a FileGone, or the server's 410. */
+export const isGone = (e: unknown): boolean => e instanceof FileGone || (typeof e === 'object' && e !== null && (e as { status?: unknown }).status === 410);
+
 export type ViewerKind = 'image' | 'pdf' | 'other';
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
