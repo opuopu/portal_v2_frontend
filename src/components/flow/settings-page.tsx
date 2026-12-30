@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { WhatsappTab } from '@/components/direct-clients/whatsapp-tab';
-import { ShiftTimes } from '@/components/settings/shift-times';
+import { SettingsPage as MoreSettings, ShiftTimes } from '@/components/settings/shift-times';
 import { DesignationsAdmin } from '@/components/team/designations-admin';
 import { homePath, useFlowRole } from '@/lib/flow/role';
 import { PageLoading } from './admin/states';
@@ -15,7 +15,7 @@ import { TypesTab } from './settings/types-tab';
 import { UnitsTab } from './settings/units-tab';
 import { WordsTab } from './settings/words-tab';
 
-export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts' | 'whatsapp';
+export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts' | 'whatsapp' | 'more';
 export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'people', label: 'People' },
   { value: 'lines', label: 'Service lines' },
@@ -26,6 +26,7 @@ export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'sheet', label: 'KAM sheet' },
   { value: 'shifts', label: 'Shifts' },
   { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'more', label: 'More' },
 ];
 const isTab = (v: string | null): v is SettingsTab => SETTINGS_TABS.some((t) => t.value === v);
 
@@ -88,6 +89,8 @@ function Settings() {
       {current === 'sheet' && <KamTab />}
       {current === 'shifts' && <ShiftTimes />}
       {current === 'whatsapp' && <WhatsappTab />}
+      {/* The /more/settings page (shift times, AI switch, ticket hours), without its own header. */}
+      {current === 'more' && <MoreSettings embedded />}
     </DirtyContext.Provider>
   );
 }
