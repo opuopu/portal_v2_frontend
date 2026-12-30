@@ -30,7 +30,7 @@ vi.mock('../src/lib/api', () => ({
   },
 }));
 
-import { OpsLeaderDashboard, OpsManagerDashboard, OpsMemberDashboard } from '../src/components/flow/ops-screens';
+import { OpsLeaderDashboard, OpsMemberDashboard } from '../src/components/flow/ops-screens';
 import { QualityCheckPage } from '../src/components/flow/quality-check';
 
 const counts = { needsTeam: 0, needsMember: 0, readyToStart: 0, inProgress: 0, inQc: 0, readyToSend: 0, delivered: 0 };
@@ -44,14 +44,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Operation screens', () => {
-  it('assign team sends the chosen ids', async () => {
-    s.overview = { ...base, assignTeam: [{ ...order, salesPerson: 'Sam', sheetStatus: 'New', remarks: null, projectTypeId: 'pt1' }] };
-    wrap(<OpsManagerDashboard />);
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Beta/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save · 1 team' }));
-    await waitFor(() => expect(s.calls.find((c) => c.path === '/flow/orders/o1/team')?.body).toEqual({ teamIds: ['t2'], projectTypeId: 'pt1' }));
-    expect(await screen.findByText('Team assigned')).toBeTruthy();
-  });
+  // 2026-12-30: the dashboard's assign-team card became the Needs-a-team table (tests/needs-team-table.test.tsx covers its save).
 
   it('assign button names the chosen member', async () => {
     s.overview = { ...base, role: 'OPS_LEADER', teams: [{ id: 't1', name: 'Alpha', lead: null, open: 0, inProgress: 0, issues: 0, overdue: 0, inQc: 0, delivered: 0 }], assignMember: [{ ...order, salesPerson: null, sheetStatus: 'New', remarks: null, members: [{ id: 'm1', name: 'Rafi Khan', inProgress: 2 }] }] };
