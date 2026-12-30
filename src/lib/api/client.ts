@@ -19,6 +19,8 @@ export class ApiError extends Error {
   }
 }
 
+type RefreshOutcome = { kind: 'ok' } | { kind: 'denied' } | { kind: 'failed'; status: number };
+
 type Envelope<T> = { success: boolean; message?: string; data: T; meta?: unknown; errorSources?: ErrorSource[]; code?: string };
 
 export type RequestOptions = {
@@ -42,7 +44,8 @@ export const createApiClient = (options: ApiClientOptions) => {
   const doFetch: typeof fetch = (...args) => (options.fetchImpl ?? fetch)(...args);
 
   let accessToken: string | null = null;
-  let refreshing: Promise<boolean> | null = null;
+  /** ok: new token. denied: the backend refused the session. failed: no answer (network, 5xx, 429). */
+  let refreshing: Promise<RefreshOutcome> | null = null;
   let onSessionLost: () => void = () => {};
   let onMustChange: () => void = () => {};
 
@@ -68,18 +71,21 @@ export const createApiClient = (options: ApiClientOptions) => {
     });
 
   /** Asks the backend for a new access token with the refresh cookie. Many callers share one request. */
-  const refresh = (): Promise<boolean> => {
-    refreshing ??= (async () => {
+  const tryRefresh = (): Promise<RefreshOutcome> => {
+    refreshing ??= (async (): Promise<RefreshOutcome> => {
       try {
         const res = await doFetch(`${base}/auth/refresh`, { method: 'POST', credentials: 'include' });
-        if (!res.ok) return false;
+        // Only a clear refusal ends the session. A server restart (5xx), a rate limit (429)
+        // or any other odd answer keeps it, so the person is not logged out during a deploy.
+        if (res.status === 401 || res.status === 403) return { kind: 'denied' };
+        if (!res.ok) return { kind: 'failed', status: res.status };
         const body = (await parse(res)) as Envelope<{ accessToken?: string }> | null;
         const token = body?.data?.accessToken;
-        if (!token) return false;
+        if (!token) return { kind: 'denied' };
         accessToken = token;
-        return true;
+        return { kind: 'ok' };
       } catch {
-        return false;
+        return { kind: 'failed', status: 0 };
       } finally {
         refreshing = null;
       }
@@ -87,11 +93,18 @@ export const createApiClient = (options: ApiClientOptions) => {
     return refreshing;
   };
 
+  const refresh = async (): Promise<boolean> => (await tryRefresh()).kind === 'ok';
+
   const requestFull = async <T, M = unknown>(path: string, opts: RequestOptions = {}): Promise<{ data: T; meta: M | null }> => {
     let res = await send(path, opts);
     if (res.status === 401 && opts.auth !== false) {
       // Refresh once. If that works the call is sent again once; if not the person goes to login.
-      if (await refresh()) {
+      const outcome = await tryRefresh();
+      if (outcome.kind === 'failed') {
+        // The server could not be asked right now: keep the session and fail this call like any other error.
+        throw new ApiError(outcome.status, 'Something went wrong');
+      }
+      if (outcome.kind === 'ok') {
         res = await send(path, opts);
       }
       if (res.status === 401) {
