@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { useTurnDone } from '@/components/work/ops-header';
 import { QC_TICKS, QC_TICK_LABEL, type QcAction, type QcTick } from '@/components/work/work-composer';
+import { useSession } from '@/lib/auth/session';
 import { teamGroups, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { OrderPage, TeamChoice } from '@/lib/flow/types';
 import { postTurn } from '@/lib/work/ops-thread';
@@ -23,6 +24,7 @@ export const saveTeamsLabel = (n: number) => `Save · ${n} ${n === 1 ? 'team' : 
 
 /** A checkbox card for every team, under its group, and what choosing several means. */
 export function TeamPicks({ teams, ticked, onChange, suggestedId }: { teams: TeamChoice[]; ticked: string[]; onChange: (ids: string[]) => void; suggestedId?: string }) {
+  const me = useSession().user?.name?.split(' ')[0];
   if (teams.length === 0) return <p className="text-sm text-ink-2">This service line has no team yet.</p>;
   return (
     <fieldset>
@@ -31,7 +33,11 @@ export function TeamPicks({ teams, ticked, onChange, suggestedId }: { teams: Tea
         const manager = g.title && g.teams[0]?.line ? g.teams[0].manager : undefined;
         return (
           <div key={g.title || 'all'} className="mb-3">
-            {g.title && <p className="f-small mb-1 font-semibold text-ink-2">{manager ? `${manager.split(' ')[0]}'s teams · choose one or more` : g.title}</p>}
+            {g.title ? (
+              <p className="f-small mb-1 font-semibold text-ink-2">{manager ? `${manager.split(' ')[0]}'s teams · choose one or more` : g.title}</p>
+            ) : (
+              me && <p className="f-small mb-1 font-semibold text-ink-2">{`${me}'s teams · choose one or more`}</p>
+            )}
             <div className="grid gap-2 sm:grid-cols-2">
               {g.teams.map((t) => (
                 <label key={t.id} className="f-pick">

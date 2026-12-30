@@ -5,6 +5,7 @@ import type { AssignTeamCard } from '@/lib/flow/types';
 
 // ADR 0131: the needs-a-team card says why it is there and suggests the team of the client's last order.
 const mutate = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me', name: 'Opu Rahman' } }) }));
 vi.mock('@/lib/flow/api', async (original) => ({
   ...(await original<typeof import('@/lib/flow/api')>()),
   useTeamChoices: () => ({

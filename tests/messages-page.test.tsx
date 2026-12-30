@@ -128,3 +128,14 @@ it('the unread filter asks only for unread chats, keeps it in the address, shows
   fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
   expect(replace).toHaveBeenLastCalledWith('/messages?project=p1', { scroll: false });
 });
+
+it('a new page of the list starts at its top', async () => {
+  requestFull.mockImplementation(async () => ({ data: [row], meta: { page: 1, limit: 20, total: 40, totalPage: 2, unread: 7, archived: 0, archivedUnread: 0 } }));
+  show();
+  await screen.findByRole('link', { name: /harbor/ });
+  const list = screen.getByRole('list', { name: 'Conversations' }).parentElement!;
+  list.scrollTop = 500;
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  await waitFor(() => expect(lastUrl()).toContain('page=2'));
+  expect(list.scrollTop).toBe(0);
+});

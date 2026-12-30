@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Archive, Funnel, MessageSquare } from 'lucide-react';
@@ -108,6 +108,12 @@ export function MessagesPage() {
     setPage(1);
   };
 
+  // A new page starts at its top, not where the last page was scrolled to.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [page]);
+
   const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), ...(unreadOnly ? { unread: '1' as const } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
@@ -188,7 +194,7 @@ export function MessagesPage() {
             </button>
           </div>
         )}
-        <div aria-busy={list.isPlaceholderData} className={cn('min-h-0 flex-1 overflow-y-auto', list.isPlaceholderData && 'opacity-60')}>
+        <div ref={listRef} aria-busy={list.isPlaceholderData} className={cn('min-h-0 flex-1 overflow-y-auto', list.isPlaceholderData && 'opacity-60')}>
           {list.isPending ? (
             <PageLoading />
           ) : list.isError && !list.data ? (
