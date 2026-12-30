@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { clockOf } from './format';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 
-const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Not sent' } as const;
+const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Failed' } as const;
 const action = 'h-10 rounded-md border border-line bg-paper px-3 text-xs text-ink hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber md:h-7';
 
 function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id: string) => void }) {
@@ -123,7 +123,10 @@ export function MessageBubble({ message: m, canReply, retrying, onReply, onRetry
           <p className="text-right text-[11px] text-ink-2">{meta}</p>
           {failed && (
             <p className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-late-text">
-              <span>{`Not sent: ${m.failReason ?? 'WhatsApp did not accept it'}`}</span>
+              <span className="flex flex-wrap gap-1">
+                <b className="font-semibold">Failed</b>
+                <span>{m.failReason ?? 'WhatsApp did not accept it'}</span>
+              </span>
               <button type="button" disabled={retrying} onClick={() => onRetry(m)} className="h-10 rounded-md border border-late px-3 font-medium hover:bg-late-tint focus-visible:outline-[3px] focus-visible:outline-amber disabled:opacity-50 md:h-7">
                 Retry
               </button>
