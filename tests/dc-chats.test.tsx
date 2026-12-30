@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // T-420 (ADR 0140): the Direct Clients chats screen and its menu entry.
 
-const s = vi.hoisted(() => ({ calls: [] as { path: string; method: string; body?: Record<string, unknown> }[], header: {} as Record<string, unknown>, me: {} as Record<string, unknown>, search: 'client=c1' }));
+const s = vi.hoisted(() => ({ calls: [] as { path: string; method: string; body?: Record<string, unknown> }[], header: {} as Record<string, unknown>, me: {} as Record<string, unknown>, search: 'client=c1', replace: vi.fn() }));
 
 const message = (id: string, over: Record<string, unknown> = {}) => ({
   id, direction: 'IN', kind: 'TEXT', body: 'Hello there', author: 'David', mine: false, replyTo: null, attachments: [], sendStatus: null, failReason: null, templateName: null, edited: false, clientDeleted: false,
   createdAt: new Date().toISOString(), ...over,
 });
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/direct-clients/chats', useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams(s.search) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/direct-clients/chats', useRouter: () => ({ replace: s.replace, push: vi.fn() }), useSearchParams: () => new URLSearchParams(s.search) }));
 vi.mock('next/link', () => ({ default: ({ href, children, scroll, ...rest }: { href: string; children: React.ReactNode; scroll?: boolean }) => <a href={href} data-scroll={String(scroll)} {...rest}>{children}</a> }));
 vi.mock('../src/components/shell/top-bar', () => ({ BellLink: () => null }));
 vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: { capabilities: {} } }) }));
@@ -21,7 +21,7 @@ vi.mock('../src/lib/api', () => ({
     request: async (path: string, opts: { method?: string; body?: Record<string, unknown> } = {}) => {
       s.calls.push({ path, method: opts.method ?? 'GET', body: opts.body });
       if (path === '/direct-clients/me') return s.me;
-      if (path.startsWith('/direct-clients/chats')) return { items: [{ clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'Hello there', mine: false, author: 'David', at: new Date().toISOString() }, unread: 2, waiting: true, archived: false }], nextCursor: null };
+      if (path.startsWith('/direct-clients/chats')) return { ...(path.includes('filter=unread') ? { total: 1 } : {}), items: [{ clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'Hello there', mine: false, author: 'David', at: new Date().toISOString() }, unread: 2, waiting: true, archived: false }], nextCursor: null };
       if (path === '/direct-clients/c1/chat') return s.header;
       if (path.startsWith('/direct-clients/c1/messages?')) return { items: [message('1'), message('2', { direction: 'OUT', mine: true, author: 'Raju · Code Crafters', body: 'Staging link', sendStatus: 'FAILED', failReason: 'WhatsApp did not accept it' })], nextCursor: null };
       if (path === '/direct-clients/c1/read') return { unread: 0 };
@@ -103,5 +103,35 @@ describe('Direct Clients chats', () => {
     expect(links.map((a) => a.getAttribute('href')).slice(2, 4)).toEqual(['/messages', '/direct-clients/chats']);
     act(() => bus.emit({ type: 'dc.unread', count: 5 }));
     expect(await screen.findByLabelText('5 unread from direct clients')).toBeTruthy();
+  });
+
+  it('the unread filter: a funnel for members, the Unread chip for others, kept in the address with a Show all line', async () => {
+    s.me = { roles: [], access: {}, nav: { ...nav, topLevelTab: true }, unread: 2 };
+    s.search = '';
+    s.replace.mockReset();
+    const view = show(<DirectChatsPage />);
+    const toggle = await screen.findByRole('button', { name: 'Show unread only' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    expect(s.replace).toHaveBeenCalledWith('/direct-clients/chats?unread=1', { scroll: false });
+    view.unmount();
+    // After a refresh with unread=1: the server is asked for unread chats only, with Archived and search kept.
+    s.search = 'unread=1&client=c1';
+    const again = show(<DirectChatsPage />);
+    expect(await screen.findByText('Showing unread chats only · 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show unread only' }).textContent).toBe('Unread');
+    expect(s.calls.some((c) => c.path.includes('filter=unread') && c.path.includes('archived=false'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Archived/ }));
+    await waitFor(() => expect(s.calls.some((c) => c.path.includes('filter=unread') && c.path.includes('archived=true'))).toBe(true));
+    expect(screen.getByRole('link', { name: /David/ }).getAttribute('href')).toBe('/direct-clients/chats?client=c1&unread=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(s.replace).toHaveBeenLastCalledWith('/direct-clients/chats?client=c1', { scroll: false });
+    again.unmount();
+    // Everyone else: the Unread chip sets the same address.
+    s.me = { roles: [], access: {}, nav, unread: 2 };
+    s.search = '';
+    show(<DirectChatsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Unread' }));
+    expect(s.replace).toHaveBeenLastCalledWith('/direct-clients/chats?unread=1', { scroll: false });
   });
 });

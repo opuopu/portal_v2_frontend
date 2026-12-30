@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Archive, MessageSquare } from 'lucide-react';
+import { Archive, Funnel, MessageSquare } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
@@ -25,13 +25,13 @@ const SIDE = { OPERATION: 'Operation', SALES: 'Sales' } as const;
 const FILTER_BTN = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium focus-visible:outline-[3px] focus-visible:outline-amber';
 
 /** One conversation: the client, who wrote last and what, and how many messages are unread. */
-function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
+function Conversation({ c, open, unreadOnly }: { c: ConversationRow; open: boolean; unreadOnly: boolean }) {
   const fresh = c.unread > 0;
   const name = c.clientName || c.name;
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
-        href={chatPath(c.projectId)}
+        href={unreadOnly ? `${chatPath(c.projectId)}&unread=1` : chatPath(c.projectId)}
         scroll={false}
         aria-current={open ? 'true' : undefined}
         className={cn('flex items-start gap-3 border-l-[3px] px-3.5 py-3 focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-amber', open ? 'border-accent-bar bg-subtle' : 'border-transparent hover:bg-subtle')}
@@ -73,6 +73,8 @@ function Conversation({ c, open }: { c: ConversationRow; open: boolean }) {
 export function MessagesPage() {
   const params = useSearchParams();
   const openId = params?.get('project') || null;
+  // Only chats with unread messages; kept in the address (`?unread=1`) so a refresh keeps it.
+  const unreadOnly = params?.get('unread') === '1';
   const [tab, setTab] = useState<MessagesTab>('all');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -97,7 +99,16 @@ export function MessagesPage() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), page, limit: LIMIT });
+  const setUnreadOnly = (on: boolean) => {
+    const next = new URLSearchParams(params?.toString() ?? '');
+    if (on) next.set('unread', '1');
+    else next.delete('unread');
+    const qs = next.toString();
+    router.replace(qs ? `/messages?${qs}` : '/messages', { scroll: false });
+    setPage(1);
+  };
+
+  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), ...(unreadOnly ? { unread: '1' as const } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
@@ -140,6 +151,17 @@ export function MessagesPage() {
             <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread.toLocaleString('en-US')} unread`}</span>
             <button
               type="button"
+              aria-pressed={unreadOnly}
+              aria-label="Show unread only"
+              title="Show unread only"
+              onClick={() => setUnreadOnly(!unreadOnly)}
+              className={cn(FILTER_BTN, 'border', unreadOnly ? 'border-primary bg-mint text-pine' : 'border-transparent text-ink-2 hover:bg-subtle hover:text-ink')}
+            >
+              <Funnel aria-hidden className="h-4 w-4" />
+              {unreadOnly && <span>Unread</span>}
+            </button>
+            <button
+              type="button"
               aria-pressed={inArchive}
               onClick={() => {
                 setTab(inArchive ? 'all' : 'archived');
@@ -158,17 +180,25 @@ export function MessagesPage() {
             </button>
           </div>
         </div>
+        {unreadOnly && (
+          <div className="flex shrink-0 items-center justify-between border-b border-line bg-subtle px-3.5 py-2 text-[12px] text-ink-2">
+            <span role="status">{`Showing unread chats only · ${(meta?.total ?? 0).toLocaleString('en-US')}`}</span>
+            <button type="button" onClick={() => setUnreadOnly(false)} className="font-medium text-link underline focus-visible:outline-[3px] focus-visible:outline-amber">
+              Show all
+            </button>
+          </div>
+        )}
         <div aria-busy={list.isPlaceholderData} className={cn('min-h-0 flex-1 overflow-y-auto', list.isPlaceholderData && 'opacity-60')}>
           {list.isPending ? (
             <PageLoading />
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
+            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : unreadOnly ? 'No unread chats' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : unreadOnly ? 'You are all caught up.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
           ) : (
             <ul aria-label="Conversations">
               {rows.map((c) => (
-                <Conversation key={c.projectId} c={c} open={c.projectId === openId} />
+                <Conversation key={c.projectId} c={c} open={c.projectId === openId} unreadOnly={unreadOnly} />
               ))}
             </ul>
           )}
