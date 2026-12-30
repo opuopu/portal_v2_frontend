@@ -181,7 +181,9 @@ function TestMessage({ template }: { template: WaSettings['testTemplate'] }) {
   return (
     <section aria-label="Send test message" className="f-box">
       <h2 className="mb-3">Send test message</h2>
-      {!template && (
+      {template ? (
+        <p className="mb-3 text-sm text-ink-2">Test uses: {template.name}</p>
+      ) : (
         <p role="status" className="mb-3 text-sm text-ink-2">
           No approved template yet — approve one in WhatsApp Manager, then Sync templates.
         </p>

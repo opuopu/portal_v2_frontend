@@ -46,9 +46,9 @@ describe('Send test message', () => {
     expect((screen.getByRole('button', { name: 'Send test message' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('has no notice when an approved template exists', async () => {
-    show({ name: 'order_update', language: 'en_US' });
-    await screen.findByRole('button', { name: 'Send test message' });
+  it('names the template the test uses, with no notice, when an approved template exists', async () => {
+    show({ name: 'welcome_message_v2', language: 'en_US' });
+    expect(await screen.findByText('Test uses: welcome_message_v2')).toBeTruthy();
     expect(screen.queryByText(/No approved template yet/)).toBeNull();
   });
 });

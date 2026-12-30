@@ -58,7 +58,8 @@ describe('Direct Clients chats', () => {
     show(<DirectChatsPage />);
     expect(await screen.findByText('Reply window: 21 h left')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'People · 7' })).toBeTruthy();
-    expect(await screen.findByText('Not sent: WhatsApp did not accept it')).toBeTruthy();
+    expect(await screen.findByText('WhatsApp did not accept it')).toBeTruthy();
+    expect(screen.getByText('Failed')).toBeTruthy();
     await waitFor(() => expect(s.calls.find((c) => c.path === '/direct-clients/c1/read')?.body).toEqual({ messageId: '2' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Message to the client' }), { target: { value: ' Hi David ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -71,9 +72,22 @@ describe('Direct Clients chats', () => {
     show(<DirectChatsPage />);
     await screen.findByText('Staging link');
     act(() => bus.emit({ type: 'dc.status', clientId: 'c1', messageId: '2', sendStatus: 'DELIVERED', failReason: null }));
-    await waitFor(() => expect(screen.queryByText(/^Not sent/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Failed')).toBeNull());
     act(() => bus.emit({ type: 'dc.message', clientId: 'c1', message: message('3', { body: 'One more thing' }), chat: { clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'One more thing', mine: false, author: 'David', at: new Date().toISOString() }, unread: 1, waiting: true, archived: false } }));
     await waitFor(() => expect(screen.getAllByText('One more thing').length).toBe(2));
+  });
+
+  it('a sent message that WhatsApp later fails shows Failed, the reason and Retry without a reload', async () => {
+    show(<DirectChatsPage />);
+    await screen.findByText('Staging link');
+    act(() => bus.emit({ type: 'dc.status', clientId: 'c1', messageId: '2', sendStatus: 'SENT', failReason: null }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+    const reason = "WhatsApp couldn't charge the payment method. Check billing in Meta Business.";
+    act(() => bus.emit({ type: 'dc.status', clientId: 'c1', messageId: '2', sendStatus: 'FAILED', failReason: reason }));
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.getByText('Failed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(s.calls.some((c) => c.path === '/direct-clients/messages/2/retry')).toBe(true));
   });
 
   it('offers only a filled template when the window is closed', async () => {
