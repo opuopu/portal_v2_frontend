@@ -52,9 +52,13 @@ export function OpsManagerDashboard() {
     <>
       <PageHead title={hello} sub={`You manage ${list(data.scope)}.`} />
       <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
-      <Box title="Needs a team" count={data.counts.needsTeam} action={<SeeAll total={data.counts.needsTeam} shown={data.assignTeam.length} status="needsTeam" />}>
-        <NeedsTeam cards={data.assignTeam} types={types.data ?? []} onChanged={() => invalidateFlow(qc)} />
-      </Box>
+      <NeedsTeam
+        cards={data.assignTeam}
+        total={data.counts.needsTeam}
+        action={<SeeAll total={data.counts.needsTeam} shown={data.assignTeam.length} status="needsTeam" />}
+        types={types.data ?? []}
+        onChanged={() => invalidateFlow(qc)}
+      />
       <Box title="Teams" count={data.teams.length}>
         <PeopleTable kind="Team" rows={data.teams} filterKey="teamId" />
       </Box>

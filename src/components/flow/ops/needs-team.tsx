@@ -18,6 +18,34 @@ import { errText } from './shared';
 
 /** How long the reminder after a save stays. */
 export const REMINDER_MS = 6000;
+/** How long a saved row shows its teams before it leaves the table. */
+export const DONE_MS = 1500;
+
+/** The Why text with the quoted sheet text, or the team after "last order by", in a grey chip. */
+export function WhyText({ text }: { text: string }) {
+  const parts = text.split(/("[^"]*")/);
+  return (
+    <>
+      {parts.map((p, i) => {
+        if (/^"[^"]*"$/.test(p))
+          return (
+            <span key={i} className="f-chip mx-0.5">
+              {p}
+            </span>
+          );
+        const m = p.match(/^(.*last order by )(.+)$/);
+        return m ? (
+          <span key={i}>
+            {m[1]}
+            <span className="f-chip">{m[2]}</span>
+          </span>
+        ) : (
+          <span key={i}>{p}</span>
+        );
+      })}
+    </>
+  );
+}
 
 /** What the table shows when an order came without `why` (older server). */
 function whyOf(c: AssignTeamCard): string {
@@ -27,7 +55,7 @@ function whyOf(c: AssignTeamCard): string {
 }
 
 /** What a saved team means for the KAM sheet, for the reminder. */
-export type Saved = { main: string; matchesSheet: boolean; sheetRow: number | null };
+export type Saved = { main: string; matchesSheet: boolean; sheetRow: number | null; /** Every saved team, the main one first. */ names: string[] };
 
 export function reminderText(s: Saved): { lead: string; rest: ReactNode } {
   if (s.matchesSheet) return { lead: 'Team assigned.', rest: 'Matches the KAM sheet.' };
@@ -42,9 +70,25 @@ export function reminderText(s: Saved): { lead: string; rest: ReactNode } {
 }
 
 /** The table of open orders with no team, and the modal and reminder that go with it. */
-export function NeedsTeam({ cards, types, onChanged }: { cards: AssignTeamCard[]; types: ProjectType[]; /** Reload the overview. */ onChanged: () => void }) {
+export function NeedsTeam({
+  cards,
+  total,
+  action,
+  types,
+  onChanged,
+}: {
+  cards: AssignTeamCard[];
+  /** Every open order with no team, also those not in `cards`. */
+  total: number;
+  /** The link on the right of the heading. */
+  action?: ReactNode;
+  types: ProjectType[];
+  /** Reload the overview. */
+  onChanged: () => void;
+}) {
   const [open, setOpen] = useState<AssignTeamCard | null>(null);
   const [gone, setGone] = useState<string[]>([]);
+  const [done, setDone] = useState<Record<string, string[]>>({});
   const [saved, setSaved] = useState<Saved | null>(null);
   useEffect(() => {
     if (!saved) return;
@@ -52,13 +96,26 @@ export function NeedsTeam({ cards, types, onChanged }: { cards: AssignTeamCard[]
     return () => clearTimeout(t);
   }, [saved]);
   const rows = cards.filter((c) => !gone.includes(c.orderId));
+  // A row that left here may still be in the overview until it reloads.
+  const count = Math.max(0, total - cards.filter((c) => gone.includes(c.orderId) || done[c.orderId]).length);
   const drop = (orderId: string) => {
-    setGone((g) => [...g, orderId]);
+    setGone((g) => (g.includes(orderId) ? g : [...g, orderId]));
     onChanged();
+  };
+  const saveDone = (orderId: string, names: string[]) => {
+    setDone((d) => ({ ...d, [orderId]: names }));
+    setTimeout(() => drop(orderId), DONE_MS);
   };
 
   return (
-    <>
+    <section aria-label="Needs a team" className="f-box">
+      <header>
+        <h2>
+          Needs a team
+          <span className="f-chip Y ml-2.5 rounded-full">{count}</span>
+        </h2>
+        {action}
+      </header>
       <p className="mb-3 text-sm text-ink-2">Orders from the KAM sheet that have no team yet.</p>
       {rows.length === 0 ? (
         <EmptyState title="Every order has a team" />
@@ -79,7 +136,7 @@ export function NeedsTeam({ cards, types, onChanged }: { cards: AssignTeamCard[]
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.orderId}>
+                <tr key={c.orderId} className={done[c.orderId] ? 'bg-wash' : undefined}>
                   <td>
                     <Link href={orderHref(c)} className="f-name">
                       {c.client}
@@ -92,12 +149,21 @@ export function NeedsTeam({ cards, types, onChanged }: { cards: AssignTeamCard[]
                   <td>
                     <DueCell dueAt={c.dueAt} overdue={c.overdue} />
                   </td>
-                  <td className="text-sm text-ink-2">{whyOf(c)}</td>
+                  <td className="text-sm text-ink-2">
+                    <WhyText text={whyOf(c)} />
+                  </td>
                   <td className="text-right">
-                    <Button type="button" size="sm" onClick={() => setOpen(c)}>
-                      <UserPlus aria-hidden className="h-4 w-4" />
-                      Choose team
-                    </Button>
+                    {done[c.orderId] ? (
+                      <span role="status" className="f-chip G gap-1 whitespace-normal rounded-full px-3 py-1 text-right">
+                        <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                        {done[c.orderId].join(', ')}
+                      </span>
+                    ) : (
+                      <Button type="button" size="sm" onClick={() => setOpen(c)}>
+                        <UserPlus aria-hidden className="h-4 w-4" />
+                        Choose team
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -114,13 +180,13 @@ export function NeedsTeam({ cards, types, onChanged }: { cards: AssignTeamCard[]
           onSaved={(s) => {
             setOpen(null);
             setSaved(s);
-            drop(open.orderId);
+            saveDone(open.orderId, s.names);
           }}
           onGone={() => drop(open.orderId)}
         />
       )}
       {saved && <Reminder saved={saved} onClose={() => setSaved(null)} />}
-    </>
+    </section>
   );
 }
 
@@ -204,7 +270,13 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
     assign.mutate(
       { orderId: card.orderId, teamIds: ticked, ...(typeId ? { projectTypeId: typeId } : {}), expectNoTeam: true },
       {
-        onSuccess: () => onSaved({ main: main.name, matchesSheet: !!sheetTeamId && sheetTeamId === main.id, sheetRow: sheet?.sheetRow ?? card.sheetRow ?? null }),
+        onSuccess: () =>
+          onSaved({
+            main: main.name,
+            matchesSheet: !!sheetTeamId && sheetTeamId === main.id,
+            sheetRow: sheet?.sheetRow ?? card.sheetRow ?? null,
+            names: ticked.map((id) => list.find((t) => t.id === id)?.name ?? '').filter(Boolean),
+          }),
         onError: (e) => {
           if (e instanceof ApiError && e.status === 409) {
             setTaken(errText(e));

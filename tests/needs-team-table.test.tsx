@@ -52,7 +52,7 @@ const sheet = (over: Partial<SheetTeam>): SheetTeam => ({ source: 'sheet', text:
 const onChanged = vi.fn();
 
 function openModal(c = card()) {
-  render(<NeedsTeam cards={[c]} types={[]} onChanged={onChanged} />);
+  render(<NeedsTeam cards={[c]} total={1} types={[]} onChanged={onChanged} />);
   fireEvent.click(screen.getByRole('button', { name: 'Choose team' }));
   return screen.getByRole('dialog');
 }
@@ -69,11 +69,22 @@ describe('Needs a team table', () => {
   afterEach(cleanup);
 
   it('lists each order with its why and a Choose team button', () => {
-    render(<NeedsTeam cards={[card(), card({ orderId: 'o2', client: 'stand333', why: 'Sheet says "Tech squad", not a portal team' })]} types={[]} onChanged={onChanged} />);
+    render(
+      <NeedsTeam
+        cards={[card({ why: 'Delivered By is empty · repeat client, last order by Team Astra' }), card({ orderId: 'o2', client: 'stand333', why: 'Sheet says "Tech squad", not a portal team' })]}
+        total={4}
+        types={[]}
+        onChanged={onChanged}
+      />,
+    );
+    const pill = within(screen.getByRole('region', { name: 'Needs a team' })).getByRole('heading').querySelector('.f-chip.Y');
+    expect(pill?.textContent).toBe('4');
     const table = screen.getByRole('table', { name: 'Needs a team' });
     expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Client', 'Service', 'Profile', 'Order date', 'Due', 'Why', 'Choose team']);
-    expect(screen.getByText('Delivered By is empty')).toBeTruthy();
-    expect(screen.getByText('Sheet says "Tech squad", not a portal team')).toBeTruthy();
+    // The quoted sheet text and the last team sit in a grey chip.
+    expect(screen.getByText('"Tech squad"').className).toContain('f-chip');
+    expect(screen.getByText('Team Astra').className).toContain('f-chip');
+    expect(screen.getByText(/repeat client, last order by/).closest('td')?.textContent).toBe('Delivered By is empty · repeat client, last order by Team Astra');
     expect(screen.getAllByRole('button', { name: 'Choose team' })).toHaveLength(2);
   });
 
@@ -162,12 +173,19 @@ describe('Needs a team table', () => {
       expect(h.mutate).toHaveBeenCalledWith({ orderId: 'o1', teamIds: ['game', 'binary'], expectNoTeam: true }, expect.anything());
       act(() => h.mutate.mock.calls[0][1].onSuccess({}));
       expect(screen.queryByRole('dialog')).toBeNull();
+      // The row shows its teams for a moment, the count goes down, then the row leaves.
+      const row = within(screen.getByRole('table')).getAllByRole('row')[1];
+      expect(within(row).getByRole('status').textContent).toBe('Game Rangers, Binary Bards');
+      expect(within(row).queryByRole('button', { name: 'Choose team' })).toBeNull();
+      expect(screen.getByRole('heading').querySelector('.f-chip.Y')?.textContent).toBe('0');
+      const reminder = () => screen.queryAllByRole('status').find((s) => s.textContent?.startsWith('Team assigned.'));
+      expect(reminder()?.textContent).toContain("Team assigned. Don't leave the KAM sheet blank: update Game Rangers in Delivered By (row 1131).");
+      act(() => vi.advanceTimersByTime(1500));
       expect(screen.queryByRole('table')).toBeNull();
       expect(screen.getByText('Every order has a team')).toBeTruthy();
       expect(onChanged).toHaveBeenCalled();
-      expect(screen.getByRole('status').textContent).toContain("Team assigned. Don't leave the KAM sheet blank: update Game Rangers in Delivered By (row 1131).");
-      act(() => vi.advanceTimersByTime(6000));
-      expect(screen.queryByRole('status')).toBeNull();
+      act(() => vi.advanceTimersByTime(4500));
+      expect(reminder()).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
@@ -178,7 +196,7 @@ describe('Needs a team table', () => {
     openModal();
     fireEvent.click(saveBtn());
     act(() => h.mutate.mock.calls[0][1].onSuccess({}));
-    expect(screen.getByRole('status').textContent).toContain('Team assigned. Matches the KAM sheet.');
+    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('Team assigned. Matches the KAM sheet.'))).toBe(true);
   });
 
   it('409: shows who has it, blocks a second save and removes the row', () => {
