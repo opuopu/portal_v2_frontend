@@ -17,6 +17,7 @@ import {
   deskError,
   fromDayInput,
   helpersKey,
+  teamSections,
   toDayInput,
   type AssignList,
   type Helpers,
@@ -65,6 +66,8 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
   const priorityValue = priority ?? data?.priority ?? 'MEDIUM';
   // ADR 0074: the server puts the Manager first ("Me (Manager)"); keep that row on top whatever the order.
   const members = [...(data?.members ?? [])].sort((a, b) => Number(!!b.self) - Number(!!a.self));
+  // ADR 0142: one section per project team the caller may use, main first, under "Me (Manager)".
+  const sections = data?.groups ? teamSections(data.groups, members, data.self) : [{ key: 'all', heading: null, members }];
 
   const assign = useMutation({
     mutationFn: (assigneeId: string) => {
@@ -118,23 +121,30 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
             <p className="text-sm text-ink-2">This team has no members yet.</p>
           ) : (
             <ul aria-label="Team members" className="max-h-[40dvh] divide-y divide-line overflow-y-auto rounded-lg border border-line">
-              {members.map((m) => (
-                <li key={m.id}>
-                  <label className={cn('flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm text-ink', m.id === userId && 'bg-brand-soft')}>
-                    <input
-                      type="radio"
-                      name={`${id}-member`}
-                      className="accent-brand"
-                      checked={m.id === userId}
-                      onChange={() => {
-                        setError(null);
-                        setUserId(m.id);
-                      }}
-                    />
-                    <span className={cn('min-w-0 flex-1 break-words', m.self && 'font-medium')}>{m.line || `${m.self ? 'Me (Manager)' : m.name} · ${m.activeOrders} active orders`}</span>
-                  </label>
-                </li>
-              ))}
+              {sections.flatMap((sec) => [
+                sec.heading ? (
+                  <li key={`team-${sec.key}`} role="presentation" className="bg-surface-2 px-3 pt-2.5 pb-1 text-xs font-medium text-ink-2">
+                    {sec.heading}
+                  </li>
+                ) : null,
+                ...sec.members.map((m) => (
+                  <li key={m.id}>
+                    <label className={cn('flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm text-ink', m.id === userId && 'bg-brand-soft')}>
+                      <input
+                        type="radio"
+                        name={`${id}-member`}
+                        className="accent-brand"
+                        checked={m.id === userId}
+                        onChange={() => {
+                          setError(null);
+                          setUserId(m.id);
+                        }}
+                      />
+                      <span className={cn('min-w-0 flex-1 break-words', m.self && 'font-medium')}>{m.line || `${m.self ? 'Me (Manager)' : m.name} · ${m.activeOrders} active orders`}</span>
+                    </label>
+                  </li>
+                )),
+              ])}
             </ul>
           )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -288,6 +298,8 @@ export function HelperDialog({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const members = list.data?.members ?? [];
+  // ADR 0142: the pick list grouped by project team (main first); one team shows no heading.
+  const sections = teamSections(list.data?.groups, members);
   const add = useMutation({
     mutationFn: (id: string) => client.request<{ message?: string }>(`/work/projects/${projectId}/helpers`, { method: 'POST', body: { userId: id } }),
     onSuccess: (res, id) => {
@@ -356,11 +368,20 @@ export function HelperDialog({
             }}
           >
             <option value="">Pick a person</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
+            {sections.map((sec) => {
+              const options = sec.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ));
+              return sec.heading ? (
+                <optgroup key={sec.key} label={sec.heading}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              );
+            })}
           </Select>
           {note && (
             <p role="status" className="mt-3 text-sm text-ink-2">

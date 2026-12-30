@@ -48,8 +48,27 @@ export type AssignList = {
   internalDeadlineAt: string | null;
   defaultInternalDeadlineAt: string | null;
   suggestion: Suggestion | null;
+  /** ADR 0142: the caller as "Me (Manager)" when they are a Manager above one of the teams. */
+  self?: DeskMember | null;
+  /** ADR 0142: one group per project team the caller may use, main first. Older servers send only `members`. */
+  groups?: TeamGroup<DeskMember>[];
   members: DeskMember[];
 };
+
+/** ADR 0142: the members of one project team; `heading` reads "<Team> (main)" for the main team. */
+export type TeamGroup<M> = { teamId: string; teamName: string | null; main: boolean; heading: string; members: M[] };
+export type MemberSection<M> = { key: string; heading: string | null; members: M[] };
+
+/**
+ * The pick list in sections: "Me (Manager)" first (no heading), then one section per team. A heading shows only
+ * when more than one team has people to pick, so a one-team project looks as before.
+ */
+export function teamSections<M extends { id: string }>(groups: TeamGroup<M>[] | undefined, flat: M[], self?: M | null): MemberSection<M>[] {
+  if (!groups) return [{ key: 'all', heading: null, members: flat }];
+  const filled = groups.filter((g) => g.members.length > 0);
+  const many = filled.length > 1;
+  return [...(self ? [{ key: 'self', heading: null, members: [self] }] : []), ...filled.map((g) => ({ key: g.teamId, heading: many ? g.heading : null, members: g.members }))];
+}
 
 export type BoardCard = {
   orderId: string;
@@ -96,7 +115,7 @@ export type QcOrder = {
 };
 export type QcList = { teams: string[]; checklist: { key: string; label: string }[]; orders: QcOrder[] };
 
-export type Helpers = { projectId: string; teamId: string; helpers: { userId: string; name: string }[]; members: Named[] };
+export type Helpers = { projectId: string; teamId: string; helpers: { userId: string; name: string }[]; groups?: TeamGroup<Named>[]; members: Named[] };
 
 /** Everything the desk shows is under this key, so one invalidate refetches the cards, lists and tabs. */
 export const OPS_DESK_KEY = ['ops-desk'] as const;
@@ -168,6 +187,7 @@ const KNOWN: RegExp[] = [
   /^.{1,80} already has this order\. Use Reassign to change it\.$/,
   /^Pick a person first\.$/,
   /^Pick someone from this (order|project)'s team\.$/,
+  /^Pick someone from a team you lead on this project\.$/,
   /^Only the Ops Lead of this (order|project)'s team can .{1,40}\.$/,
   /^Only an Ops Lead can see .{1,30}\.$/,
   /^This order is already in QC\.$/,
