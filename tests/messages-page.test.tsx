@@ -101,3 +101,41 @@ it('ADR 0104: BDT filters by profile and has no BDT button; Operation has neithe
   expect(screen.queryByRole('button', { name: /BDT messages/ })).toBeNull();
   expect(screen.queryByLabelText('Profile')).toBeNull();
 });
+
+it('the unread filter asks only for unread chats, keeps it in the address, shows the line and works with search and Archived', async () => {
+  show();
+  const toggle = await screen.findByRole('button', { name: 'Show unread only' });
+  expect(toggle.getAttribute('title')).toBe('Show unread only');
+  expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  expect(lastUrl()).not.toContain('unread=1');
+  fireEvent.click(toggle);
+  expect(replace).toHaveBeenCalledWith('/messages?unread=1', { scroll: false });
+  cleanup();
+  // The address now says unread=1 (a refresh keeps it).
+  s.query = 'unread=1&project=p1';
+  show();
+  await waitFor(() => expect(lastUrl()).toContain('unread=1'));
+  const on = screen.getByRole('button', { name: 'Show unread only' });
+  expect(on.getAttribute('aria-pressed')).toBe('true');
+  expect(on.textContent).toBe('Unread');
+  expect(await screen.findByText('Showing unread chats only · 2')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /harbor/ }).getAttribute('href')).toBe('/messages?project=p1&unread=1');
+  fireEvent.click(screen.getByRole('button', { name: /Archived/ }));
+  await waitFor(() => expect(lastUrl()).toMatch(/tab=archived.*unread=1|unread=1.*tab=archived/));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'harbor' } });
+  await waitFor(() => expect(lastUrl()).toContain('q=harbor'), { timeout: 2000 });
+  expect(lastUrl()).toContain('unread=1');
+  fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+  expect(replace).toHaveBeenLastCalledWith('/messages?project=p1', { scroll: false });
+});
+
+it('a new page of the list starts at its top', async () => {
+  requestFull.mockImplementation(async () => ({ data: [row], meta: { page: 1, limit: 20, total: 40, totalPage: 2, unread: 7, archived: 0, archivedUnread: 0 } }));
+  show();
+  await screen.findByRole('link', { name: /harbor/ });
+  const list = screen.getByRole('list', { name: 'Conversations' }).parentElement!;
+  list.scrollTop = 500;
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  await waitFor(() => expect(lastUrl()).toContain('page=2'));
+  expect(list.scrollTop).toBe(0);
+});

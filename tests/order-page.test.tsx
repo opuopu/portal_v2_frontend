@@ -165,6 +165,14 @@ describe('order page', () => {
     expect(sent[0]).toMatchObject({ path: '/work/projects/p1/items', body: { kind: 'WORK_UPDATE', updateType: 'DRAFT', body: 'First look at the home page' } });
   });
 
+  it("gives the Operation Manager of the order's team an Issue pill too; a member does not get it", async () => {
+    world.order = order({}, { assignTeam: true });
+    open();
+    expect(await pills()).toEqual(['Message', 'Draft', 'Delivery', 'Ask Sales', 'Meeting', 'Issue']);
+    fireEvent.click(screen.getByRole('button', { name: 'Issue' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
   it('gives Sales three pills, and Issue opens its form', async () => {
     world.side = 'SALES';
     open();
@@ -406,6 +414,40 @@ describe('order page', () => {
     open();
     expect(await screen.findByText('Please send the logo')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('href')).toBe('/orders');
+  });
+});
+
+describe('giving an order to teams', () => {
+  const choices = [
+    { id: 't2', name: 'Team Beta', leader: 'Rahim', selected: false },
+    { id: 't1', name: 'Team Alpha', leader: 'Md Jusef', selected: true },
+    { id: 't3', name: 'Team Gamma', leader: null, selected: false },
+  ];
+
+  it('ticks the order\u2019s teams, counts them and sends the main team first', async () => {
+    world.order = order({}, { assignTeam: true });
+    const base = request.getMockImplementation() as (path: string, opts?: unknown) => Promise<unknown>;
+    request.mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => (path.startsWith('/flow/team-choices') ? choices : base(path, opts)));
+    openOrder();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Change team' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give to teams' });
+    const alpha = (await within(dialog).findByRole('checkbox', { name: /Team Alpha/ })) as HTMLInputElement;
+    expect(alpha.checked).toBe(true);
+    expect(within(dialog).getByText('Leader: Rahim')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Save · 1 team' })).toBeTruthy();
+    fireEvent.click(alpha);
+    expect((within(dialog).getByRole('button', { name: 'Save · 0 teams' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(alpha);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Team Beta/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save · 2 teams' }));
+    await waitFor(() => expect(sent.find((c) => c.path === '/flow/orders/o1/team')?.body).toEqual({ teamIds: ['t1', 't2'] }));
+  });
+
+  it('heads the order with every team', async () => {
+    world.order = order({ teams: [{ id: 't1', name: 'Team Alpha' }, { id: 't2', name: 'Team Beta' }] });
+    openOrder();
+    expect(await screen.findByText(/Team Alpha \+ Team Beta/)).toBeTruthy();
   });
 });
 

@@ -143,6 +143,8 @@ export function OrderFrame(p: OrderFrameProps) {
     );
   const sheetUrl = order.details.instructionUrl;
   const writes = !!side && !view.archived;
+  // The Operation Manager of the order's team raises issues as Sales does (same flow after it).
+  const managerIssue = writes && side === 'OPERATION' && !order.bdt && !!order.team && !!order.can.assignTeam && !view.adminActs;
   const closed = order.status === 'delivered' || order.status === 'cancelled';
   const needsTeam = !!inbox && !order.team && !order.bdt && !closed;
   const menu: MenuItem[] = [
@@ -156,6 +158,7 @@ export function OrderFrame(p: OrderFrameProps) {
         : []),
     ...(order.can.assignMember ? [{ label: 'Helpers', onSelect: () => setDialog('helpers') }] : []),
     ...(writes && !order.bdt ? [{ label: 'Schedule a meeting', onSelect: p.onMeeting }] : []),
+    ...(managerIssue ? [{ label: 'Raise an issue', onSelect: p.onIssue }] : []),
     ...(writes && side === 'SALES' && !order.bdt
       ? [
           { label: 'Raise an issue', onSelect: p.onIssue },
@@ -180,7 +183,7 @@ export function OrderFrame(p: OrderFrameProps) {
 
   // ADR 0104: a BDT chat is headed by the client, profile, amount and delivery date; the Order ID is BDT's own, not sent to Sales.
   const amount = order.bdt && order.valueCents ? formatMoney(order.valueCents) : null;
-  const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.team?.name ?? 'No team yet', order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
+  const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.teams?.length ? order.teams.map((t) => t.name).join(' + ') : (order.team?.name ?? 'No team yet'), order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
   const issue = order.openIssues[0];
   const manyIssues = order.openIssues.length > 1;
   const issueHref = issue && `/issues?projectId=${encodeURIComponent(projectId)}${manyIssues ? '' : `&issue=${encodeURIComponent(issue.issueId)}`}`;
@@ -315,6 +318,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 side={side}
                 bdt={order.bdt}
                 admin={!!view.adminActs}
+                issue={managerIssue}
                 lead={!!stage?.canQc}
                 orderId={order.orderId}
                 client={order.client}

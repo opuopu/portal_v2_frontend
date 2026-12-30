@@ -18,7 +18,7 @@ vi.mock('../src/lib/api', () => ({
       s.calls.push({ path, body: opts?.body, method: opts?.method });
       if (path === '/flow/overview') return s.overview;
       if (path === '/flow/project-types') return [{ id: 'pt1', name: 'Landing page' }];
-      if (path.startsWith('/flow/team-choices')) return [{ id: 't1', name: 'Alpha' }, { id: 't2', name: 'Beta' }];
+      if (path.startsWith('/flow/team-choices')) return [{ id: 't1', name: 'Alpha', leader: 'Md Jusef', selected: false }, { id: 't2', name: 'Beta', leader: null, selected: false }];
       if (path === '/ops-teams/t1/backups') return opts?.method ? {} : { items: [{ id: 'b1', backup: { id: 'x', name: 'Existing Backup' }, awayFrom: '2026-12-30', awayTo: '2026-12-31', coversToday: false }] };
       if (path === '/work/qc')
         return {
@@ -47,11 +47,9 @@ describe('Operation screens', () => {
   it('assign team sends the chosen ids', async () => {
     s.overview = { ...base, assignTeam: [{ ...order, salesPerson: 'Sam', sheetStatus: 'New', remarks: null, projectTypeId: 'pt1' }] };
     wrap(<OpsManagerDashboard />);
-    const team = await screen.findByLabelText('Team');
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Beta' })).toBeTruthy());
-    fireEvent.change(team, { target: { value: 't2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Assign team' }));
-    await waitFor(() => expect(s.calls.find((c) => c.path === '/flow/orders/o1/team')?.body).toEqual({ teamId: 't2', projectTypeId: 'pt1' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Beta/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save · 1 team' }));
+    await waitFor(() => expect(s.calls.find((c) => c.path === '/flow/orders/o1/team')?.body).toEqual({ teamIds: ['t2'], projectTypeId: 'pt1' }));
     expect(await screen.findByText('Team assigned')).toBeTruthy();
   });
 

@@ -16,7 +16,7 @@ export type DcFilter = 'all' | 'unread' | 'waiting';
 export type ChatsQuery = { filter: DcFilter; search: string; archived: boolean };
 export type DcLimits = { textMax: number; files: { mime: string; maxBytes: number; kind: string }[] };
 export type DcUpload = { key: string; fileName: string; mimeType: string; size: number };
-export type Page<T> = { items: T[]; nextCursor: string | null };
+export type Page<T> = { items: T[]; nextCursor: string | null; /** The unread filter's first page: how many chats it shows. */ total?: number };
 
 export const CHATS_HREF = '/direct-clients/chats';
 export const chatHref = (clientId: string) => `${CHATS_HREF}?client=${encodeURIComponent(clientId)}`;

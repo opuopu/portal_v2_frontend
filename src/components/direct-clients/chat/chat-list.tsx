@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Archive } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Archive, Funnel } from 'lucide-react';
 import { BellLink } from '@/components/shell/top-bar';
 import { Avatar } from '@/components/ui/display';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
-import { chatHref, useDcChats, type DcFilter } from '@/lib/direct-clients/chat-api';
+import { CHATS_HREF, chatHref, useDcChats, type DcFilter } from '@/lib/direct-clients/chat-api';
 import type { DcChatItem } from '@/lib/direct-clients/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
@@ -29,11 +30,11 @@ function preview(c: DcChatItem, member: boolean): string {
   return !member && (m.author === 'Client' || m.author === c.title) ? body : `${m.author}: ${body}`;
 }
 
-function Item({ c, open, member }: { c: DcChatItem; open: boolean; member: boolean }) {
+function Item({ c, open, member, unreadOnly }: { c: DcChatItem; open: boolean; member: boolean; unreadOnly: boolean }) {
   return (
     <li className="border-b border-line">
       <Link
-        href={chatHref(c.clientId)}
+        href={unreadOnly ? `${chatHref(c.clientId)}&unread=1` : chatHref(c.clientId)}
         scroll={false}
         aria-current={open ? 'true' : undefined}
         className={cn('flex items-start gap-3 px-4 py-3 focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-amber', open ? (member ? 'bg-subtle' : 'bg-brand-soft') : 'hover:bg-subtle')}
@@ -65,7 +66,24 @@ function Item({ c, open, member }: { c: DcChatItem; open: boolean; member: boole
 
 /** The left column. `member` is the one-item menu of Operations members, laid out like Messages. */
 export function ChatList({ openId, member, unread }: { openId: string | null; member: boolean; unread: number }) {
-  const [filter, setFilter] = useState<DcFilter>('all');
+  // The unread filter is kept in the address (`?unread=1`) so a refresh keeps it.
+  const params = useSearchParams();
+  const router = useRouter();
+  const unreadOnly = params?.get('unread') === '1';
+  const [otherFilter, setOtherFilter] = useState<Exclude<DcFilter, 'unread'>>('all');
+  const filter: DcFilter = unreadOnly ? 'unread' : otherFilter;
+  const setUnreadOnly = (on: boolean) => {
+    const next = new URLSearchParams(params?.toString() ?? '');
+    if (on) next.set('unread', '1');
+    else next.delete('unread');
+    const qs = next.toString();
+    router.replace(qs ? `${CHATS_HREF}?${qs}` : CHATS_HREF, { scroll: false });
+  };
+  const setFilter = (f: DcFilter) => {
+    if (f === 'unread') return setUnreadOnly(true);
+    setOtherFilter(f);
+    if (unreadOnly) setUnreadOnly(false);
+  };
   const [archived, setArchived] = useState(false);
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
@@ -76,6 +94,7 @@ export function ChatList({ openId, member, unread }: { openId: string | null; me
 
   const list = useDcChats({ filter, search, archived });
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const unreadChats = list.data?.pages[0]?.total;
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -104,7 +123,18 @@ export function ChatList({ openId, member, unread }: { openId: string | null; me
         <Input type="search" aria-label="Search chats" placeholder={member ? 'Search project' : 'Search'} maxLength={100} value={text} onChange={(e) => setText(e.target.value)} />
         {member ? (
           <div className="mt-2 flex items-center justify-between gap-2 text-[13px]">
-            <span className={unread ? 'font-semibold text-mine-text' : 'text-ink-2'}>{`${unread} unread`}</span>
+            <span className={cn('mr-auto', unread ? 'font-semibold text-mine-text' : 'text-ink-2')}>{`${unread} unread`}</span>
+            <button
+              type="button"
+              aria-pressed={unreadOnly}
+              aria-label="Show unread only"
+              title="Show unread only"
+              onClick={() => setUnreadOnly(!unreadOnly)}
+              className={cn(chip, unreadOnly ? 'border-primary bg-brand-soft text-brand-2' : 'border-transparent bg-paper text-ink-2 hover:bg-subtle')}
+            >
+              <Funnel aria-hidden className="h-4 w-4" />
+              {unreadOnly && <span>Unread</span>}
+            </button>
             {archivedButton}
           </div>
         ) : (
@@ -124,6 +154,14 @@ export function ChatList({ openId, member, unread }: { openId: string | null; me
           </div>
         )}
       </div>
+      {unreadOnly && (
+        <div className="flex shrink-0 items-center justify-between border-b border-line bg-subtle px-4 py-2 text-xs text-ink-2">
+          <span role="status">{unreadChats !== undefined ? `Showing unread chats only · ${unreadChats}` : 'Showing unread chats only'}</span>
+          <button type="button" onClick={() => setUnreadOnly(false)} className="font-medium text-link underline focus-visible:outline-[3px] focus-visible:outline-amber">
+            Show all
+          </button>
+        </div>
+      )}
       <div
         className="min-h-0 flex-1 overflow-y-auto"
         onScroll={(e) => {
@@ -147,7 +185,7 @@ export function ChatList({ openId, member, unread }: { openId: string | null; me
           <>
             <ul aria-label="Client chats">
               {rows.map((c) => (
-                <Item key={c.clientId} c={c} open={c.clientId === openId} member={member} />
+                <Item key={c.clientId} c={c} open={c.clientId === openId} member={member} unreadOnly={unreadOnly} />
               ))}
             </ul>
             <div className="p-3 text-center text-xs text-ink-2">
