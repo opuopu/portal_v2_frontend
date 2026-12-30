@@ -218,7 +218,7 @@ export function ShiftTimes({ client = defaultApi }: { client?: ApiClient }) {
 }
 
 /** Settings. Shift times for Super Admin and Sales Managers; Ticket hours for Leads and above (the server's 403 hides it). */
-export function SettingsPage({ client = defaultApi }: { client?: ApiClient }) {
+export function SettingsPage({ client = defaultApi, embedded = false }: { client?: ApiClient; embedded?: boolean }) {
   const access = useAccess();
   const hours = useTicketHours(client, !access.isLoading);
   if (access.isLoading) return null;
@@ -228,7 +228,7 @@ export function SettingsPage({ client = defaultApi }: { client?: ApiClient }) {
   const noHours = hours.isError && isForbidden(hours.error);
   return (
     <div className="space-y-6">
-      <PageHeader back={BACK_TO_MORE} title="Settings" subtitle={shifts ? 'Shift times and ticket hours.' : 'The hours your Super Admin set for tickets.'} />
+      {!embedded && <PageHeader back={BACK_TO_MORE} title="Settings" subtitle={shifts ? 'Shift times and ticket hours.' : 'The hours your Super Admin set for tickets.'} />}
       <div className={shifts || ai ? 'grid items-start gap-8 lg:grid-cols-2' : 'max-w-2xl'}>
         {(shifts || ai) && (
           <div className="min-w-0 space-y-8">
