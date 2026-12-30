@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { PeoplePanel } from '@/components/direct-clients/people-panel';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/display';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { CHATS_HREF, clearChatUnread, dcKeys, markRead, retryMessage, setDcUnread, upsertMessage, useDcHeader, useDcMessages } from '@/lib/direct-clients/chat-api';
 import type { DcChatHeader, DcMessage } from '@/lib/direct-clients/types';
 import { cn } from '@/lib/utils';
+import { ConfirmDialog } from '../shared';
 import { Composer, TemplateComposer } from './composer';
 import { dayLabel, windowLeft } from './format';
 import { MessageBubble } from './message-bubble';
+import { PeopleAside } from './people-side-panel';
 
 const pill = 'rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap';
 
@@ -188,6 +189,16 @@ export function Conversation({ clientId, member }: { clientId: string; member: b
   const q = useDcHeader(clientId);
   const now = useNow();
   const [people, setPeople] = useState(wideScreen);
+  // Unsaved changes in the people panel: closing it asks first.
+  const peopleDirty = useRef(false);
+  const [askClose, setAskClose] = useState(false);
+  const closePeople = useCallback(() => {
+    if (peopleDirty.current) setAskClose(true);
+    else setPeople(false);
+  }, []);
+  const markPeopleDirty = useCallback((d: boolean) => {
+    peopleDirty.current = d;
+  }, []);
   const saved = useCallback(() => {
     void qc.invalidateQueries({ queryKey: dcKeys.header(clientId) });
     void qc.invalidateQueries({ queryKey: dcKeys.chats });
@@ -235,24 +246,27 @@ export function Conversation({ clientId, member }: { clientId: string; member: b
             {open ? (h.windowClosesAt ? `Reply window: ${windowLeft(h.windowClosesAt, now)}` : 'Reply window open') : 'Reply window closed'}
           </span>
           {h.canOpenPanel && (
-            <Button type="button" variant={showPeople ? 'soft' : 'outline'} aria-pressed={showPeople} onClick={() => setPeople((v) => !v)}>
+            <Button type="button" variant={showPeople ? 'soft' : 'outline'} aria-pressed={showPeople} onClick={() => (showPeople ? closePeople() : setPeople(true))}>
               {`People · ${h.memberCount}`}
             </Button>
           )}
         </header>
         <Messages header={h} member={member} />
       </div>
-      {showPeople && (
-        <aside aria-label="People in this chat" className="flex min-h-0 flex-col border-l border-line bg-paper max-[1279px]:fixed max-[1279px]:inset-y-0 max-[1279px]:right-0 max-[1279px]:z-30 max-[1279px]:w-full max-[1279px]:max-w-[360px] max-[1279px]:shadow-md min-[1280px]:w-[300px] min-[1280px]:shrink-0">
-          <div className="flex shrink-0 justify-end p-1 min-[1280px]:hidden">
-            <button type="button" aria-label="Close people" className="grid h-10 w-10 place-items-center rounded-full text-ink-2 hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber" onClick={() => setPeople(false)}>
-              <X aria-hidden className="h-5 w-5" />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <PeoplePanel clientId={clientId} layout="side" onSaved={saved} />
-          </div>
-        </aside>
+      {showPeople && <PeopleAside clientId={clientId} onSaved={saved} onClose={closePeople} onDirty={markPeopleDirty} />}
+      {askClose && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          text="Your changes to the people in this chat are not saved."
+          confirm="Discard"
+          danger
+          onClose={() => setAskClose(false)}
+          onConfirm={() => {
+            setAskClose(false);
+            peopleDirty.current = false;
+            setPeople(false);
+          }}
+        />
       )}
     </div>
   );
