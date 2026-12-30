@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Chip } from '@/components/ui/display';
 import { useTurnDone } from '@/components/work/ops-header';
 import { QC_TICKS, QC_TICK_LABEL, type QcAction, type QcTick } from '@/components/work/work-composer';
 import { teamGroups, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
@@ -19,10 +20,25 @@ export function pickedTeams(teams: TeamChoice[], ticked: string[], mainId?: stri
   return [...listed.filter((t) => t.id === mainId), ...listed.filter((t) => t.id !== mainId)];
 }
 
+export const MAIN_LOCKED_TIP = 'This is the main team. Use Make main on another team to change it.';
+
 export const saveTeamsLabel = (n: number) => `Save · ${n} ${n === 1 ? 'team' : 'teams'}`;
 
 /** A checkbox card for every team, under its group, and what choosing several means. */
-export function TeamPicks({ teams, ticked, onChange, suggestedId }: { teams: TeamChoice[]; ticked: string[]; onChange: (ids: string[]) => void; suggestedId?: string }) {
+export function TeamPicks({
+  teams,
+  ticked,
+  onChange,
+  suggestedId,
+  main,
+}: {
+  teams: TeamChoice[];
+  ticked: string[];
+  onChange: (ids: string[]) => void;
+  suggestedId?: string;
+  /** The main team: labelled "Main", locked when saved, and "Make main" on every other ticked team. */
+  main?: { id?: string; locked: boolean; onMake: (id: string) => void };
+}) {
   if (teams.length === 0) return <p className="text-sm text-ink-2">This service line has no team yet.</p>;
   return (
     <fieldset>
@@ -37,24 +53,45 @@ export function TeamPicks({ teams, ticked, onChange, suggestedId }: { teams: Tea
               <p className="f-small mb-1 font-semibold text-ink-2">My teams · choose one or more</p>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
-              {g.teams.map((t) => (
-                <label key={t.id} className="f-pick">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 shrink-0 accent-[var(--brand)]"
-                    checked={ticked.includes(t.id)}
-                    onChange={(e) => onChange(e.target.checked ? [...ticked, t.id] : ticked.filter((id) => id !== t.id))}
-                  />
-                  <span className="min-w-0">
-                    <b>
-                      {t.name}
-                      {t.id === suggestedId ? ' (suggested)' : ''}
-                    </b>
-                    {!g.title && t.line && <small className="f-small block">{t.line}</small>}
-                    {t.leader && <small className="f-small block">Leader: {t.leader}</small>}
-                  </span>
-                </label>
-              ))}
+              {g.teams.map((t) => {
+                const on = ticked.includes(t.id);
+                const isMain = !!main && on && t.id === main.id;
+                const locked = isMain && main.locked;
+                return (
+                  <label key={t.id} className="f-pick" title={locked ? MAIN_LOCKED_TIP : undefined}>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 accent-[var(--brand)]"
+                      checked={on}
+                      disabled={locked}
+                      onChange={(e) => onChange(e.target.checked ? [...ticked, t.id] : ticked.filter((id) => id !== t.id))}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <b>
+                        {t.name}
+                        {t.id === suggestedId ? ' (suggested)' : ''}
+                      </b>
+                      {!g.title && t.line && <small className="f-small block">{t.line}</small>}
+                      {t.leader && <small className="f-small block">Leader: {t.leader}</small>}
+                    </span>
+                    {isMain && <Chip tone="done">Main</Chip>}
+                    {main && on && !isMain && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="h-auto shrink-0 p-0 text-xs"
+                        onClick={(e) => {
+                          // Inside the label: do not toggle the checkbox.
+                          e.preventDefault();
+                          main.onMake(t.id);
+                        }}
+                      >
+                        Make main
+                      </Button>
+                    )}
+                  </label>
+                );
+              })}
             </div>
           </div>
         );
@@ -64,13 +101,75 @@ export function TeamPicks({ teams, ticked, onChange, suggestedId }: { teams: Tea
   );
 }
 
-/** The Operations Manager gives the order to one or more teams. */
+/** The Operations Manager gives the order to one or more teams. The main team is locked once saved: changing it and
+ * removing a saved team each ask first. */
 export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClose: () => void; /** `projectId`: the thread the order is in now (ADR 0106). */ onDone: (text: string, projectId?: string, sees?: boolean) => void }) {
   const teams = useTeamChoices(order.orderId);
   const assign = useAssignTeam();
   const [changed, setTicked] = useState<string[] | null>(null);
-  const ticked = changed ?? (teams.data ?? []).filter((t) => t.selected).map((t) => t.id);
-  const picked = pickedTeams(teams.data ?? [], ticked, order.team?.id);
+  const [mainChoice, setMain] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ kind: 'main' | 'remove'; id: string } | null>(null);
+  const all = teams.data ?? [];
+  const savedIds = all.filter((t) => t.selected).map((t) => t.id);
+  const savedMain = order.team?.id && savedIds.includes(order.team.id) ? order.team.id : undefined;
+  const ticked = changed ?? savedIds;
+  const mainId = [mainChoice, savedMain].find((id) => id && ticked.includes(id)) ?? undefined;
+  const picked = pickedTeams(all, ticked, mainId);
+  const main = picked[0];
+  const nameOf = (id?: string) => all.find((t) => t.id === id)?.name ?? order.team?.name ?? '';
+
+  const tick = (ids: string[]) => {
+    const gone = ticked.find((id) => !ids.includes(id));
+    // A team already saved on the project: its members lose access, so ask first.
+    if (gone && savedIds.includes(gone) && gone !== main?.id) return setAsk({ kind: 'remove', id: gone });
+    setTicked(ids);
+  };
+  const makeMain = (id: string) => {
+    // Moving the order out of the saved main team's thread asks first; anything else is only a choice in this dialog.
+    if (savedMain && id !== savedMain) return setAsk({ kind: 'main', id });
+    setMain(id);
+  };
+
+  if (ask) {
+    const name = nameOf(ask.id);
+    const isMain = ask.kind === 'main';
+    return (
+      <Dialog title={isMain ? `Change the main team to ${name}?` : `Remove ${name}?`} onClose={() => setAsk(null)}>
+        <p className="text-sm text-ink-2">
+          {isMain
+            ? `This order moves to ${name}'s thread. ${nameOf(savedMain)}'s members no longer see this order, and its assignee is cleared.`
+            : 'Its members lose access to this project, and their orders here become unassigned.'}
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setAsk(null)}>
+            Keep
+          </Button>
+          <Button
+            type="button"
+            variant={isMain ? 'default' : 'destructive'}
+            onClick={() => {
+              if (isMain) setMain(ask.id);
+              else setTicked(ticked.filter((id) => id !== ask.id));
+              setAsk(null);
+            }}
+          >
+            {isMain ? 'Change' : 'Remove'}
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
+
+  const save = () => {
+    const teamIds = picked.map((t) => t.id);
+    const confirmMainChange = !!savedMain && teamIds[0] !== savedMain;
+    // Only the leader of a team added here gets the project; the leader adds the members.
+    const added = savedIds.length ? picked.filter((t) => !savedIds.includes(t.id)) : [];
+    const given = `Given to ${picked.map((t) => t.name).join(' + ')}`;
+    const text = added.length ? `${given}. ${added.map((t) => `${t.name}'s leader was added. Members are added by the leader.`).join(' ')}` : given;
+    assign.mutate({ orderId: order.orderId, teamIds, ...(confirmMainChange ? { confirmMainChange: true } : {}) }, { onSuccess: (r) => onDone(text, r?.projectId, r?.sees) });
+  };
+
   return (
     <Dialog title="Give to teams" subtitle={[order.client, order.orderNumber].filter(Boolean).join(' · ')} onClose={onClose}>
       {teams.isPending && <p className="text-sm text-ink-2">Loading…</p>}
@@ -79,7 +178,8 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
           {sayError(teams.error, 'The teams could not be loaded.')}
         </p>
       )}
-      {teams.data && <TeamPicks teams={teams.data} ticked={ticked} onChange={setTicked} />}
+      {teams.data && <TeamPicks teams={teams.data} ticked={ticked} onChange={tick} main={{ id: main?.id, locked: !!savedMain && main?.id !== undefined, onMake: makeMain }} />}
+      {teams.data && teams.data.length > 0 && !picked.length && <p className="mt-2 text-sm text-late">At least one team is needed.</p>}
       {assign.isError && (
         <p role="alert" className="mt-3 text-sm text-late">
           {sayError(assign.error)}
@@ -89,11 +189,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button
-          type="button"
-          disabled={!picked.length || assign.isPending}
-          onClick={() => assign.mutate({ orderId: order.orderId, teamIds: picked.map((t) => t.id) }, { onSuccess: (r) => onDone(`Given to ${picked.map((t) => t.name).join(' + ')}`, r?.projectId, r?.sees) })}
-        >
+        <Button type="button" disabled={!picked.length || assign.isPending} onClick={save}>
           {assign.isPending ? 'Saving…' : saveTeamsLabel(picked.length)}
         </Button>
       </div>

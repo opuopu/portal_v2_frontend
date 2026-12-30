@@ -451,12 +451,94 @@ describe('giving an order to teams', () => {
     expect(alpha.checked).toBe(true);
     expect(within(dialog).getByText('Leader: Rahim')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Save · 1 team' })).toBeTruthy();
-    fireEvent.click(alpha);
-    expect((within(dialog).getByRole('button', { name: 'Save · 0 teams' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(alpha);
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /Team Beta/ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save · 2 teams' }));
     await waitFor(() => expect(sent.find((c) => c.path === '/flow/orders/o1/team')?.body).toEqual({ teamIds: ['t1', 't2'] }));
+  });
+
+  // The main team is locked; changing it and removing a saved team ask first.
+  const openTeams = async (list: typeof choices, over: Partial<Order> = {}) => {
+    world.order = order(over, { assignTeam: true });
+    const base = request.getMockImplementation() as (path: string, opts?: unknown) => Promise<unknown>;
+    request.mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => (path.startsWith('/flow/team-choices') ? list : base(path, opts)));
+    openOrder();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Change team|Give to a team/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give to teams' });
+    await within(dialog).findByRole('checkbox', { name: /Team Alpha/ });
+    return dialog;
+  };
+  const box = (d: HTMLElement, name: RegExp) => within(d).getByRole('checkbox', { name }) as HTMLInputElement;
+  const teamSave = () => sent.find((c) => c.path === '/flow/orders/o1/team')?.body;
+  const withBeta = choices.map((c) => (c.id === 't2' ? { ...c, selected: true } : c));
+
+  it('disables Save with no team and says one is needed', async () => {
+    const dialog = await openTeams(choices.map((c) => ({ ...c, selected: false })), { team: null });
+    expect(within(dialog).getByText('At least one team is needed.')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'Save · 0 teams' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(box(dialog, /Team Beta/));
+    expect(within(dialog).queryByText('At least one team is needed.')).toBeNull();
+  });
+
+  it('labels the main team and does not let it be unticked', async () => {
+    const dialog = await openTeams(choices);
+    const alpha = box(dialog, /Team Alpha/);
+    expect(alpha.disabled).toBe(true);
+    expect(alpha.closest('label')?.getAttribute('title')).toBe('This is the main team. Use Make main on another team to change it.');
+    expect(within(alpha.closest('label') as HTMLElement).getByText('Main')).toBeTruthy();
+    fireEvent.click(box(dialog, /Team Beta/));
+    expect(within(box(dialog, /Team Beta/).closest('label') as HTMLElement).getByRole('button', { name: 'Make main' })).toBeTruthy();
+  });
+
+  it('asks before Make main; Keep changes nothing; Change + Save sends it first with the confirm', async () => {
+    let dialog = await openTeams(withBeta);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make main' }));
+    let ask = screen.getByRole('dialog', { name: 'Change the main team to Team Beta?' });
+    expect(within(ask).getByText("This order moves to Team Beta's thread. Team Alpha's members no longer see this order, and its assignee is cleared.")).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    dialog = screen.getByRole('dialog', { name: 'Give to teams' });
+    expect(box(dialog, /Team Alpha/).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make main' }));
+    ask = screen.getByRole('dialog', { name: 'Change the main team to Team Beta?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Change' }));
+    dialog = screen.getByRole('dialog', { name: 'Give to teams' });
+    expect(box(dialog, /Team Beta/).disabled).toBe(true);
+    expect(within(box(dialog, /Team Alpha/).closest('label') as HTMLElement).getByRole('button', { name: 'Make main' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save · 2 teams' }));
+    await waitFor(() => expect(teamSave()).toEqual({ teamIds: ['t2', 't1'], confirmMainChange: true }));
+  });
+
+  it('asks before removing a saved team; Keep keeps it, Remove drops it from the save', async () => {
+    let dialog = await openTeams(withBeta);
+    fireEvent.click(box(dialog, /Team Beta/));
+    let ask = screen.getByRole('dialog', { name: 'Remove Team Beta?' });
+    expect(within(ask).getByText('Its members lose access to this project, and their orders here become unassigned.')).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    dialog = screen.getByRole('dialog', { name: 'Give to teams' });
+    expect(box(dialog, /Team Beta/).checked).toBe(true);
+    fireEvent.click(box(dialog, /Team Beta/));
+    ask = screen.getByRole('dialog', { name: 'Remove Team Beta?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    dialog = screen.getByRole('dialog', { name: 'Give to teams' });
+    expect(box(dialog, /Team Beta/).checked).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save · 1 team' }));
+    await waitFor(() => expect(teamSave()).toEqual({ teamIds: ['t1'] }));
+  });
+
+  it('unticks a team ticked in this dialog without asking', async () => {
+    const dialog = await openTeams(choices);
+    fireEvent.click(box(dialog, /Team Gamma/));
+    fireEvent.click(box(dialog, /Team Gamma/));
+    expect(screen.queryByRole('dialog', { name: /Remove/ })).toBeNull();
+    expect(box(dialog, /Team Gamma/).checked).toBe(false);
+  });
+
+  it("says that only the leader of an added team comes in", async () => {
+    const dialog = await openTeams(choices);
+    fireEvent.click(box(dialog, /Team Beta/));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save · 2 teams' }));
+    await waitFor(() => expect(teamSave()).toEqual({ teamIds: ['t1', 't2'] }));
+    expect(await screen.findByText("Given to Team Alpha + Team Beta. Team Beta's leader was added. Members are added by the leader.")).toBeTruthy();
   });
 
   it('heads the order with every team', async () => {

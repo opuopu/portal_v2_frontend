@@ -203,8 +203,9 @@ export const useSheetTeam = (orderId: string) =>
 export function useAssignTeam() {
   const qc = useQueryClient();
   return useMutation({
-    /** `teamIds[0]` is the main team. `expectNoTeam`: refuse (409) when the order got a team meanwhile. */
-    mutationFn: ({ orderId, ...body }: { orderId: string; teamIds: string[]; projectTypeId?: string; expectNoTeam?: boolean }) =>
+    /** `teamIds[0]` is the main team. `expectNoTeam`: refuse (409) when the order got a team meanwhile.
+     * `confirmMainChange`: the user confirmed moving the order to another main team; without it that is refused (409). */
+    mutationFn: ({ orderId, ...body }: { orderId: string; teamIds: string[]; projectTypeId?: string; expectNoTeam?: boolean; confirmMainChange?: boolean }) =>
       api.request<{ projectId?: string; sees?: boolean; teams?: Unit[] }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });
