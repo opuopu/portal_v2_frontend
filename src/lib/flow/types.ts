@@ -76,6 +76,24 @@ export type AssignTeamCard = OrderRow & { salesPerson: string | null; sheetStatu
   deliveredBy: string | null;
   /** The team of the client's latest other order. */
   earlierTeam: Unit | null;
+  /** Why it needs a team, e.g. "Delivered By is empty". */
+  why: string;
+  /** The order's row in the KAM sheet. */
+  sheetRow: number | null;
+};
+/**
+ * GET /flow/orders/:orderId/sheet-team: Delivered By read again from the KAM sheet (`source` 'lastSync' when the sheet
+ * could not be read). `match`: empty, one of the caller's teams (`team`), another Manager's team (`team`, `manager`),
+ * or text that is no portal team (`closest` when exactly one team clearly matches).
+ */
+export type SheetTeam = {
+  source: 'sheet' | 'lastSync';
+  text: string | null;
+  sheetRow: number | null;
+  match: 'empty' | 'own' | 'other' | 'unknown';
+  team: Unit | null;
+  manager: string | null;
+  closest: Unit | null;
 };
 export type AssignMemberCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; members: (Person & { inProgress: number })[] };
 

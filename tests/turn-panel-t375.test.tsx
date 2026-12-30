@@ -52,8 +52,7 @@ const turn = (over: Partial<ThreadTurn> = {}): ThreadTurn => ({
   ...over,
 });
 
-const panel = (t: ThreadTurn, extra: { closing?: boolean; onClose?: () => void } = {}) =>
-  wrap(<TurnPanel projectId="p1" turn={t} closing={extra.closing ?? false} onClose={extra.onClose ?? (() => {})} />);
+const panel = (t: ThreadTurn) => wrap(<TurnPanel projectId="p1" turn={t} />);
 
 describe('TurnPanel', () => {
   it('shows only when the caller can act, as a labelled section with the answers', () => {
@@ -77,21 +76,10 @@ describe('TurnPanel', () => {
     expect(screen.getByRole('region', { name: 'Answer the latest message' })).toBeTruthy();
   });
 
-  it('offers Close ticket only with canClear, and it calls onClose', () => {
-    const onClose = vi.fn();
-    const { unmount } = panel(turn({ canClear: true }), { onClose });
-    fireEvent.click(screen.getByRole('button', { name: 'Close ticket' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    unmount();
-    panel(turn({ canClear: false }));
+  it('2026-12-30: never offers Close ticket, even with canClear', () => {
+    panel(turn({ canClear: true }));
     expect(screen.queryByRole('button', { name: 'Close ticket' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
-  });
-
-  it('disables Close ticket and says Closing while it is closing', () => {
-    panel(turn(), { closing: true });
-    const b = screen.getByRole('button', { name: 'Closing…' }) as HTMLButtonElement;
-    expect(b.disabled).toBe(true);
   });
 
   it('does not offer an answer that is already marked on this message', () => {
@@ -183,7 +171,7 @@ describe('a conversation with canAct (regression)', () => {
     wrap(<ProjectPane projectId="p1" focusId={null} notify={vi.fn()} offline={false} onBack={() => {}} />);
     expect(await screen.findByText('Need the logo files')).toBeTruthy();
     const section = await screen.findByRole('region', { name: 'Answer the latest message' });
-    expect(within(section).getByRole('button', { name: 'Close ticket' })).toBeTruthy();
+    expect(within(section).queryByRole('button', { name: 'Close ticket' })).toBeNull();
     // The answers are in the panel, not under the message.
     expect(screen.getAllByRole('button', { name: 'Acknowledged' })).toHaveLength(1);
   });

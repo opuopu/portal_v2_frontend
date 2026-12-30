@@ -234,8 +234,8 @@ export function OrderFrame(p: OrderFrameProps) {
             <StatusChip status={order.status} sent={order.sent} />
           )}
           {p.muted && <BellOff role="img" aria-label="Notifications muted" className="h-4 w-4 shrink-0 text-ink-3" />}
-          {/* The chat shows the holder here; the order page has the line under its header. */}
-          {inbox && side === 'SALES' && <HolderPill projectId={projectId} initial={view.holding} notify={notify} />}
+          {/* The chat shows the holder here, to both sides (Operation sees it read-only); the order page has the line under its header. */}
+          {inbox && <HolderPill projectId={projectId} initial={view.holding} notify={notify} />}
           <div className="ml-auto flex shrink-0 items-center gap-1 min-[700px]:[[data-holder-pill]+&]:ml-0">
             {log && (
               <button type="button" className={HEAD_BTN} onClick={() => p.onLog(false)}>

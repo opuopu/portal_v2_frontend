@@ -197,15 +197,13 @@ describe('own post refreshes the Open list', () => {
     return { request, notify, onBack };
   };
 
-  it('Close ticket is in the More actions menu while the ticket is open and posts CLEAR, so nobody has to reply first', async () => {
-    const { request, notify, onBack } = await closeCase(true);
+  it('2026-12-30: there is no Close ticket, in the More actions menu or over the composer, even while the ticket is open', async () => {
+    const { request } = await closeCase(true);
     await waitFor(() => expect(request.mock.calls.some((c) => String(c[0]).includes('/work-stage'))).toBe(true));
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close ticket' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/work/projects/p1/turn', { method: 'POST', body: { action: 'CLEAR' } }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith({ text: 'Ticket closed' }));
-    // A closed ticket leaves the thread (no onClosed given here, so Back).
-    await waitFor(() => expect(onBack).toHaveBeenCalled());
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: 'Close ticket' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close ticket' })).toBeNull();
   });
 
   it('ADR 0096: Leave thread shows only for someone who kept the thread, asks first, then leaves it', async () => {
@@ -232,14 +230,14 @@ describe('own post refreshes the Open list', () => {
   it('ADR 0097 §12: no People from the old team without the right or without followers', async () => {
     await closeCase(true, { canRemoveFollowers: false, followers: [{ userId: 'u9', name: 'Nusrat' }] });
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    await screen.findAllByRole('menuitem');
     expect(screen.queryByRole('menuitem', { name: 'People from the old team' })).toBeNull();
   });
 
   it('ADR 0096: no Leave thread for the project team itself', async () => {
     await closeCase(true);
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    await screen.findByRole('menuitem', { name: 'Close ticket' });
+    await screen.findAllByRole('menuitem');
     expect(screen.queryByRole('menuitem', { name: 'Leave thread' })).toBeNull();
   });
 
