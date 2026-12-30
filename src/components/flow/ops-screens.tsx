@@ -10,7 +10,8 @@ import { useOverview, useProjectTypes } from '@/lib/flow/api';
 import { invalidateFlow } from '@/lib/flow/keys';
 import { withoutBlankAmount } from '@/lib/notifications/activity';
 import type { GroupRow, IssueLine, MemberRow, Overview } from '@/lib/flow/types';
-import { AssignMemberJob, AssignTeamJob } from './ops/assign-cards';
+import { AssignMemberJob } from './ops/assign-cards';
+import { NeedsTeam } from './ops/needs-team';
 import { AwayBox } from './ops/backup-select';
 import { COUNT_HEADS, CountCells, PageLoading, errText, useToast } from './ops/shared';
 import { Box, EmptyState, FlowCard, OrdersTable, PageHead } from './parts';
@@ -44,7 +45,6 @@ function SeeAll({ total, shown, status }: { total: number; shown: number; status
 
 export function OpsManagerDashboard() {
   const { data, gate, hello } = useOpsOverview();
-  const toast = useToast();
   const qc = useQueryClient();
   const types = useProjectTypes();
   if (gate || !data) return gate;
@@ -52,28 +52,16 @@ export function OpsManagerDashboard() {
     <>
       <PageHead title={hello} sub={`You manage ${list(data.scope)}.`} />
       <FlowCard counts={data.counts} overdue={data.overdue} dueSoon={data.dueSoon} openIssues={data.openIssues} />
-      <Box title="Assign a team" count={data.counts.needsTeam} action={<SeeAll total={data.counts.needsTeam} shown={Math.min(data.assignTeam.length, SHOWN)} status="needsTeam" />}>
-        <p className="mb-3 text-sm text-ink-2">Orders from the KAM sheet that have no team yet. Read the details, choose a team, then click Assign team.</p>
-        {data.assignTeam.length === 0 ? (
-          <EmptyState title="Every order has a team" />
-        ) : (
-          data.assignTeam.slice(0, SHOWN).map((c) => (
-            <AssignTeamJob
-              key={c.orderId}
-              card={c}
-              types={types.data ?? []}
-              onDone={(t) => {
-                toast.show(t);
-                invalidateFlow(qc);
-              }}
-            />
-          ))
-        )}
-      </Box>
+      <NeedsTeam
+        cards={data.assignTeam}
+        total={data.counts.needsTeam}
+        action={<SeeAll total={data.counts.needsTeam} shown={data.assignTeam.length} status="needsTeam" />}
+        types={types.data ?? []}
+        onChanged={() => invalidateFlow(qc)}
+      />
       <Box title="Teams" count={data.teams.length}>
         <PeopleTable kind="Team" rows={data.teams} filterKey="teamId" />
       </Box>
-      {toast.node}
     </>
   );
 }

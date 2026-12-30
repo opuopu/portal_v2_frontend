@@ -23,6 +23,7 @@ import type {
   ProjectType,
   RestrictedWords,
   SalesOverview,
+  SheetTeam,
   StatusKey,
   TaskDraft,
   TeamChoice,
@@ -185,11 +186,25 @@ export function teamGroups<T extends { line?: string; manager?: string }>(teams:
   return mine.length ? [{ title: 'My teams', teams: mine }, ...groups] : groups;
 }
 
+/**
+ * The order's Delivered By, read again from the KAM sheet. Fetched on every open of Choose team and never kept
+ * (no cache across opens, no retry), so a slow or failing sheet does not hold the modal up.
+ */
+export const useSheetTeam = (orderId: string) =>
+  useQuery({
+    queryKey: ['flow-sheet-team', orderId],
+    queryFn: () => api.request<SheetTeam>(`/flow/orders/${enc(orderId)}/sheet-team`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
 export function useAssignTeam() {
   const qc = useQueryClient();
   return useMutation({
-    /** `teamIds[0]` is the main team. */
-    mutationFn: ({ orderId, ...body }: { orderId: string; teamIds: string[]; projectTypeId?: string }) =>
+    /** `teamIds[0]` is the main team. `expectNoTeam`: refuse (409) when the order got a team meanwhile. */
+    mutationFn: ({ orderId, ...body }: { orderId: string; teamIds: string[]; projectTypeId?: string; expectNoTeam?: boolean }) =>
       api.request<{ projectId?: string; sees?: boolean; teams?: Unit[] }>(`/flow/orders/${enc(orderId)}/team`, { method: 'POST', body }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });

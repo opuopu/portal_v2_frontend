@@ -84,7 +84,7 @@ const order = (over: Partial<Order> = {}, can: Can = {}): Order => ({
 
 const list = (over: Partial<Checklist> = {}): Checklist => ({ confirmedAt: null, confirmedBy: null, projectType: null, tasks: [], canConfirm: false, canEdit: false, ...over });
 
-type World = { order: Order | ApiError; side: Side; items: Item[]; files: OrderFiles; checklist: Checklist; lead: boolean; post: (path: string, body: unknown) => unknown };
+type World = { order: Order | ApiError; side: Side; items: Item[]; files: OrderFiles; checklist: Checklist; lead: boolean; post: (path: string, body: unknown) => unknown; holding?: ProjectView['holding'] };
 let world: World;
 const sent: { path: string; method: string; body: unknown }[] = [];
 
@@ -120,6 +120,7 @@ beforeEach(() => {
       const view: ProjectView = {
         project: { id: 'p1', orderNumber: 'FO1234567890', clientName: 'Bright Dental', profileName: 'WebStudio', status: 'WIP', dueAt: null, operationTeam: 'Team Alpha', salesTeam: null },
         mySide: world.side,
+        holding: world.holding,
         readOnly: false,
         issueOpen: false,
         nextMeeting: null,
@@ -192,6 +193,20 @@ describe('order page', () => {
     expect(screen.getByRole('link', { name: 'Open order' }).getAttribute('href')).toBe('/orders/p1?order=o1');
     expect(request.mock.calls.some(([path]) => path === '/work/projects/p1')).toBe(true);
     expect(screen.queryByText('Ready to start')).toBeNull();
+  });
+
+  it('the chat header shows the Sales holder to both sides; Operation only sees it', async () => {
+    world.holding = { profileId: 'pr1', profileName: 'WebStudio', holder: { id: 'u9', name: 'Suporna Talukder' }, youHold: false, canTakeOver: false, canTakeProfile: false };
+    for (const side of ['OPERATION', 'SALES'] as const) {
+      world.side = side;
+      open();
+      expect((await screen.findByRole('status', { name: /Suporna Talukder/ })).textContent).toBe('Sales · Suporna Talukder');
+      cleanup();
+    }
+    world.side = 'OPERATION';
+    open();
+    await screen.findByRole('status', { name: /Suporna Talukder/ });
+    expect(screen.queryByRole('button', { name: /Take over|Take profile/ })).toBeNull();
   });
 
   it('the chat header shows the profile, light and tidied, and copies the order ID (not the client or profile)', async () => {
