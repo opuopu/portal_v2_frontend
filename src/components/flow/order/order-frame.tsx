@@ -180,7 +180,7 @@ export function OrderFrame(p: OrderFrameProps) {
 
   // ADR 0104: a BDT chat is headed by the client, profile, amount and delivery date; the Order ID is BDT's own, not sent to Sales.
   const amount = order.bdt && order.valueCents ? formatMoney(order.valueCents) : null;
-  const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.team?.name ?? 'No team yet', order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
+  const facts = [order.orderNumber ?? (!order.bdt ? 'No order number' : side === 'SALES' ? null : 'No Order ID yet'), order.profile, amount, order.service, order.phase, order.teams?.length ? order.teams.map((t) => t.name).join(' + ') : (order.team?.name ?? 'No team yet'), order.salesPerson && `Sales: ${order.salesPerson}`].filter(Boolean);
   const issue = order.openIssues[0];
   const manyIssues = order.openIssues.length > 1;
   const issueHref = issue && `/issues?projectId=${encodeURIComponent(projectId)}${manyIssues ? '' : `&issue=${encodeURIComponent(issue.issueId)}`}`;

@@ -4,8 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
-import { teamGroups, useAssignMember, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
+import { useAssignMember, useAssignTeam, useTeamChoices } from '@/lib/flow/api';
 import type { AssignMemberCard, AssignTeamCard, ProjectType } from '@/lib/flow/types';
+import { pickedTeams, saveTeamsLabel, TeamPicks } from '../order/dialogs';
 import { DueCell, orderHref } from '../parts';
 import { KamFacts, errText } from './shared';
 import { formatDay } from '@/lib/ops/team';
@@ -24,22 +25,24 @@ function JobHead({ o }: { o: AssignTeamCard | AssignMemberCard }) {
   );
 }
 
-/** One order that needs a team: the sheet facts, a project type (filled in when the order's words match one) and a team. */
+/** One order that needs a team: the sheet facts, a project type (filled in when the order's words match one) and its teams. */
 export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; types: ProjectType[]; onDone: (text: string) => void }) {
   const teams = useTeamChoices(card.orderId);
   const assign = useAssignTeam();
   const [typeId, setTypeId] = useState(card.projectTypeId ?? '');
-  const [chosen, setTeamId] = useState<string | null>(null);
+  const [changed, setTicked] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const id = `team-${card.orderId}`;
   const suggested = teams.data?.find((t) => t.id === card.earlierTeam?.id)?.id;
-  const teamId = chosen ?? suggested ?? '';
+  const selected = (teams.data ?? []).filter((t) => t.selected).map((t) => t.id);
+  const ticked = changed ?? (selected.length ? selected : suggested ? [suggested] : []);
+  const picked = pickedTeams(teams.data ?? [], ticked, card.team?.id ?? suggested);
   const facts = [card.profile && `Profile: ${card.profile}`, card.orderDate && `Order date: ${formatDay(card.orderDate)}`].filter(Boolean).join(' · ');
 
   const submit = () => {
     setError(null);
     assign.mutate(
-      { orderId: card.orderId, teamId, ...(typeId ? { projectTypeId: typeId } : {}) },
+      { orderId: card.orderId, teamIds: picked.map((t) => t.id), ...(typeId ? { projectTypeId: typeId } : {}) },
       { onSuccess: () => onDone('Team assigned'), onError: (e) => setError(errText(e)) },
     );
   };
@@ -78,29 +81,11 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
             ))}
           </Select>
         </div>
-        <div>
-          <label htmlFor={`${id}-team`} className="f-small">
-            Team
-          </label>
-          <Select id={`${id}-team`} value={teamId} onChange={(e) => setTeamId(e.target.value)} disabled={teams.isPending}>
-            <option value="">{teams.isError ? 'Could not load teams' : 'Choose a team'}</option>
-            {teamGroups(teams.data ?? []).map((g) => {
-              const options = g.teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {g.title ? t.name : t.line ? `${t.name} (${t.line})` : t.name}
-                  {t.id === suggested ? ' (suggested)' : ''}
-                </option>
-              ));
-              return g.title ? (
-                <optgroup key={g.title} label={g.title}>
-                  {options}
-                </optgroup>
-              ) : (
-                options
-              );
-            })}
-          </Select>
-        </div>
+      </div>
+      <div className="mt-3">
+        {teams.isPending && <p className="text-sm text-ink-2">Loading…</p>}
+        {teams.isError && <p className="text-sm text-late">Could not load teams</p>}
+        {teams.data && <TeamPicks teams={teams.data} ticked={ticked} onChange={setTicked} suggestedId={suggested} />}
       </div>
       {error && (
         <p role="alert" className="mt-2 text-sm text-late">
@@ -108,8 +93,8 @@ export function AssignTeamJob({ card, types, onDone }: { card: AssignTeamCard; t
         </p>
       )}
       <div className="mt-3">
-        <Button type="button" disabled={!teamId || assign.isPending} onClick={submit}>
-          Assign team
+        <Button type="button" disabled={!picked.length || assign.isPending} onClick={submit}>
+          {assign.isPending ? 'Saving…' : saveTeamsLabel(picked.length)}
         </Button>
       </div>
     </div>

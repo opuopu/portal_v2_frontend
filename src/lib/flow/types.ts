@@ -8,6 +8,8 @@ export type StatusKey = keyof FlowCounts | 'cancelled';
 export type FlowRole = 'SUPER_ADMIN' | 'VIEWER' | 'OPS_MANAGER' | 'OPS_LEADER' | 'OPS_MEMBER' | 'SALES_LEADER' | 'SALES_MEMBER' | 'BDT' | 'NONE';
 export type Person = { id: string; name: string };
 export type Unit = { id: string; name: string };
+/** GET /flow/team-choices: `line` and `manager` only for another Manager's service line; `selected`: the order has this team now. */
+export type TeamChoice = Unit & { line?: string; manager?: string; leader: string | null; selected: boolean };
 
 /** One order in any list. */
 export type OrderRow = {
@@ -23,6 +25,8 @@ export type OrderRow = {
   phase: string | null;
   serviceLine: Unit | null;
   team: Unit | null;
+  /** Every team of the order, the main one first. */
+  teams?: Unit[];
   assignee: Person | null;
   dueAt: string | null;
   /** The day the order came in, YYYY-MM-DD. */
