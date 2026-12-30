@@ -68,4 +68,12 @@ describe('Messages order panel (T-404)', () => {
     render(<Harness o={{ ...order, siblings: [] } as unknown as OrderPage} />);
     expect(screen.queryByLabelText('Order')).toBeNull();
   });
+  it('lists each order once when siblings hold the order itself, as the API sends them', () => {
+    const self = { orderId: 'o1', orderNumber: 'ORD-1', label: 'ORD-1', status: 'inProgress' };
+    render(<Harness o={{ ...order, siblings: [self, ...order.siblings] } as unknown as OrderPage} />);
+    expect(Array.from((screen.getByLabelText('Order') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['o1', 'o2']);
+    cleanup();
+    render(<Harness o={{ ...order, siblings: [self] } as unknown as OrderPage} />);
+    expect(screen.queryByLabelText('Order')).toBeNull();
+  });
 });
