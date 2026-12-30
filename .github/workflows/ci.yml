@@ -46,7 +46,7 @@ jobs:
         # Retried because the registry sometimes returns a broken response. It must still pass.
         run: |
           for i in 1 2 3; do
-            npm audit signatures && exit 0
+            npm audit signatures --registry=https://registry.npmjs.com/ && exit 0
             sleep 20
           done
           exit 1
