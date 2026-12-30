@@ -219,4 +219,19 @@ describe('Needs a team table', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+  it('under 640 px each order is a card with a full-width Choose team, and no table', () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      render(<NeedsTeam cards={[card({ orderNumber: 'FO123' })]} total={1} types={[]} onChanged={onChanged} />);
+      expect(screen.queryByRole('table')).toBeNull();
+      const item = within(screen.getByRole('list', { name: 'Needs a team' })).getByRole('listitem');
+      expect(within(item).getByText('FO123')).toBeTruthy();
+      expect(item.textContent).toContain('Delivered By is empty');
+      fireEvent.click(within(item).getByRole('button', { name: 'Choose team' }));
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
 });

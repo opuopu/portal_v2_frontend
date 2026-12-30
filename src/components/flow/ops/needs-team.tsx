@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { SearchInput, Select } from '@/components/ui/controls';
 import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useAssignTeam, useSheetTeam, useTeamChoices } from '@/lib/flow/api';
 import type { AssignTeamCard, ProjectType, SheetTeam, TeamChoice } from '@/lib/flow/types';
 import { formatDay } from '@/lib/ops/team';
@@ -15,6 +16,20 @@ import { DueCell, EmptyState, orderHref } from '../parts';
 import { errText } from './shared';
 
 // "Needs a team" on the Operations Manager's Assign page: one row per order, Choose team opens the modal.
+
+/** Under 640 px each order is a stacked card instead of a table row (no matchMedia, as in tests: the table). */
+export const useNarrow = () => {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return narrow;
+};
 
 /** How long the reminder after a save stays. */
 export const REMINDER_MS = 6000;
@@ -106,6 +121,20 @@ export function NeedsTeam({
     setDone((d) => ({ ...d, [orderId]: names }));
     setTimeout(() => drop(orderId), DONE_MS);
   };
+  const narrow = useNarrow();
+  // The right-hand cell of a row, and the bottom of a card: the saved teams, or Choose team.
+  const pick = (c: AssignTeamCard) =>
+    done[c.orderId] ? (
+      <span role="status" className="f-chip G gap-1 whitespace-normal rounded-full px-3 py-1 text-right">
+        <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        {done[c.orderId].join(', ')}
+      </span>
+    ) : (
+      <Button type="button" size="sm" onClick={() => setOpen(c)}>
+        <UserPlus aria-hidden className="h-4 w-4" />
+        Choose team
+      </Button>
+    );
 
   return (
     <section aria-label="Needs a team" className="f-box">
@@ -119,6 +148,28 @@ export function NeedsTeam({
       <p className="mb-3 text-sm text-ink-2">Orders from the KAM sheet that have no team yet.</p>
       {rows.length === 0 ? (
         <EmptyState title="Every order has a team" />
+      ) : narrow ? (
+        <ul aria-label="Needs a team" className="divide-y divide-line border-t border-line">
+          {rows.map((c) => (
+            <li key={c.orderId} className={cn('flex flex-col gap-1 py-3 text-sm', done[c.orderId] && 'bg-wash')}>
+              <p className="min-w-0 break-words">
+                <Link href={orderHref(c)} className="f-name">
+                  {c.client}
+                </Link>{' '}
+                <span className="text-ink-2">{c.orderNumber ?? 'No order number'}</span>
+              </p>
+              <p className="break-words">{[c.service, c.profile].filter(Boolean).join(' · ')}</p>
+              <p className="flex flex-wrap items-center gap-x-1 text-ink-2">
+                {c.orderDate ? formatDay(c.orderDate) : 'No date'} ·
+                <DueCell dueAt={c.dueAt} overdue={c.overdue} />
+              </p>
+              <p className="text-xs text-ink-2">
+                <WhyText text={whyOf(c)} />
+              </p>
+              <div className="mt-2 [&>button]:w-full">{pick(c)}</div>
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="f-scroll relative">
           <table aria-label="Needs a team" className="f-table min-w-[880px]">
@@ -152,19 +203,7 @@ export function NeedsTeam({
                   <td className="text-sm text-ink-2">
                     <WhyText text={whyOf(c)} />
                   </td>
-                  <td className="text-right">
-                    {done[c.orderId] ? (
-                      <span role="status" className="f-chip G gap-1 whitespace-normal rounded-full px-3 py-1 text-right">
-                        <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                        {done[c.orderId].join(', ')}
-                      </span>
-                    ) : (
-                      <Button type="button" size="sm" onClick={() => setOpen(c)}>
-                        <UserPlus aria-hidden className="h-4 w-4" />
-                        Choose team
-                      </Button>
-                    )}
-                  </td>
+                  <td className="text-right">{pick(c)}</td>
                 </tr>
               ))}
             </tbody>

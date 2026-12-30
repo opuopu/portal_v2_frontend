@@ -16,6 +16,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, scroll, ...rest }: { h
 vi.mock('../src/components/shell/top-bar', () => ({ BellLink: () => null }));
 vi.mock('../src/lib/auth/access', () => ({ useAccess: () => ({ data: { capabilities: {} } }) }));
 vi.mock('../src/lib/flow/api', () => ({ useOverview: () => ({ data: undefined }) }));
+vi.mock('../src/lib/auth/session', () => ({ useSession: () => ({ user: { id: 'me' } }) }));
 vi.mock('../src/lib/api', () => ({
   api: {
     request: async (path: string, opts: { method?: string; body?: Record<string, unknown> } = {}) => {
@@ -23,6 +24,7 @@ vi.mock('../src/lib/api', () => ({
       if (path === '/direct-clients/me') return s.me;
       if (path.startsWith('/direct-clients/chats')) return { ...(path.includes('filter=unread') ? { total: 1 } : {}), items: [{ clientId: 'c1', title: 'David', subtitle: 'Website redesign', lastMessage: { body: 'Hello there', mine: false, author: 'David', at: new Date().toISOString() }, unread: 2, waiting: true, archived: false }], nextCursor: null };
       if (path === '/direct-clients/c1/chat') return s.header;
+      if (path === '/direct-clients/c1/people-panel') return superAdminPanel();
       if (path.startsWith('/direct-clients/c1/messages?')) return { items: [message('1'), message('2', { direction: 'OUT', mine: true, author: 'Raju · Code Crafters', body: 'Staging link', sendStatus: 'FAILED', failReason: 'WhatsApp did not accept it' })], nextCursor: null };
       if (path === '/direct-clients/c1/read') return { unread: 0 };
       if (path === '/direct-clients/limits') return { textMax: 4096, files: [] };
@@ -35,6 +37,7 @@ vi.mock('../src/lib/api', () => ({
 import { DirectChatsPage } from '../src/components/direct-clients/chat/chats-page';
 import { MainMenu } from '../src/components/shell/main-menu';
 import { createEventBus, RealtimeContext } from '../src/lib/realtime/chat-events';
+import { superAdminPanel } from './people-panel-fixture';
 
 const nav = { chats: true, clients: true, automation: false, access: false, settings: false, topLevelTab: false };
 const bus = createEventBus();
@@ -57,7 +60,9 @@ describe('Direct Clients chats', () => {
   it('shows the chat, marks it read and sends a message', async () => {
     show(<DirectChatsPage />);
     expect(await screen.findByText('Reply window: 21 h left')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'People · 7' })).toBeTruthy();
+    // The header counts the same people as the panel's list, Super Admin included (not the header's memberCount).
+    fireEvent.click(await screen.findByRole('button', { name: 'People · 10' }));
+    expect(await screen.findByText('In this chat · 10')).toBeTruthy();
     expect(await screen.findByText('WhatsApp did not accept it')).toBeTruthy();
     expect(screen.getByText('Failed')).toBeTruthy();
     await waitFor(() => expect(s.calls.find((c) => c.path === '/direct-clients/c1/read')?.body).toEqual({ messageId: '2' }));

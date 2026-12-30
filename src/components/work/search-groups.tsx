@@ -383,7 +383,15 @@ export function HolderPill({ projectId, initial, notify }: { projectId: string; 
         aria-label={tip}
         className={cn('inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px]', h.holder ? 'border-done-tint bg-brand-soft text-ink' : 'border-line bg-subtle text-ink-2')}
       >
-        <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', h.holder ? 'bg-done ring-2 ring-done-tint' : 'bg-[var(--nobody-line)]')} />
+        {/* 2026-12-30: a live dot that keeps pulsing while someone holds the profile (off with reduced motion). */}
+        {h.holder ? (
+          <span aria-hidden data-live-dot className="relative flex h-2 w-2 shrink-0">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-done opacity-60 motion-safe:animate-ping" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-done" />
+          </span>
+        ) : (
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-[var(--nobody-line)]" />
+        )}
         {h.holder ? (
           <span className="truncate">
             Sales · <b className="font-semibold">{h.holder.name}</b>
