@@ -2,9 +2,11 @@
 
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { AiSettings } from '@/components/ai/ai-settings';
 import { WhatsappTab } from '@/components/direct-clients/whatsapp-tab';
 import { ShiftTimes } from '@/components/settings/shift-times';
 import { DesignationsAdmin } from '@/components/team/designations-admin';
+import { useFeatures } from '@/lib/auth/features';
 import { homePath, useFlowRole } from '@/lib/flow/role';
 import { PageLoading } from './admin/states';
 import { Box, PageHead, Segmented, Tabs, type Choice } from './parts';
@@ -15,7 +17,7 @@ import { TypesTab } from './settings/types-tab';
 import { UnitsTab } from './settings/units-tab';
 import { WordsTab } from './settings/words-tab';
 
-export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts' | 'whatsapp';
+export type SettingsTab = 'people' | 'lines' | 'teams' | 'designations' | 'types' | 'words' | 'sheet' | 'shifts' | 'whatsapp' | 'ai';
 export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'people', label: 'People' },
   { value: 'lines', label: 'Service lines' },
@@ -26,13 +28,17 @@ export const SETTINGS_TABS: Choice<SettingsTab>[] = [
   { value: 'sheet', label: 'KAM sheet' },
   { value: 'shifts', label: 'Shifts' },
   { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'ai', label: 'AI' },
 ];
 const isTab = (v: string | null): v is SettingsTab => SETTINGS_TABS.some((t) => t.value === v);
 
 function Settings() {
   const router = useRouter();
   const tab = useSearchParams()?.get('tab') ?? null;
-  const current: SettingsTab = isTab(tab) ? tab : 'people';
+  // ADR 0141: the AI switch and daily cap, only while FEATURE_AI is on (the /ai routes answer 403 otherwise).
+  const { ai } = useFeatures();
+  const tabs = ai ? SETTINGS_TABS : SETTINGS_TABS.filter((t) => t.value !== 'ai');
+  const current: SettingsTab = isTab(tab) && (ai || tab !== 'ai') ? tab : 'people';
   const sideParam = useSearchParams()?.get('side');
   const side = sideParam === 'sales' ? 'SALES' : sideParam === 'bdt' ? 'BDT' : 'OPERATION';
   const dirty = useRef(new Set<string>());
@@ -57,7 +63,7 @@ function Settings() {
   return (
     <DirtyContext.Provider value={setDirty}>
       <PageHead title="Settings" />
-      <Tabs label="Settings" options={SETTINGS_TABS} value={current} onChange={open} />
+      <Tabs label="Settings" options={tabs} value={current} onChange={open} />
       {current === 'people' && <PeopleTab />}
       {current === 'lines' && <UnitsTab kind="lines" />}
       {current === 'teams' && (
@@ -88,6 +94,11 @@ function Settings() {
       {current === 'sheet' && <KamTab />}
       {current === 'shifts' && <ShiftTimes />}
       {current === 'whatsapp' && <WhatsappTab />}
+      {current === 'ai' && (
+        <div className="max-w-2xl">
+          <AiSettings />
+        </div>
+      )}
     </DirtyContext.Provider>
   );
 }
