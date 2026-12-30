@@ -91,6 +91,12 @@ export function useMessages(conversationId: string, myId: string, aroundId: stri
       const since = new Date(lastSync.current - CLOCK_MARGIN_MS).toISOString();
       const changed = await api.request<Page>(`/conversations/${conversationId}/messages?changedSince=${encodeURIComponent(since)}`);
       dispatch({ type: 'merge', messages: changed.messages });
+      if (changed.hasMoreAfter) {
+        // More edits and deletes than one answer holds: load the newest messages again instead.
+        const fresh = await api.request<Page>(`/conversations/${conversationId}/messages?limit=${PAGE}`);
+        dispatch({ type: 'reset' });
+        dispatch({ type: 'loaded', messages: fresh.messages, hasMoreBefore: fresh.hasMoreBefore, hasMoreAfter: false });
+      }
       lastSync.current = startedAt;
       markReadSoon();
     } catch {
