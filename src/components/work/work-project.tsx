@@ -23,9 +23,9 @@ import { mergeChanges, mergeOwn, mergePage, mergePosted, replaceWindow, type Cha
 import { KAM_TEXT, NO_TEAM_HELP, dhakaTime, noTeamLine, type KamFillResult } from '@/lib/work/kam-import';
 import { MeetingForm, RaiseIssueForm } from '@/components/work/work-dialogs';
 import { BottomBar, PostPanel, ProgressSlider, filterFiles, type PickerType, type QcAction } from '@/components/work/work-composer';
-import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnPanel, useTurnDone, useWorkStage } from '@/components/work/ops-header';
+import { OpsThreadHeader, ReopenDialog, ThreadTurnLine, TurnPanel, useWorkStage } from '@/components/work/ops-header';
 import { Dialog } from '@/components/ui/dialog';
-import { MY_TICKET_LIST_KEY, phrasesFor, shownPhrases, postTurn, type QuickPhrase } from '@/lib/work/ops-thread';
+import { MY_TICKET_LIST_KEY, phrasesFor, shownPhrases, type QuickPhrase } from '@/lib/work/ops-thread';
 import { WORK_STAGE_KEY, workStageKey } from '@/lib/work/sales-desk';
 import { invalidateTickets } from '@/lib/work/tickets';
 import { OrderChips, OrderThread, OrderedHistory, OrdersSection } from '@/components/work/work-orders';
@@ -76,7 +76,7 @@ function Skeleton() {
 
 const post = <T,>(path: string, body?: unknown) => api.request<T>(path, { method: 'POST', body: body ?? {} });
 
-/** `onClosed`: where to go after Close ticket (2026-12-14: the list's Projects tab); Back when not given. */
+/** `onClosed`: where to go after the thread is closed (2026-12-14: the list's Projects tab); Back when not given. */
 export function ProjectPane({
   projectId,
   focusId,
@@ -570,26 +570,6 @@ export function ProjectPane({
   // Clear for either side).
   const turn = stageQ.data?.turn;
   // ADR 0100: whose turn it is sits in one yellow bar above the reply box, not under the message.
-  // Close ticket is in the ⋯ menu for anyone who works on the thread, whoever it waits on, but only while the ticket
-  // is open (waiting on Operation or Sales; ADR 0095 §6), so nobody has to reply first.
-  const turnDone = useTurnDone(projectId);
-  const [closing, setClosing] = useState(false);
-  const closeTicket = async () => {
-    setClosing(true);
-    try {
-      const r = await postTurn(projectId, 'CLEAR');
-      turnDone(r?.turn);
-      notify({ text: 'Ticket closed' });
-      // 2026-12-14: a closed ticket is done with, so leave the thread for the Projects tab. The "Ticket closed by X"
-      // line is in the thread for the next time it opens.
-      (onClosed ?? onBack)();
-    } catch (e) {
-      notify({ text: e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : "Couldn't close the ticket. Try again.", error: true });
-    } finally {
-      setClosing(false);
-    }
-  };
-
   // A header count jumps to the first ticket of its bucket; a system ticket has no message, so Details opens instead.
   const jumpToTicket = (itemId: string | null) => {
     const el = itemId ? document.getElementById(`item-${itemId}`) : null;
@@ -691,7 +671,6 @@ export function ProjectPane({
   const empty = view.items.length === 0 && view.events.length === 0;
   // T-320: Sync from KAM and Mute live in the "More actions" menu (ADR 0085: no Close project). A press while one is running is ignored.
   const moreItems: MenuItem[] = [
-    ...(mySide && turn?.canClear ? [{ label: closing ? 'Closing…' : 'Close ticket', onSelect: () => void (closing || closeTicket()) }] : []),
     ...(view.canKamFill
       ? [
           {
@@ -1140,7 +1119,7 @@ export function ProjectPane({
         // T-320: one footer the width of the chat, same side padding as the messages, one divider line.
         <div className="shrink-0 border-t border-line bg-paper px-4 py-3.5">
           {turn?.canAct && !panel && (
-            <TurnPanel projectId={projectId} turn={turn} closing={closing} onClose={() => void (closing || closeTicket())} onDone={() => void pull(false).catch(() => undefined)} />
+            <TurnPanel projectId={projectId} turn={turn} onDone={() => void pull(false).catch(() => undefined)} />
           )}
           {panel ? (
             <PostPanel

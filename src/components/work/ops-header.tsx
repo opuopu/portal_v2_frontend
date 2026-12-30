@@ -281,17 +281,12 @@ export function ThreadTurnLine({ projectId, onJump }: { projectId: string; onJum
   );
 }
 
-/** The answers to the latest message and Close ticket, in one quiet row over the composer (T-380: the list's tabs already say whose turn it is). */
-export function TurnPanel({ projectId, turn, closing, onClose, onDone }: { projectId: string; turn: ThreadTurn; closing: boolean; onClose: () => void; onDone?: () => void }) {
+/** The answers to the latest message, in one quiet row over the composer (T-380: the list's tabs already say whose turn it is). Close ticket was removed everywhere (2026-12-30). */
+export function TurnPanel({ projectId, turn, onDone }: { projectId: string; turn: ThreadTurn; onDone?: () => void }) {
   if (!turn.canAct) return null;
   return (
     <section aria-label="Answer the latest message" data-turn-panel className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
       <TurnButtons projectId={projectId} turn={turn} onDone={onDone} />
-      {turn.canClear && (
-        <button type="button" disabled={closing} onClick={onClose} className={cn('h-10 rounded-md px-2 text-sm font-semibold text-brand-pressed underline underline-offset-4 disabled:opacity-60', FOCUS)}>
-          {closing ? 'Closing…' : 'Close ticket'}
-        </button>
-      )}
     </section>
   );
 }
