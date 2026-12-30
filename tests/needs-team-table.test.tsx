@@ -105,6 +105,7 @@ describe('Needs a team table', () => {
     expect(box('Game Rangers').checked).toBe(true);
     expect(screen.getByText('Main').closest('label')?.textContent).toContain('Game Rangers');
     expect(screen.getByText(/The KAM sheet already says/).textContent).toBe('The KAM sheet already says Game Rangers. It is ticked as the main team.');
+    expect(screen.getByText('(Delivered By was empty at the last sync)')).toBeTruthy();
     expect(red()).toEqual([]);
     fireEvent.click(box('Binary Bards'));
     expect(saveBtn().textContent).toBe('Save · 2 teams');

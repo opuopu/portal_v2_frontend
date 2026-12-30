@@ -120,7 +120,7 @@ export function NeedsTeam({
       {rows.length === 0 ? (
         <EmptyState title="Every order has a team" />
       ) : (
-        <div className="f-scroll">
+        <div className="f-scroll relative">
           <table aria-label="Needs a team" className="f-table min-w-[880px]">
             <thead>
               <tr>
@@ -315,7 +315,7 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
         <p className="mt-3 flex gap-2 rounded-lg bg-brand-soft px-3.5 py-2.5 text-sm text-done-text">
           <Star aria-hidden className="mt-0.5 h-4 w-4 shrink-0 fill-current" />
           <span>
-            Suggested: <b>{suggested.name}</b> <span className="text-ink-2">({whyOf(card)})</span>
+            Suggested: <b>{suggested.name}</b> <span className="text-ink-2">({sheet?.match === 'own' && !card.deliveredBy ? 'Delivered By was empty at the last sync' : whyOf(card)})</span>
           </span>
         </p>
       )}
