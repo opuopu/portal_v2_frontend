@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import { FileText, MoreHorizontal } from 'lucide-react';
+import { FILE_REMOVED } from '@/lib/chat/file-viewer';
 import { formatSize } from '@/lib/chat/upload';
 import type { DcMessage } from '@/lib/direct-clients/types';
 import { cn } from '@/lib/utils';
 import { clockOf } from './format';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 
-/** The same words as order chats once the nightly job removed a file (backend File/file.retention.ts). */
-const FILE_REMOVED = 'This file is no longer kept. Old screenshots and PDFs are removed after a while.';
 const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Failed' } as const;
 const action = 'h-10 rounded-md border border-line bg-paper px-3 text-xs text-ink hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber md:h-7';
 
@@ -132,9 +131,12 @@ export function MessageBubble({ message: m, canReply, retrying, onReply, onRetry
                 <b className="font-semibold">Failed</b>
                 <span>{m.failReason ?? 'WhatsApp did not accept it'}</span>
               </span>
-              <button type="button" disabled={retrying} onClick={() => onRetry(m)} className="h-10 rounded-md border border-late px-3 font-medium hover:bg-late-tint focus-visible:outline-[3px] focus-visible:outline-amber disabled:opacity-50 md:h-7">
-                Retry
-              </button>
+              {/* A file the nightly job removed cannot be sent again. */}
+              {!m.attachments.some((a) => a.removed) && (
+                <button type="button" disabled={retrying} onClick={() => onRetry(m)} className="h-10 rounded-md border border-late px-3 font-medium hover:bg-late-tint focus-visible:outline-[3px] focus-visible:outline-amber disabled:opacity-50 md:h-7">
+                  Retry
+                </button>
+              )}
             </p>
           )}
         </div>
