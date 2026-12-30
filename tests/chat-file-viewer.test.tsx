@@ -385,6 +385,14 @@ describe('Direct Clients chats', () => {
     expect(screen.getByText(/video\.mp4 · downloading/)).toBeTruthy();
   });
 
+  it('a file the nightly job removed keeps its name and size and says it is no longer kept, with no link', () => {
+    const old = dc('m0', '2026-09-01T05:00:00.000Z', [{ id: 'd0', fileName: 'invoice.pdf', mimeType: 'application/pdf', size: 48_000, state: 'READY', url: null, removed: true }]);
+    render(<MessageBubble message={old} canReply={false} retrying={false} onReply={vi.fn()} onRetry={vi.fn()} onOpenFile={vi.fn()} onJump={vi.fn()} />);
+    expect(screen.getByText(/invoice\.pdf · \d+ KB · This file is no longer kept\./)).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(dcViewerFiles([old], vi.fn())).toEqual([]);
+  });
+
   it('the viewer gets this chat\'s ready files in sent order and fresh links', async () => {
     const linkOf = vi.fn(async (id: string) => `https://wa.example/fresh/${id}`);
     const files = dcViewerFiles([m1, m2], linkOf);
