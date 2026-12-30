@@ -238,26 +238,17 @@ describe('calmer bubbles', () => {
     expect([...seenLineIds(items)].sort()).toEqual(['b', 's', 't']);
   });
 
-  it('shows a ticket bubble as Answered when the reply closed it, and Closed after Resolve', () => {
+  it('shows no Open, Answered or Closed chip on a message: threads have no open and closed state', () => {
     const actions = { onStatus: vi.fn(), onTakeOver: vi.fn(), onCancel: vi.fn() };
     const ask = item({ kind: 'ASK_FEEDBACK', body: 'Which logo?' });
     const ev = (type: string, meta: Record<string, unknown>, id: string) => ({ id, itemId: 'i1', type, meta, at: '2026-12-07T10:30:00.000Z', actor: null }) as never;
-    const { container, rerender } = render(
-      <ItemBubble
-        item={ask}
-        events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, replyItemId: 'i2', by: 'Nadia' }, '2')]}
-        mySide="OPERATION"
-        first
-        actions={actions}
-      />,
-    );
-    expect(container.querySelector('[data-ticket-chip]')?.textContent).toBe('Answered');
+    const { container, rerender } = render(<ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1')]} mySide="OPERATION" first actions={actions} />);
+    expect(container.querySelector('[data-ticket-chip]')).toBeNull();
+    expect(screen.getByText('Which logo?')).toBeTruthy();
     rerender(
-      <ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, by: 'Nadia' }, '2')]} mySide="OPERATION" first actions={actions} />,
+      <ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1'), ev('TICKET_CLOSED', { afterMinutes: 30, replyItemId: 'i2', by: 'Nadia' }, '2')]} mySide="OPERATION" first actions={actions} />,
     );
-    expect(container.querySelector('[data-ticket-chip]')?.textContent).toBe('Closed');
-    rerender(<ItemBubble item={ask} events={[ev('TICKET_OPENED', {}, '1')]} mySide="OPERATION" first actions={actions} />);
-    expect(container.querySelector('[data-ticket-chip="open"]')?.textContent).toMatch(/^Open · /);
+    expect(container.querySelector('[data-ticket-chip]')).toBeNull();
   });
 });
 

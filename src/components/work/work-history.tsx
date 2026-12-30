@@ -13,7 +13,7 @@ import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
-import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
+import { ItemTicket } from '@/components/work/ticket-card';
 import { isTicketEvent, replyOf, sentProofOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
 import type { ProofFile } from '@/lib/work/proof';
 import {
@@ -598,7 +598,6 @@ export function ItemBubble({
               )}
               <span className="flex shrink-0 items-center gap-1.5">
                 {chip && <ReplyChip {...chip} />}
-                <ItemTicketState itemId={item.id} events={events} />
                 {/* Always there on a touch screen; on a desktop it shows on hover or keyboard focus. */}
                 {menu.length > 0 && (
                   <span data-bubble-menu className="-my-1 -mr-1 min-[800px]:opacity-0 min-[800px]:group-hover/bubble:opacity-100 min-[800px]:focus-within:opacity-100">

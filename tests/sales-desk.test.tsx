@@ -407,9 +407,9 @@ describe('Request delivery bubble (ADR 0062)', () => {
     expect(screen.getByText(/· Operation/)).toBeTruthy();
     expect(screen.getByText('FO123 passed QC.')).toBeTruthy();
     expect(document.querySelector('[data-kind="REQUEST_DELIVERY"]')).toBeTruthy();
-    // ADR 0079: the owner gets Resolve under the text; the state and the owner sit in the header chip.
+    // The owner gets Resolve under the text; the header shows no Open chip.
     await waitFor(() => expect(document.querySelector('[data-ticket-card]')).toBeTruthy());
-    expect(document.querySelector('[data-ticket-chip="open"]')?.getAttribute('title')).toContain('Owner: Nadia');
+    expect(document.querySelector('[data-ticket-chip]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeTruthy();
   });
 
