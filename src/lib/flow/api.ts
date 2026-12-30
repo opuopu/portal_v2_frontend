@@ -63,6 +63,11 @@ export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) 
     enabled,
   });
 
+/** The teams and people the caller may filter the Orders page by (empty for a role with no filter). */
+export type OrderFilterChoices = { teams: Unit[]; members: { id: string; name: string; teamIds: string[] }[] };
+export const useOrderFilters = ({ enabled = true }: On = {}) =>
+  useQuery({ queryKey: [...FLOW_KEY, 'order-filters'], queryFn: () => api.request<OrderFilterChoices>('/flow/order-filters'), enabled, staleTime: 5 * 60_000 });
+
 /** The conversations of the Messages page, the newest message first. */
 export const useConversations = (query: { tab: MessagesTab; q?: string; /** ADR 0104: only running BDT orders. */ bdt?: '1'; profileId?: string; /** Only chats with unread messages. */ unread?: '1'; page: number; limit: number }) =>
   useQuery({

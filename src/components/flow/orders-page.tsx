@@ -14,6 +14,7 @@ import type { OrdersTab } from '@/lib/flow/types';
 import { AddOrderDialog, EditOrderDialog } from './add-order';
 import { BdtFilters, BdtOrdersTable } from './bdt-orders';
 import { mayStartOrder, StartOrderDialogs } from './new-order';
+import { orderFilterSelects, OrdersFilters } from './orders-filters';
 import { ORDERS_LIMIT, ordersHref, parseOrdersAddress } from './admin/orders-address';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
@@ -62,7 +63,16 @@ function Orders() {
           </Button>
         )}
       </PageHead>
-      <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
+      {orderFilterSelects(role).member ? (
+        <div className="flex flex-wrap items-end justify-between gap-x-4">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
+          </div>
+          <OrdersFilters role={role} teamId={query.teamId} assigneeId={query.assigneeId} onChange={go} />
+        </div>
+      ) : (
+        <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
+      )}
       {bdt && <BdtFilters query={query} onChange={(patch) => router.replace(ordersHref({ ...query, page: undefined, ...patch }))} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {lines.length > 0 && (
