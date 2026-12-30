@@ -16,6 +16,8 @@ import { ConfirmDialog } from '../shared';
 import { Composer, TemplateComposer } from './composer';
 import { dayLabel, windowLeft } from './format';
 import { MessageBubble } from './message-bubble';
+import { FileViewer } from '@/components/chat/file-viewer';
+import { dcViewerFiles, freshDcLink } from '@/lib/direct-clients/viewer-files';
 import { PeopleAside } from './people-side-panel';
 
 const pill = 'rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap';
@@ -97,17 +99,10 @@ function Messages({ header, member }: { header: DcChatHeader; member: boolean })
       setRetrying(null);
     }
   };
-  const openFile = async (attachmentId: string) => {
-    // The link lives a short time: an old one is read again before it is opened.
-    const tab = window.open('', '_blank');
-    let pages = q.data?.pages;
-    if (Date.now() - q.dataUpdatedAt > 60_000) pages = (await q.refetch()).data?.pages ?? pages;
-    const url = pages?.flatMap((p) => p.items).flatMap((m) => m.attachments).find((a) => a.id === attachmentId)?.url;
-    if (tab && url) {
-      tab.opener = null;
-      tab.location.href = url;
-    } else tab?.close();
-  };
+  // A click on a file opens the viewer over this chat's files, oldest first.
+  const [viewing, setViewing] = useState<{ id: string; from: HTMLElement } | null>(null);
+  const { data: pages, dataUpdatedAt, refetch } = q;
+  const files = useMemo(() => dcViewerFiles(items, (attachmentId) => freshDcLink(attachmentId, pages?.pages, dataUpdatedAt, refetch)), [items, pages, dataUpdatedAt, refetch]);
   const jump = (messageId: string) => document.getElementById(`dc-${messageId}`)?.scrollIntoView?.({ block: 'center' });
 
   return (
@@ -153,7 +148,7 @@ function Messages({ header, member }: { header: DcChatHeader; member: boolean })
               return (
                 <div key={m.id} id={`dc-${m.id}`} className="flex flex-col gap-3">
                   {(i === 0 || dayLabel(items[i - 1].createdAt) !== day) && <p className="self-center rounded-full bg-subtle px-3 py-1 text-xs text-ink-2">{day}</p>}
-                  <MessageBubble message={m} canReply={header.canSend && windowOpen} retrying={retrying === m.id} onReply={setReplyTo} onRetry={(x) => void retry(x)} onOpenFile={(a) => void openFile(a)} onJump={jump} />
+                  <MessageBubble message={m} canReply={header.canSend && windowOpen} retrying={retrying === m.id} onReply={setReplyTo} onRetry={(x) => void retry(x)} onOpenFile={(a, from) => setViewing({ id: a, from })} onJump={jump} />
                 </div>
               );
             })}
@@ -179,6 +174,7 @@ function Messages({ header, member }: { header: DcChatHeader; member: boolean })
           !header.optedOut && <TemplateComposer header={header} who={who} onSent={sent} onRefused={refused} />
         )}
       </div>
+      {viewing && <FileViewer files={files} startId={viewing.id} returnFocus={viewing.from} onClose={() => setViewing(null)} />}
     </>
   );
 }

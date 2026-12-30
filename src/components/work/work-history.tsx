@@ -8,6 +8,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { withParam } from '@/lib/work/paging';
 import { api, ApiError } from '@/lib/api';
 import { openAttachment } from '@/lib/update-sheet/files';
+import { useChatFile } from '@/components/chat/chat-files';
 import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 import { cn } from '@/lib/utils';
@@ -367,9 +368,17 @@ function formatSize(n: number) {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
-function Attachment({ a }: { a: AttachmentT }) {
+const freshLink = (key: string) => api.request<{ url: string }>(`/files/download-url?key=${encodeURIComponent(key)}`).then((r) => r.url);
+
+/** `from` (who sent it, when) marks a file in a chat: inside a chat's file list a click opens the viewer; elsewhere it opens a new tab as before. */
+function Attachment({ a, from }: { a: AttachmentT; from?: { by: string; at: string } }) {
   const isImage = a.contentType.startsWith('image/');
   const q = useDownloadUrl(a.key);
+  const view = useChatFile(
+    from ? { id: a.id, name: a.name, mimeType: a.contentType, size: a.size, sender: from.by, sentAt: from.at, thumbUrl: isImage ? q.data : null } : null,
+    () => freshLink(a.key),
+  );
+  const onOpen = (e: React.MouseEvent<HTMLButtonElement>) => (view ? view(e.currentTarget) : void openAttachment(a.key));
   if (notKept(q.error)) {
     return (
       <span className="flex h-10 w-[220px] max-w-full items-center gap-2 rounded-lg bg-surface px-2.5 text-left">
@@ -385,7 +394,7 @@ function Attachment({ a }: { a: AttachmentT }) {
     return (
       <button
         type="button"
-        onClick={() => void openAttachment(a.key)}
+        onClick={onOpen}
         className="flex h-10 w-[220px] max-w-full items-center gap-2 rounded-lg bg-paper shadow-card px-2.5 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
       >
         <FileText aria-hidden className="h-4 w-4 shrink-0 text-ink-2" />
@@ -399,7 +408,7 @@ function Attachment({ a }: { a: AttachmentT }) {
   return (
     <button
       type="button"
-      onClick={() => void openAttachment(a.key)}
+      onClick={onOpen}
       className="w-[220px] max-w-full overflow-hidden rounded-lg bg-paper shadow-card text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
       <span className="flex min-h-[110px] items-center justify-center bg-surface text-ink-3">
@@ -443,7 +452,7 @@ function SentLine({ by, at, proof }: { by: string; at: string; proof: ProofFile 
       </LogLine>
       {proof && image && open && (
         <div className="mt-1.5">
-          <Attachment a={{ id: proof.key, ...proof }} />
+          <Attachment a={{ id: proof.key, ...proof }} from={{ by, at }} />
         </div>
       )}
     </div>
@@ -458,7 +467,7 @@ function Files({ item }: { item: Item }) {
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {item.attachments.map((a) => (
-        <Attachment key={a.id} a={a} />
+        <Attachment key={a.id} a={a} from={{ by: item.createdBy.fullName, at: item.createdAt }} />
       ))}
     </div>
   );

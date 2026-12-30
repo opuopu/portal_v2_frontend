@@ -11,7 +11,7 @@ import { LinkifiedText } from '@/components/ui/linkified-text';
 const STATUS = { QUEUED: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Failed' } as const;
 const action = 'h-10 rounded-md border border-line bg-paper px-3 text-xs text-ink hover:bg-subtle focus-visible:outline-[3px] focus-visible:outline-amber md:h-7';
 
-function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id: string) => void }) {
+function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id: string, from: HTMLElement) => void }) {
   return (
     <ul className="space-y-1">
       {items.map((a) => (
@@ -23,7 +23,7 @@ function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id
               rel="noopener noreferrer"
               onClick={(e) => {
                 e.preventDefault();
-                onOpen(a.id);
+                onOpen(a.id, e.currentTarget);
               }}
               className="block rounded-md focus-visible:outline-[3px] focus-visible:outline-amber"
             >
@@ -55,7 +55,8 @@ type Props = {
   retrying: boolean;
   onReply: (m: DcMessage) => void;
   onRetry: (m: DcMessage) => void;
-  onOpenFile: (attachmentId: string) => void;
+  /** Opens the file viewer; `from` is the clicked file, where focus returns on close. */
+  onOpenFile: (attachmentId: string, from: HTMLElement) => void;
   onJump: (messageId: string) => void;
 };
 

@@ -37,6 +37,7 @@ import { OrderFrame } from '@/components/flow/order/order-frame';
 import { useFeatures } from '@/lib/auth/features';
 import { invalidateFlow, MESSAGES_KEY } from '@/lib/flow/keys';
 import type { OrderPage } from '@/lib/flow/types';
+import { ChatFilesProvider } from '@/components/chat/chat-files';
 import { orderTitle, ordersKey, waitingText, type OrdersView } from '@/lib/work/orders';
 import {
   AMOUNT_HINT,
@@ -698,7 +699,9 @@ export function ProjectPane({
   ];
 
   // ADR 0078: the bot floats at the bottom right of the thread, outside the scrolling list.
+  // A click on a file in the thread opens the file viewer over this chat's files.
   const conversation = (
+    <ChatFilesProvider key={projectId}>
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} onScroll={onScroll} className="wa-wallpaper relative min-h-0 flex-1 overflow-y-auto pr-4 pb-16 pl-4 min-[700px]:pr-[68px] min-[700px]:pb-4">
         <div ref={content}>
@@ -761,6 +764,7 @@ export function ProjectPane({
           />
         )}
       </div>
+    </ChatFilesProvider>
   );
   const dialogs = (
     <>
