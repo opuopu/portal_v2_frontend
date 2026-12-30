@@ -60,6 +60,8 @@ export type WaSettings = {
   live: boolean;
   lastCheck: { at: string; ok: boolean; error: string | null } | null;
   secretsKeyMissing: boolean;
+  /** The approved template a test message uses; null when none is approved yet. */
+  testTemplate: { name: string; language: string } | null;
 };
 
 /** Where "Open chat" goes. The chat screens are built separately. */
@@ -224,7 +226,11 @@ export function useSyncTemplates() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.request<{ synced: number; approved: number }>('/whatsapp/templates/sync', { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['dc', 'templates'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['dc', 'templates'] });
+      // The test message's template may have changed.
+      void qc.invalidateQueries({ queryKey: WA_KEY });
+    },
   });
 }
 

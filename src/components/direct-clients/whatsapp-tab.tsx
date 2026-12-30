@@ -172,7 +172,7 @@ function Templates() {
   );
 }
 
-function TestMessage() {
+function TestMessage({ template }: { template: WaSettings['testTemplate'] }) {
   const [phone, setPhone] = useState<PhoneValue>({ country: DEFAULT_COUNTRY, number: '' });
   const [confirming, setConfirming] = useState(false);
   const test = useTestMessage();
@@ -181,12 +181,17 @@ function TestMessage() {
   return (
     <section aria-label="Send test message" className="f-box">
       <h2 className="mb-3">Send test message</h2>
+      {!template && (
+        <p role="status" className="mb-3 text-sm text-ink-2">
+          No approved template yet — approve one in WhatsApp Manager, then Sync templates.
+        </p>
+      )}
       <form
         noValidate
         className="max-w-md space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) setConfirming(true);
+          if (ready && template) setConfirming(true);
         }}
       >
         <Field label="WhatsApp number" htmlFor="wa-test">
@@ -200,7 +205,7 @@ function TestMessage() {
             }}
           />
         </Field>
-        <Button type="submit" variant="outline" disabled={!ready || test.isPending}>
+        <Button type="submit" variant="outline" disabled={!ready || !template || test.isPending}>
           Send test message
         </Button>
         {test.isSuccess && (
@@ -217,7 +222,7 @@ function TestMessage() {
       {confirming && (
         <ConfirmDialog
           title="Send test message?"
-          text={`A real WhatsApp message goes to ${number.number} from the official number.`}
+          text={`A real WhatsApp message (template ${template?.name}) goes to ${number.number} from the official number.`}
           confirm="Send"
           onClose={() => setConfirming(false)}
           onConfirm={() => {
@@ -239,7 +244,7 @@ export function WhatsappTab() {
     <div className="max-w-[916px]">
       <Connection settings={settings.data} />
       <Templates />
-      <TestMessage />
+      <TestMessage template={settings.data.testTemplate ?? null} />
     </div>
   );
 }
