@@ -89,7 +89,7 @@ function Settings() {
       {current === 'sheet' && <KamTab />}
       {current === 'shifts' && <ShiftTimes />}
       {current === 'whatsapp' && <WhatsappTab />}
-      {/* The /more/settings page (shift times, AI switch, ticket hours), without its own header. */}
+      {/* The /more/settings page (AI switch, ticket hours) without its header; shift times are under Shifts. */}
       {current === 'more' && <MoreSettings embedded />}
     </DirtyContext.Provider>
   );
