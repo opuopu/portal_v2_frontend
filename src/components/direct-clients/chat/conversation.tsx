@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/display';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
 import { CHATS_HREF, clearChatUnread, dcKeys, markRead, retryMessage, setDcUnread, upsertMessage, useDcHeader, useDcMessages } from '@/lib/direct-clients/chat-api';
+import { usePeoplePanel } from '@/lib/direct-clients/people-panel-api';
+import { savedChatCount } from '@/lib/direct-clients/people-panel-state';
 import type { DcChatHeader, DcMessage } from '@/lib/direct-clients/types';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog } from '../shared';
@@ -189,6 +191,9 @@ export function Conversation({ clientId, member }: { clientId: string; member: b
   const q = useDcHeader(clientId);
   const now = useNow();
   const [people, setPeople] = useState(wideScreen);
+  // The header count comes from the same list as the panel's "In this chat · N".
+  const panelData = usePeoplePanel(clientId, !!q.data?.canOpenPanel).data;
+  const peopleCount = useMemo(() => (panelData ? savedChatCount(panelData) : null), [panelData]);
   // Unsaved changes in the people panel: closing it asks first.
   const peopleDirty = useRef(false);
   const [askClose, setAskClose] = useState(false);
@@ -247,7 +252,7 @@ export function Conversation({ clientId, member }: { clientId: string; member: b
           </span>
           {h.canOpenPanel && (
             <Button type="button" variant={showPeople ? 'soft' : 'outline'} aria-pressed={showPeople} onClick={() => (showPeople ? closePeople() : setPeople(true))}>
-              {`People · ${h.memberCount}`}
+              {peopleCount === null ? 'People' : `People · ${peopleCount}`}
             </Button>
           )}
         </header>

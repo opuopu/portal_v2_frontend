@@ -8,8 +8,9 @@ import type { Kind, OptionGroup, PeoplePanelData, PeopleSaveBody } from './peopl
 
 export const peoplePanelKey = (clientId: string) => ['dc', 'people-panel', clientId] as const;
 
-export const usePeoplePanel = (clientId: string) =>
+export const usePeoplePanel = (clientId: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: peoplePanelKey(clientId),
     queryFn: () => api.request<PeoplePanelData>(`/direct-clients/${clientId}/people-panel`),
     // A refetch in the background must not wipe unsaved changes.

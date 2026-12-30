@@ -322,6 +322,15 @@ export function chatRows(d: PeoplePanelData, sel: Sel, c: Catalog, canRemoveNewM
   return rows.sort((a, b) => RANK[a.role] - RANK[b.role] || a.name.localeCompare(b.name));
 }
 
+/** "In this chat · N": everyone who stays or joins, Super Admins included. */
+export const countInChat = (rows: ChatRow[]) => rows.filter((r) => !r.leaving).length;
+
+/** The same count for what is saved: the chat header's "People · N" uses it, so both always match. */
+export function savedChatCount(d: PeoplePanelData): number {
+  const { sel, catalog } = fromPanel(d);
+  return countInChat(chatRows(d, sel, catalog, false));
+}
+
 export const toBody = (sel: Sel, version: string | number): PeopleSaveBody => ({
   version,
   managerIds: sel.managers,

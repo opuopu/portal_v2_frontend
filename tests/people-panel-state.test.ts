@@ -4,12 +4,14 @@ import {
   changedSince,
   changes,
   chatRows,
+  countInChat,
   fromPanel,
   mergeOptions,
   readWidth,
   remove,
   removeMember,
   restorePerson,
+  savedChatCount,
   toBody,
   toggle,
   undoChange,
@@ -108,6 +110,13 @@ describe('people panel state: who is in the chat', () => {
     const rows = chatRows(d, sel, catalog, true);
     expect(rows.map((r) => r.name)).toEqual(['Super Admin', 'Anisur Rahman', 'Md Nur Mohammod', 'Hasibul Hasan Shanto', 'Tauhidul Islam', 'Jubeyar Hossain', 'Karim Uddin', 'Nusrat Jahan', 'Rakib Akter', 'Sadia Islam']);
     expect(rows.find((r) => r.userId === 'm1')!.teams).toEqual(['Neural Nexus']);
+  });
+
+  it('counts the saved chat the same way as the list, Super Admin included', () => {
+    const d = superAdminPanel();
+    const { sel, catalog } = fromPanel(d);
+    expect(savedChatCount(d)).toBe(10);
+    expect(savedChatCount(d)).toBe(countInChat(chatRows(d, sel, catalog, true)));
   });
 
   it('lists a person in two teams once', () => {

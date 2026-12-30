@@ -16,6 +16,7 @@ import {
   changes as diff,
   chatRows,
   clampWidth,
+  countInChat,
   fromPanel,
   mergeOptions,
   opsSummary,
@@ -161,7 +162,7 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
   });
 
   const rows = chatRows(data, sel, catalog, can.opsMembers !== 'none' || can.salesMembers !== 'none');
-  const staying = rows.filter((r) => !r.leaving).length;
+  const staying = countInChat(rows);
   const several = (n: number) => (n === 1 ? 'manager' : 'managers');
 
   const send = () => {
