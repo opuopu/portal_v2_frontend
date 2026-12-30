@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { QuickPhrase } from '@/lib/work/ops-thread';
 import { MIN_TEXT, MIN_WORDS, wordCount, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
 import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
+import { announceSent, keepDraft, leftAfterSend, recallDraft, setInFlight, useInFlight, useSent } from '@/lib/unsent';
 import { OrderFileList } from './order-files';
 import { CLEAN, findRestricted, refusedWords, segments, type Restricted } from './restricted';
 
@@ -139,6 +140,34 @@ function AttachButton({ onAdd }: { onAdd: (files: File[]) => void | Promise<void
   );
 }
 
+/** What is kept of an order's box while another thread is open. */
+type Unsent = { text: string; attached: File[]; kept: Record<ForClient, ClientText> };
+const unsentKey = (orderId: string) => `order:${orderId}`;
+const flightKey = (orderId: string, what: 'BOX' | ForClient) => `order:${orderId}:${what}`;
+const isEmpty = (c: ClientText) => !c.text && !c.files.length && !c.ready;
+const nothingKept = (u: Unsent) => !u.text && !u.attached.length && isEmpty(u.kept.DRAFT) && isEmpty(u.kept.DELIVERY);
+/** A send of this order went through: the box's text and files, or a Draft or Delivery. */
+type Sent = { kind: 'BOX'; text: string; files: File[] } | { kind: ForClient; sent: ClientText };
+const leftOf = (u: Unsent, e: Sent): Unsent =>
+  e.kind === 'BOX'
+    ? { ...u, text: leftAfterSend(u.text, e.text), attached: u.attached.filter((f) => !e.files.includes(f)) }
+    : { ...u, kept: { ...u.kept, [e.kind]: afterClientSend(u.kept[e.kind], e.sent) } };
+/** Takes what was sent out of the kept copy and out of every open box of the order, even one opened again meanwhile. */
+const sentOut = (orderId: string, e: Sent) => {
+  const now = recallDraft<Unsent>(unsentKey(orderId));
+  if (now) {
+    const next = leftOf(now, e);
+    keepDraft<Unsent>(unsentKey(orderId), nothingKept(next) ? null : next);
+  }
+  announceSent<Sent>(unsentKey(orderId), e);
+};
+/** Takes what was sent out of a kept Draft or Delivery; anything added after the send started stays. */
+const afterClientSend = (c: ClientText, sent: ClientText): ClientText => {
+  const text = leftAfterSend(c.text, sent.text);
+  const files = c.files.filter((f) => !sent.files.includes(f));
+  return text || files.length ? { text, files, ready: c.ready } : EMPTY;
+};
+
 const pastedImages = (e: React.ClipboardEvent) => Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
 
 export type ComposerProps = {
@@ -168,19 +197,48 @@ export type ComposerProps = {
 };
 
 export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
+  const [unsent] = useState(() => recallDraft<Unsent>(unsentKey(orderId)));
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
-  const [text, setText] = useState(seed && !forClient(seed.type) ? seed.text : '');
-  const [attached, setAttached] = useState<File[]>(files ?? []);
+  const [text, setText] = useState(() => {
+    const before = unsent?.text ?? '';
+    if (!seed || forClient(seed.type)) return before;
+    return before.trim() && seed.text ? `${before.trimEnd()}\n${seed.text}` : seed.text || before;
+  });
+  const [attached, setAttached] = useState<File[]>(() => [...(unsent?.attached ?? []), ...(files ?? [])].slice(0, 10));
   const [progress, setProgress] = useState(0);
   const [meeting, setMeeting] = useState<MeetingDraft>(emptyMeeting);
   const [people, setPeople] = useState<MeetingPerson[] | string | null>(null);
-  const [sending, setSending] = useState(false);
+  const sending = useInFlight(flightKey(orderId, 'BOX'));
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState<ForClient | null>(seed && forClient(seed.type) ? seed.type : null);
   // Kept while the dialog is closed, so nothing written for the client is lost.
-  const [kept, setKept] = useState<Record<ForClient, ClientText>>(() => ({ DRAFT: EMPTY, DELIVERY: EMPTY, ...(seed && forClient(seed.type) ? { [seed.type]: { ...EMPTY, text: seed.text } } : {}) }));
+  const [kept, setKept] = useState<Record<ForClient, ClientText>>(() => {
+    const before = unsent?.kept ?? { DRAFT: EMPTY, DELIVERY: EMPTY };
+    if (!seed || !forClient(seed.type)) return before;
+    const was = before[seed.type].text;
+    return { ...before, [seed.type]: { ...before[seed.type], text: was.trim() && seed.text ? `${was.trimEnd()}\n${seed.text}` : seed.text || was } };
+  });
   const keep = (t: ForClient, change: (c: ClientText) => ClientText) => setKept((k) => ({ ...k, [t]: change(k[t]) }));
   const area = useRef<HTMLTextAreaElement>(null);
+
+  // The unsent text stays with this order while another thread is open.
+  useEffect(() => {
+    const now = { text, attached, kept };
+    keepDraft<Unsent>(unsentKey(orderId), nothingKept(now) ? null : now);
+  }, [orderId, text, attached, kept]);
+  // Only what was sent leaves the box; anything typed or added while it went stays.
+  useSent<Sent>(unsentKey(orderId), (e) => {
+    if (e.kind === 'BOX') {
+      setType('MESSAGE');
+      setText((t) => leftAfterSend(t, e.text));
+      setAttached((l) => l.filter((f) => !e.files.includes(f)));
+      setProgress(0);
+      setMeeting(emptyMeeting());
+    } else {
+      keep(e.kind, (c) => afterClientSend(c, e.sent));
+      setWriting((w) => (w === e.kind ? null : w));
+    }
+  });
 
   const [seenFiles, setSeenFiles] = useState(files);
   if (files !== seenFiles) {
@@ -252,7 +310,10 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
       if (when.getTime() <= Date.now()) return setError('Pick a time that has not passed yet.');
       meetingBody = { scheduledAt: when.toISOString(), ...(meeting.joinIds.length ? { joinIds: meeting.joinIds } : {}) };
     }
-    setSending(true);
+    const flight = flightKey(orderId, 'BOX');
+    const sentText = text;
+    const sentFiles = attached;
+    setInFlight(flight, true);
     setError(null);
     try {
       await onSend({
@@ -263,15 +324,11 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
         ...(type === 'DAILY_LOG' ? { progress } : {}),
         ...(meetingBody ? { meeting: meetingBody } : {}),
       });
-      setType('MESSAGE');
-      setText('');
-      setAttached([]);
-      setProgress(0);
-      setMeeting(emptyMeeting());
+      sentOut(orderId, { kind: 'BOX', text: sentText, files: sentFiles });
     } catch (e) {
       setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
     } finally {
-      setSending(false);
+      setInFlight(flight, false);
     }
   };
 
@@ -350,10 +407,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
           draft={kept[writing]}
           onDraft={(patch) => keep(writing, (c) => ({ ...c, ...patch }))}
           onSend={onSend}
-          onClose={(sent) => {
-            setWriting(null);
-            if (sent) keep(writing, () => EMPTY);
-          }}
+          onClose={() => setWriting(null)}
         />
       )}
     </>
@@ -398,12 +452,13 @@ function ClientDialog({
   draft: ClientText;
   onDraft: (patch: Partial<ClientText>) => void;
   onSend: (input: PostInput) => Promise<void>;
-  onClose: (sent: boolean) => void;
+  onClose: () => void;
 }) {
   const delivery = type === 'DELIVERY';
   const needsFiles = delivery && !bdt;
   const check = useWordCheck(draft.text, orderNumbers, true);
-  const [sending, setSending] = useState(false);
+  // Kept outside the dialog: closing and opening it again during a slow send cannot post the same text twice.
+  const sending = useInFlight(flightKey(orderId, type));
   const [error, setError] = useState<string | null>(null);
   // A Draft may be only a picture.
   const enough = longEnough(draft.text) || (!delivery && !draft.text.trim() && draft.files.length > 0);
@@ -415,13 +470,16 @@ function ClientDialog({
   };
   const send = async () => {
     if (!canSend || !check.pass()) return;
-    setSending(true);
+    const flight = flightKey(orderId, type);
+    const sent = draft;
+    setInFlight(flight, true);
     setError(null);
     try {
       await onSend({ ...postKind(type), body: draft.text.trim(), readyToShare: draft.ready, attachments: await uploadAll(draft.files) });
-      onClose(true);
+      setInFlight(flight, false);
+      sentOut(orderId, { kind: type, sent });
     } catch (e) {
-      setSending(false);
+      setInFlight(flight, false);
       const bad = e instanceof ApiError ? refusedWords(e.message) : null;
       if (bad) check.refused(bad);
       else setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
@@ -429,7 +487,7 @@ function ClientDialog({
   };
   const note = lead || !delivery ? 'This goes straight to Sales.' : 'Your Lead checks it before Sales sees it.';
   return (
-    <Dialog title={PICKER_LABEL[type]} subtitle={client} wide onClose={() => onClose(false)}>
+    <Dialog title={PICKER_LABEL[type]} subtitle={client} wide onClose={onClose}>
       <div
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -468,7 +526,7 @@ function ClientDialog({
         )}
         <div className="mt-5 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           <p className="mr-auto text-sm text-ink-2">{note}</p>
-          <Button type="button" variant="outline" onClick={() => onClose(false)}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="button" disabled={!canSend} onClick={() => void send()}>

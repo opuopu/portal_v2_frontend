@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
@@ -9,6 +9,21 @@ import { Input } from '@/components/ui/input';
 import { refusalFor, sendMessage, sendTemplate, uploadDcFile, useDcLimits, useDcMe, useDcTemplates, type DcUpload } from '@/lib/direct-clients/chat-api';
 import type { DcChatHeader, DcMessage, WaTemplate } from '@/lib/direct-clients/types';
 import { fillTemplate, newKey } from './format';
+import { announceSent, keepDraft, leftAfterSend, recallDraft, setInFlight, useInFlight, useSent } from '@/lib/unsent';
+
+/** What is kept of a client's box while another chat is open. */
+type Unsent = { text: string; files: File[] };
+const unsentKey = (clientId: string) => `dc:${clientId}`;
+/** Takes what was sent out of the kept copy and out of every open box of this client, even one opened again meanwhile. */
+const sentOut = (clientId: string, sent: Unsent) => {
+  const key = unsentKey(clientId);
+  const now = recallDraft<Unsent>(key);
+  if (now) {
+    const next = { text: leftAfterSend(now.text, sent.text), files: now.files.filter((f) => !sent.files.includes(f)) };
+    keepDraft<Unsent>(key, next.text || next.files.length ? next : null);
+  }
+  announceSent<Unsent>(key, sent);
+};
 
 const reason = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -24,9 +39,10 @@ type Props = {
 /** Free text and files while the 24-hour window is open. */
 export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: Props) {
   const limits = useDcLimits();
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState(() => recallDraft<Unsent>(unsentKey(header.clientId))?.text ?? '');
+  const [files, setFiles] = useState<File[]>(() => recallDraft<Unsent>(unsentKey(header.clientId))?.files ?? []);
+  // Kept outside the box, so a chat opened again during a slow send cannot send the same text twice.
+  const busy = useInFlight(unsentKey(header.clientId));
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   // Kept until the message is accepted, so a second try never sends it twice.
@@ -36,6 +52,16 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
   const changed = () => {
     key.current = '';
   };
+
+  // The unsent text stays with this client while another chat is open.
+  useEffect(() => {
+    keepDraft<Unsent>(unsentKey(header.clientId), text || files.length ? { text, files } : null);
+  }, [header.clientId, text, files]);
+  // Only what was sent leaves the box; anything typed while it went stays.
+  useSent<Unsent>(unsentKey(header.clientId), (sent) => {
+    setText((t) => leftAfterSend(t, sent.text));
+    setFiles((have) => have.filter((f) => !sent.files.includes(f)));
+  });
 
   const add = (picked: File[]) => {
     if (!limits.data) return;
@@ -48,7 +74,9 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
   const send = async () => {
     const body = text.trim();
     if (busy || (!body && files.length === 0)) return;
-    setBusy(true);
+    const flight = unsentKey(header.clientId);
+    const sent = { text, files };
+    setInFlight(flight, true);
     setError('');
     try {
       const attachments: DcUpload[] = [];
@@ -61,15 +89,14 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
       const message = await sendMessage(header.clientId, { clientKey: key.current, body: body || undefined, replyToId: replyTo?.id, attachments: attachments.length ? attachments : undefined });
       changed();
       uploaded.current.clear();
-      setText('');
-      setFiles([]);
+      sentOut(header.clientId, sent);
       onCancelReply();
       onSent(message);
     } catch (e) {
       setError(reason(e, 'The message was not sent. Try again.'));
       onRefused();
     } finally {
-      setBusy(false);
+      setInFlight(flight, false);
     }
   };
 
