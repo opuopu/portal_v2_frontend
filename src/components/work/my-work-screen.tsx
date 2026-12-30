@@ -28,6 +28,7 @@ import { mergeOwn } from '@/lib/work/history';
 import { useMutedProjects } from '@/lib/work/mutes';
 import { Button } from '@/components/ui/button';
 import { ProjectPane, projectKey, type Notify } from '@/components/work/work-project';
+import { DiscardDialog, hasUnsentPost } from '@/components/work/work-composer';
 import { MyTicketsList, TicketFilterRow, TicketScopeToggle, useTicketList } from '@/components/work/my-tickets-list';
 import { MY_TICKET_LIST_KEY, ticketRowTitle, type MyTicketRow } from '@/lib/work/ops-thread';
 import {
@@ -322,24 +323,33 @@ export function MyWorkScreen({
     void qc.invalidateQueries({ queryKey: TAB_COUNTS_KEY });
     void qc.invalidateQueries({ queryKey: COUNTS_KEY });
   };
+  // Leaving a project with a filled post panel asks first, as the panel's Cancel does.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leave = (to: string | null, go: () => void) => {
+    if (to !== selected && hasUnsentPost()) setLeaving(() => go);
+    else go();
+  };
   // T-326: a ticket row opens its project on the ticket's message.
-  const openTicket = (r: MyTicketRow) => {
-    setSelected(r.projectId);
-    setFocus(r.itemId);
-    setRecent(recordRecent(user?.id, { id: r.projectId, name: r.projectName ?? ticketRowTitle(r) }));
-  };
-  const open = (p: ProjectHead, itemId: string | null = null) => {
-    setSelected(p.id);
-    setFocus(itemId);
-    setRecent(recordRecent(user?.id, { id: p.id, name: projectName(p) }));
-  };
+  const openTicket = (r: MyTicketRow) =>
+    leave(r.projectId, () => {
+      setSelected(r.projectId);
+      setFocus(r.itemId);
+      setRecent(recordRecent(user?.id, { id: r.projectId, name: r.projectName ?? ticketRowTitle(r) }));
+    });
+  const open = (p: ProjectHead, itemId: string | null = null) =>
+    leave(p.id, () => {
+      setSelected(p.id);
+      setFocus(itemId);
+      setRecent(recordRecent(user?.id, { id: p.id, name: projectName(p) }));
+    });
   // ADR 0040: opening a project from the form creates nothing.
-  const openById = (id: string, name: string) => {
-    setAdding(false);
-    setSelected(id);
-    setFocus(null);
-    setRecent(recordRecent(user?.id, { id, name }));
-  };
+  const openById = (id: string, name: string) =>
+    leave(id, () => {
+      setAdding(false);
+      setSelected(id);
+      setFocus(null);
+      setRecent(recordRecent(user?.id, { id, name }));
+    });
   const created = (id: string) => {
     openById(id, 'Maintenance project');
     void syncLists();
@@ -473,12 +483,13 @@ export function MyWorkScreen({
             suggest={{
               grouped: true,
               recent,
-              onPick: (p) => {
-                setSearch('');
-                setSelected(p.id);
-                setFocus(null);
-                setRecent(recordRecent(user?.id, p));
-              },
+              onPick: (p) =>
+                leave(p.id, () => {
+                  setSearch('');
+                  setSelected(p.id);
+                  setFocus(null);
+                  setRecent(recordRecent(user?.id, p));
+                }),
             }}
           />
           {(side === 'SALES' || superAdmin) && !ticketView && (
@@ -600,7 +611,7 @@ export function MyWorkScreen({
               focusId={focus}
               notify={notify}
               offline={offline}
-              onBack={() => setSelected(null)}
+              onBack={() => leave(null, () => setSelected(null))}
               onClosed={() => {
                 setSelected(null);
                 ticketList.setFilter('PROJECTS');
@@ -611,6 +622,16 @@ export function MyWorkScreen({
           )}
         </section>
       </div>
+
+      {leaving && (
+        <DiscardDialog
+          onKeep={() => setLeaving(null)}
+          onDiscard={() => {
+            setLeaving(null);
+            leaving();
+          }}
+        />
+      )}
 
       {importing && (
         <KamImportDialog
