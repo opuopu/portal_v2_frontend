@@ -291,7 +291,7 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                   <span aria-hidden className={cn('w-3 font-bold', c.type === 'add' ? 'text-done-text' : 'text-late-text')}>
                     {c.type === 'add' ? '+' : '−'}
                   </span>
-                  <span title={c.label} className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 break-words py-2 leading-snug">
                     {c.label}
                   </span>
                   <button type="button" className="min-h-8 shrink-0 px-1 font-medium text-link hover:text-brand-2" onClick={() => setSel((s) => undoChange(s, saved, catalog, c))}>
