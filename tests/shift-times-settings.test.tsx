@@ -65,6 +65,15 @@ describe('Settings · Shift times', () => {
     expect(screen.getByRole('button', { name: 'Switch on Old' })).toBeTruthy();
   });
 
+  it('inside Settings › More leaves the shift times out (Settings has a Shifts tab)', async () => {
+    setAccess({ canEditShifts: true });
+    const { client, request } = fakeClient();
+    wrap(<SettingsPage client={client} embedded />);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(screen.queryByText('Morning')).toBeNull();
+    expect(request).not.toHaveBeenCalledWith('/shifts?includeInactive=true');
+  });
+
   it('adds a shift, shows the next-day hint and says Saved.', async () => {
     setAccess({ canEditShifts: true });
     const { client, request } = fakeClient();

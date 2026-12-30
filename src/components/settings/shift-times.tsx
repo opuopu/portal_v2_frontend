@@ -226,13 +226,15 @@ export function SettingsPage({ client = defaultApi, embedded = false }: { client
   // T-337: no AI settings while FEATURE_AI is off (the /ai routes answer 403).
   const ai = access.data?.systemRole === 'SUPER_ADMIN' && featuresOf(access.data).ai;
   const noHours = hours.isError && isForbidden(hours.error);
+  // Inside Settings › More the shift times are left out: Settings has its own Shifts tab.
+  const showShifts = shifts && !embedded;
   return (
     <div className="space-y-6">
       {!embedded && <PageHeader back={BACK_TO_MORE} title="Settings" subtitle={shifts ? 'Shift times and ticket hours.' : 'The hours your Super Admin set for tickets.'} />}
-      <div className={shifts || ai ? 'grid items-start gap-8 lg:grid-cols-2' : 'max-w-2xl'}>
-        {(shifts || ai) && (
+      <div className={showShifts || ai ? 'grid items-start gap-8 lg:grid-cols-2' : 'max-w-2xl'}>
+        {(showShifts || ai) && (
           <div className="min-w-0 space-y-8">
-            {shifts && <ShiftTimes client={client} />}
+            {showShifts && <ShiftTimes client={client} />}
             {ai && <AiSettings />}
           </div>
         )}
