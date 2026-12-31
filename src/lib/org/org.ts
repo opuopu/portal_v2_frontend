@@ -20,6 +20,8 @@ export type OrgMember = {
   lastLoginAt?: string | null;
   /** Reset password, block or unblock and permanent delete are allowed for the caller. */
   canManage?: boolean;
+  /** The team's Lead who is also an Operations Manager. */
+  alsoManager?: boolean;
 };
 
 export type OrgUnitNode = {
@@ -51,6 +53,8 @@ export type OrgUnitNode = {
   canRemoveTeamMembers?: boolean;
   /** The caller may change this team's Lead (Managers and Super Admin). */
   canChangeLead?: boolean;
+  /** The caller may make themself this team's Lead. */
+  canTakeLead?: boolean;
   /** Sales team: the caller may move profiles into it (Super Admin or Sales Manager). */
   canMoveProfiles?: boolean;
   /** Sales team: the caller may add and remove its profiles. */

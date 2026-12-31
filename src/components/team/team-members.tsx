@@ -339,7 +339,10 @@ export function MembersTable({
                   </span>
                 </Td>
                 <Td className="hidden text-ink-2 lg:table-cell">{m.designation ?? ''}</Td>
-                <Td>{m.position === 'MEMBER' ? <span className="text-sm text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' || m.position === 'MANAGER' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}</Td>
+                <Td>
+                  {m.position === 'MEMBER' ? <span className="text-sm text-ink-2">{role}</span> : <Chip className={m.position === 'HEAD' || m.position === 'MANAGER' ? 'bg-brand-soft text-brand' : undefined}>{role}</Chip>}
+                  {m.position === 'HEAD' && m.alsoManager && <Chip className="ml-1">Operations Manager</Chip>}
+                </Td>
                 {showToday && (
                   <Td>
                     {showStatus && label !== 'Active' ? (

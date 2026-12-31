@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/dialog';
 import { RowMenu } from '@/components/ui/menu';
-import { ChangeLead, CreateTeam } from '@/components/team/team-lead';
+import { ChangeLead, CreateTeam, useLeadProps } from '@/components/team/team-lead';
 import { AddTeamMember, MembersTable } from '@/components/team/team-members';
 import { AddUnit, UnitEdit } from '@/components/team/unit-actions';
 import { leadersOf, sideOfUnit, useOrgTree } from '@/lib/org/org';
@@ -22,6 +22,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
   const [parentId, setParentId] = useState('');
   const [adding, setAdding] = useState(false);
   const [membersOf, setMembersOf] = useState<string | null>(null);
+  const leadProps = useLeadProps(tree.data?.units.find((u) => u.id === action?.id));
   if (tree.isPending) return <PageLoading />;
   if (tree.isError || !tree.data) return <PageError text="The list could not be loaded." onRetry={() => void tree.refetch()} />;
 
@@ -152,7 +153,7 @@ export function UnitsTab({ kind, side = 'OPERATION' }: { kind: 'lines' | 'teams'
       {acting && action && (
         <Dialog title={acting.name} onClose={done}>
           {action.kind === 'lead' ? (
-            <ChangeLead who={kind === 'lines' ? leaderOne : undefined} key={acting.id} teamId={acting.id} teamName={acting.name} startOpen several={acting.severalLeaders === true && leadersOf(acting).length > 0} hasLead={leadersOf(acting).length > 0} onClose={done} />
+            <ChangeLead {...leadProps} who={kind === 'lines' ? leaderOne : undefined} key={acting.id} teamId={acting.id} teamName={acting.name} startOpen several={acting.severalLeaders === true && leadersOf(acting).length > 0} hasLead={leadersOf(acting).length > 0} onClose={done} />
           ) : (
             <UnitEdit key={`${acting.id}-${action.kind}`} unit={acting} start={action.kind} opsTeam={kind === 'teams' && side === 'OPERATION'} onClose={done} />
           )}
