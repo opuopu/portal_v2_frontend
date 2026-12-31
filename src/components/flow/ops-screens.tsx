@@ -59,9 +59,51 @@ export function OpsManagerDashboard() {
         types={types.data ?? []}
         onChanged={() => invalidateFlow(qc)}
       />
+      {data.lead && data.lead.teams.length > 0 && <LeadParts data={data} lead={data.lead} />}
       <Box title="Teams" count={data.teams.length}>
         <PeopleTable kind="Team" rows={data.teams} filterKey="teamId" />
       </Box>
+    </>
+  );
+}
+
+/** The Lead parts for a Manager who also heads a team: the same boxes as the Leader's dashboard, for those teams only. */
+function LeadParts({ data, lead }: { data: Overview; lead: NonNullable<Overview['lead']> }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const one = lead.teams.length === 1 ? lead.teams[0] : null;
+  const names = lead.teams.map((t) => t.name).join(', ');
+  const seeAll =
+    lead.needsMember > Math.min(data.assignMember.length, SHOWN) ? (
+      <Link href={`/orders?status=needsMember${one ? `&teamId=${encodeURIComponent(one.id)}` : ''}`} className="f-link">
+        See all {lead.needsMember}
+      </Link>
+    ) : null;
+  return (
+    <>
+      <IssueBox title={`Issues to resolve · ${names}`} issues={data.issuesToResolve} />
+      <Box title={`Assign a member · ${names}`} count={lead.needsMember} action={seeAll}>
+        {data.assignMember.length === 0 ? (
+          <EmptyState title="Every order has a member" />
+        ) : (
+          data.assignMember.slice(0, SHOWN).map((c) => (
+            <AssignMemberJob
+              key={c.orderId}
+              card={c}
+              onDone={(t) => {
+                toast.show(t);
+                invalidateFlow(qc);
+              }}
+            />
+          ))
+        )}
+      </Box>
+      <Box title={`Members · ${names}`} count={data.members.length}>
+        <PeopleTable kind="Member" rows={data.members} filterKey="assigneeId" />
+      </Box>
+      {/* The member list covers every team they head, so the backup form shows only for one team. */}
+      {one && <AwayBox teamId={one.id} members={data.members} />}
+      {toast.node}
     </>
   );
 }

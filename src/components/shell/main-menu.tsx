@@ -153,11 +153,17 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   const showDirect = Boolean(direct && (direct.nav.topLevelTab || direct.nav.chats || direct.nav.clients || direct.nav.automation || direct.nav.access));
   // ADR 0122: a BDT member with profile access manages profiles too.
   const base = role === 'BDT' && caps?.canManageProfiles ? [...MENU[role], PROFILES] : MENU[role];
-  const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...base, PEOPLE] : base;
+  // A Manager who is also a team's Lead gets the Lead's Quality check too, right after the dashboard.
+  const managerLeads = role === 'OPS_MANAGER' && caps?.isTeamLead === true;
   // The same answer the Leader's dashboard reads, so the pill and the page agree.
-  const overview = useOverview({ enabled: role === 'OPS_LEADER' });
+  const overview = useOverview({ enabled: role === 'OPS_LEADER' || managerLeads });
+  // isTeamLead counts any team; the overview names the Operation teams they head, so a Sales team alone adds nothing.
+  const showQc = managerLeads && (overview.data ? !!overview.data.lead : true);
+  const withQc = showQc ? [base[0], QUALITY_CHECK, ...base.slice(1)] : base;
+  const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...withQc, PEOPLE] : withQc;
+  const inQc = managerLeads ? (overview.data?.lead?.inQc ?? 0) : (overview.data?.counts?.inQc ?? 0);
   const countOf: Record<string, { n: number; words: string }> = {
-    [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' },
+    [QUALITY_CHECK.href]: { n: inQc, words: 'waiting for you' },
     // The same numbers as the Open tab of Issues and the meetings of today.
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
     // Every unread message: the number above the list in Messages.
