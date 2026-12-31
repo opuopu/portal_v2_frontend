@@ -38,6 +38,7 @@ import { DirectChatsPage } from '../src/components/direct-clients/chat/chats-pag
 import { MainMenu } from '../src/components/shell/main-menu';
 import { createEventBus, RealtimeContext } from '../src/lib/realtime/chat-events';
 import { superAdminPanel } from './people-panel-fixture';
+import { MessageBubble } from '../src/components/direct-clients/chat/message-bubble';
 
 const nav = { chats: true, clients: true, automation: false, access: false, settings: false, topLevelTab: false };
 const bus = createEventBus();
@@ -55,6 +56,30 @@ beforeEach(() => {
   s.header = { clientId: 'c1', title: 'David', subline: 'Website redesign · Code Crafters · Opu', windowClosesAt: new Date(Date.now() + 21.5 * 3_600_000).toISOString(), windowOpen: true, reachability: 'VERIFIED', optedOut: false, archived: false, memberCount: 7, canOpenPanel: true, canSend: true, readOnlyReason: null };
 });
 afterEach(cleanup);
+
+describe('Contact details in a message', () => {
+  const bubble = (body: string, hidden: boolean, value: string) => {
+    const start = body.indexOf(value);
+    const noop = () => {};
+    return render(<MessageBubble message={{ ...message('9'), body, contact: { hidden, spans: [{ start, end: start + value.length, kind: 'PHONE' }] } } as never} canReply={false} retrying={false} onReply={noop} onRetry={noop} onOpenFile={noop} onJump={noop} />);
+  };
+
+  it('shows a hidden detail as a pill with a lock, and keeps the other links', () => {
+    bubble('Call Phone hidden\nsee https://example.com/a', true, 'Phone hidden');
+    const pill = screen.getByText('Phone hidden');
+    expect(pill.className).toContain('bg-subtle');
+    expect(pill.querySelector('svg')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'https://example.com/a' })).toBeTruthy();
+    expect(pill.parentElement!.textContent).toContain('\nsee ');
+  });
+
+  it('marks an allowed detail as private', () => {
+    bubble('Call 01700000000 today', false, '01700000000');
+    const pill = screen.getByTitle('Private: only people with contact access see this');
+    expect(pill.textContent).toBe('01700000000');
+    expect(pill.className).toContain('bg-brand-soft');
+  });
+});
 
 describe('Direct Clients chats', () => {
   it('shows the chat, marks it read and sends a message', async () => {

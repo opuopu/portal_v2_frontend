@@ -28,16 +28,8 @@ export type DcClientDetail = DcClientRow & {
   can: { editFields: boolean; archive: boolean; people: boolean; chat: boolean };
 };
 
-export type DcPerson = { id: string; name: string; badge: 'Ops Manager' | 'Team Leader' | 'Member' | 'Helper' | 'Sales Leader' | 'Sales member'; checked: boolean; fixed: boolean; team?: string };
-
-export type DcPeoplePanel = {
-  opsManager: { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string };
-  team:       { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string; disabledReason?: string };
-  opsPeople:  { items: DcPerson[]; editable: boolean; canAddOtherTeam: boolean };
-  salesTeam:  { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string };
-  salesPeople:{ items: DcPerson[]; editable: boolean };
-  memberCount: number;
-};
+/** A phone, email, address, link or ID inside a message body. Offsets are into `body`. */
+export type DcContactSpan = { start: number; end: number; kind: 'PHONE' | 'EMAIL' | 'ADDRESS' | 'LINK' | 'ID' };
 
 export type DcMessage = {
   id: string;
@@ -54,6 +46,8 @@ export type DcMessage = {
   edited: boolean;                // client edited it
   clientDeleted: boolean;         // client deleted it; body is null
   createdAt: string;
+  /** When hidden, the server has already replaced the details in `body` with labels at these spans. */
+  contact?: { hidden: boolean; spans: DcContactSpan[] };
 };
 
 export type DcChatItem = {

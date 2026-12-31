@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight, Lock, X } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -16,8 +16,10 @@ import {
   changes as diff,
   chatRows,
   clampWidth,
+  contactChanges,
   countInChat,
   fromPanel,
+  grantedContacts,
   mergeOptions,
   opsSummary,
   readWidth,
@@ -27,19 +29,22 @@ import {
   salesSummary,
   toBody,
   toggle,
+  toggleContact,
   TWO_COLUMNS_FROM,
   undoChange,
   widthKey,
   type Catalog,
   type ChatRow,
+  type ContactPerson,
   type Kind,
   type OptionGroup,
+  type PanelContact,
   type PeoplePanelData,
   type Sel,
 } from '@/lib/direct-clients/people-panel-state';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog, errorText } from '../shared';
-import { OtherTeamAdder, Picker, Step, type PickerMode } from './people-picker';
+import { Picker, Step, type PickerMode } from './people-picker';
 
 export const SAVED_TOAST = 'Saved. Added people see the chat now; removed people no longer do.';
 export const CONFLICT_TEXT = 'Someone changed the people in this chat. Reload to see it.';
@@ -66,12 +71,12 @@ function PersonRow({ row, onRemove, onUndo }: { row: ChatRow; onRemove?: () => v
   const tip = row.role === 'OPS_MANAGER' ? 'Leaves when the manager is removed' : row.role === 'TEAM_LEADER' || row.role === 'SALES_LEADER' ? 'Leaves when the team is removed' : undefined;
   const sub = row.role === 'SUPER_ADMIN' ? 'Always sees every chat' : [ROLE_LABEL[row.role], ...row.teams].join(' · ');
   return (
-    <li className={cn('flex min-h-12 items-center gap-3 rounded-md px-2 py-1.5', row.isNew && 'bg-done-tint', !row.active && 'opacity-60')}>
+    <li className={cn('flex min-h-12 items-center gap-3 rounded-md px-2 py-1.5', !row.active && 'opacity-60')}>
       <Avatar name={row.name} />
       <div className="min-w-0 flex-1">
         <p className="text-sm [overflow-wrap:anywhere]">
           <span className={cn(row.leaving && 'text-ink-2 line-through')}>{row.name}</span>
-          {row.isNew && <span className="text-xs text-done-text"> · new</span>}
+          {row.isNew && <span className="text-xs font-medium text-done-text"> · joins on Save</span>}
           {!row.active && <span className="text-xs text-ink-2"> · Inactive</span>}
         </p>
         {row.leaving ? (
@@ -101,16 +106,113 @@ function PersonRow({ row, onRemove, onUndo }: { row: ChatRow; onRemove?: () => v
   );
 }
 
+function ContactAccess({ contact, saved, now, leaving, onToggle }: { contact: PanelContact; saved: string[]; now: string[]; leaving: Set<string | null>; onToggle: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const manage = contact.can !== 'none';
+  const needle = q.trim().toLowerCase();
+  // Only people whose team stays assigned above can be found.
+  const found = needle ? contact.people.filter((p) => !leaving.has(p.userId) && `${p.name} ${p.sub}`.toLowerCase().includes(needle)) : [];
+  const listed = contact.people.filter((p) => p.byRole || now.includes(p.userId) || saved.includes(p.userId));
+
+  const action = (p: ContactPerson) => {
+    const has = now.includes(p.userId);
+    if (p.byRole) return <span className="text-xs text-ink-2">Sees by role</span>;
+    if (p.locked) return <span className="text-xs text-ink-2">{has ? 'Has access' : 'Not your team'}</span>;
+    return (
+      <Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0" aria-label={`${has ? 'Remove' : 'Give'} access: ${p.name}`} onClick={() => onToggle(p.userId)}>
+        {has ? 'Remove access' : 'Give access'}
+      </Button>
+    );
+  };
+
+  return (
+    <>
+      <p className="flex gap-2 text-xs text-ink-2">
+        <Lock aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>Phone numbers, emails and addresses the client shares. Only the people below see them; everyone else in the chat sees them hidden.</span>
+      </p>
+      {manage && (
+        <div className="space-y-1">
+          <input
+            type="search"
+            aria-label="Search members to give access"
+            placeholder="Search members to give access"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="h-10 w-full rounded-md border border-line bg-paper px-3 text-sm focus-visible:outline-[3px] focus-visible:outline-amber"
+          />
+          {needle &&
+            (found.length === 0 ? (
+              <p className="px-2 text-xs text-ink-2">No member found.</p>
+            ) : (
+              <ul aria-label="Search results" className="max-h-60 overflow-y-auto rounded-md border border-line">
+                {found.map((p) => (
+                  <li key={p.userId} className="flex min-h-12 items-center gap-2 px-2 py-1">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm [overflow-wrap:anywhere]">{p.name}</p>
+                      <p className="truncate text-xs text-ink-2">{p.sub}</p>
+                    </div>
+                    {action(p)}
+                  </li>
+                ))}
+              </ul>
+            ))}
+        </div>
+      )}
+      <ul aria-label="People who see contact details">
+        {listed.map((p) => {
+          const has = now.includes(p.userId);
+          const gone = !p.byRole && !has;
+          const isNew = !p.byRole && has && !saved.includes(p.userId);
+          return (
+            <li key={p.userId} className={cn('flex min-h-12 items-center gap-3 rounded-md px-2 py-1.5')}>
+              <Avatar name={p.name} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm [overflow-wrap:anywhere]">
+                  <span className={cn(gone && 'text-ink-2 line-through')}>{p.name}</span>
+                  {isNew && <span className="text-xs font-medium text-done-text"> · gets access on Save</span>}
+                </p>
+                {gone ? (
+                  <p className="flex items-center gap-2 text-xs text-late-text">
+                    Loses access on Save
+                    {manage && (
+                      <button type="button" className="min-h-8 font-medium text-link hover:text-brand-2" onClick={() => onToggle(p.userId)}>
+                        Undo
+                      </button>
+                    )}
+                  </p>
+                ) : (
+                  <p className="truncate text-xs text-ink-2">{p.byRole ? p.sub : `${p.sub} · given access`}</p>
+                )}
+              </div>
+              {p.byRole && <Chip tone="neutral">By role</Chip>}
+              {manage && !p.byRole && !p.locked && has && (
+                <button type="button" aria-label={`Remove contact access for ${p.name}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-subtle" onClick={() => onToggle(p.userId)}>
+                  <X aria-hidden className="h-4 w-4" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {manage && <p className="text-xs text-ink-2">New people can be given access after Save.</p>}
+    </>
+  );
+}
+
 type Confirm = { kind: Kind; id: string; title: string; takes: string[] };
 type OpenPicker = { kind: Kind; snapshot: Sel } | null;
 
-function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { clientId: string; data: PeoplePanelData; twoColumns: boolean; onDirty: (d: boolean) => void; onSaved: () => void; onToast: (t: string) => void }) {
+function PanelForm({ clientId, data, twoColumns, defaultOpen, onDirty, onSaved, onToast }: { clientId: string; data: PeoplePanelData; twoColumns: TwoColumns; defaultOpen: boolean; onDirty: (d: boolean) => void; onSaved: () => void; onToast: (t: string) => void }) {
   const initial = useMemo(() => fromPanel(data), [data]);
   const saved = initial.sel;
   const [sel, setSel] = useState<Sel>(initial.sel);
   const [catalog, setCatalog] = useState<Catalog>(initial.catalog);
-  const [opsOpen, setOpsOpen] = useState(false);
-  const [salesOpen, setSalesOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(defaultOpen);
+  const [salesOpen, setSalesOpen] = useState(defaultOpen);
+  const [contactOpen, setContactOpen] = useState(defaultOpen);
+  const savedContacts = useMemo(() => grantedContacts(data), [data]);
+  const [contacts, setContacts] = useState(savedContacts);
   const [picker, setPicker] = useState<OpenPicker>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [showChanges, setShowChanges] = useState(false);
@@ -118,7 +220,8 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
   const panel = usePeoplePanel(clientId);
   const { can, role } = data;
 
-  const list = diff(saved, sel, catalog);
+  const contactList = contactChanges(data.contact?.people ?? [], savedContacts, contacts);
+  const list = [...diff(saved, sel, catalog), ...contactList];
   const dirty = list.length > 0;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
@@ -163,10 +266,15 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
 
   const rows = chatRows(data, sel, catalog, can.opsMembers !== 'none' || can.salesMembers !== 'none');
   const staying = countInChat(rows);
+  const leaving = new Set(rows.filter((r) => r.leaving).map((r) => r.userId));
+  const seeing = data.contact?.people.filter((p) => p.byRole || contacts.includes(p.userId)).length ?? 0;
+  const canSave = !readOnly || (data.contact != null && data.contact.can !== 'none');
   const several = (n: number) => (n === 1 ? 'manager' : 'managers');
 
   const send = () => {
-    save.mutate(toBody(sel, data.version), {
+    // People who see contact details by role are not grants: the server takes only the given ones.
+    const byRole = new Set((data.contact?.people ?? []).filter((p) => p.byRole).map((p) => p.userId));
+    save.mutate(toBody(sel, data.version, contactList.length ? contacts.filter((id) => !byRole.has(id)) : undefined), {
       onSuccess: () => {
         onToast(SAVED_TOAST);
         onSaved();
@@ -227,15 +335,6 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                 </ul>
               </div>
             )}
-            {can.opsMembers !== 'none' && (
-              <OtherTeamAdder
-                clientId={clientId}
-                query={{ kind: 'others', teamIds: sel.opsTeams }}
-                taken={new Set([...sel.opsMembers, ...sel.others, ...sel.managers])}
-                onAdd={(id) => setSel((s) => add(s, catalog, 'others', id))}
-                onOptions={onOptions}
-              />
-            )}
           </Step>
         </Section>
 
@@ -264,12 +363,18 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
           </Step>
         </Section>
 
-        <div className="border-t border-dashed border-line pt-3">
+        {data.contact && (
+          <Section title="Contact details" summary={`${seeing} see them`} open={contactOpen} onToggle={() => setContactOpen((v) => !v)}>
+            <ContactAccess contact={data.contact} saved={savedContacts} now={contacts} leaving={leaving} onToggle={(id) => setContacts((ids) => toggleContact(ids, id))} />
+          </Section>
+        )}
+
+        <div className="@container border-t border-dashed border-line pt-3">
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">In this chat · {staying}</h3>
             <span className="text-xs text-ink-2">Auto = joins by role</span>
           </div>
-          <ul aria-label="In this chat" className={cn('grid gap-x-3', twoColumns ? 'grid-cols-2' : 'grid-cols-1')}>
+          <ul aria-label="In this chat" className={cn('grid gap-x-3', twoColumns === 'auto' ? 'grid-cols-1 @min-[480px]:grid-cols-2' : twoColumns ? 'grid-cols-2' : 'grid-cols-1')}>
             {rows.map((r) => (
               <PersonRow
                 key={r.key}
@@ -282,7 +387,7 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
         </div>
       </div>
 
-      {!readOnly && (
+      {canSave && (
         <div className="shrink-0 border-t border-line bg-paper">
           {showChanges && dirty && (
             <ul aria-label="Unsaved changes" className="max-h-56 divide-y divide-line overflow-y-auto border-b border-line">
@@ -294,7 +399,7 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                   <span className="min-w-0 flex-1 break-words py-2 leading-snug">
                     {c.label}
                   </span>
-                  <button type="button" className="min-h-8 shrink-0 px-1 font-medium text-link hover:text-brand-2" onClick={() => setSel((s) => undoChange(s, saved, catalog, c))}>
+                  <button type="button" className="min-h-8 shrink-0 px-1 font-medium text-link hover:text-brand-2" onClick={() => (c.kind === 'contacts' ? setContacts((ids) => toggleContact(ids, c.id)) : setSel((s) => undoChange(s, saved, catalog, c)))}>
                     Undo
                   </button>
                 </li>
@@ -334,6 +439,7 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                 disabled={!dirty || save.isPending}
                 onClick={() => {
                   setSel(saved);
+                  setContacts(savedContacts);
                   setShowChanges(false);
                   save.reset();
                   onToast('All changes discarded');
@@ -375,8 +481,11 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
   );
 }
 
+/** 'auto' follows the width of the list itself. */
+type TwoColumns = boolean | 'auto';
+
 /** The panel's content: loads the people and starts the form again when a new version is saved. */
-export function PeopleSidePanel({ clientId, twoColumns, onDirty, onSaved }: { clientId: string; twoColumns: boolean; onDirty: (d: boolean) => void; onSaved?: () => void }) {
+export function PeopleSidePanel({ clientId, twoColumns, defaultOpen = false, onDirty, onSaved }: { clientId: string; twoColumns: TwoColumns; defaultOpen?: boolean; onDirty: (d: boolean) => void; onSaved?: () => void }) {
   const q = usePeoplePanel(clientId);
   const [toast, setToast] = useState('');
   useEffect(() => {
@@ -401,7 +510,7 @@ export function PeopleSidePanel({ clientId, twoColumns, onDirty, onSaved }: { cl
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
-        <PanelForm key={`${clientId}:${String(q.data.version)}`} clientId={clientId} data={q.data} twoColumns={twoColumns} onDirty={onDirty} onSaved={() => onSaved?.()} onToast={setToast} />
+        <PanelForm key={`${clientId}:${String(q.data.version)}`} clientId={clientId} data={q.data} twoColumns={twoColumns} defaultOpen={defaultOpen} onDirty={onDirty} onSaved={() => onSaved?.()} onToast={setToast} />
       )}
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">

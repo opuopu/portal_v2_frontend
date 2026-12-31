@@ -16,6 +16,10 @@ export type PanelCan = {
   salesMembers: 'any' | 'own' | 'none';
 };
 
+/** Who may see the client's phone numbers, emails and addresses in this chat. */
+export type ContactPerson = { userId: string; name: string; sub: string; granted: boolean; byRole: boolean; locked: boolean };
+export type PanelContact = { can: 'any' | 'own' | 'none'; people: ContactPerson[] };
+
 export type PeoplePanelData = {
   version: string | number;
   role: PanelRole;
@@ -27,6 +31,7 @@ export type PeoplePanelData = {
   salesMembers: { userId: string; name: string; salesTeamId: string; active: boolean; locked: boolean }[];
   others: { userId: string; name: string; side: string; active: boolean; locked: boolean }[];
   inChat: { userId: string; name: string; role: ChatRole; why: 'Always' | 'Auto' | 'Member'; active: boolean; removable: boolean }[];
+  contact?: PanelContact;
 };
 
 export type OptionItem = { id: string; name: string; sub: string; auto: boolean; locked: boolean };
@@ -40,6 +45,8 @@ export type PeopleSaveBody = {
   salesTeamIds: string[];
   salesMemberIds: string[];
   otherIds: string[];
+  /** The full granted list; sent only when it changed. */
+  contactIds?: string[];
 };
 
 export type Sel = Record<Kind, string[]>;
@@ -331,7 +338,19 @@ export function savedChatCount(d: PeoplePanelData): number {
   return countInChat(chatRows(d, sel, catalog, false));
 }
 
-export const toBody = (sel: Sel, version: string | number): PeopleSaveBody => ({
+export const grantedContacts = (d: PeoplePanelData): string[] => (d.contact?.people ?? []).filter((p) => p.granted).map((p) => p.userId);
+
+export type ContactChange = { kind: 'contacts'; id: string; type: 'add' | 'remove'; label: string };
+
+export function contactChanges(people: ContactPerson[], saved: string[], now: string[]): ContactChange[] {
+  const change = (id: string, type: ContactChange['type']): ContactChange => ({ kind: 'contacts', id, type, label: `Contact access: ${people.find((p) => p.userId === id)?.name ?? 'Unknown'}` });
+  return [...now.filter((id) => !saved.includes(id)).map((id) => change(id, 'add')), ...saved.filter((id) => !now.includes(id)).map((id) => change(id, 'remove'))];
+}
+
+export const toggleContact = (ids: string[], id: string) => (ids.includes(id) ? without(ids, id) : [...ids, id]);
+
+export const toBody = (sel: Sel, version: string | number, contactIds?: string[]): PeopleSaveBody => ({
+  ...(contactIds && { contactIds }),
   version,
   managerIds: sel.managers,
   opsTeamIds: sel.opsTeams,

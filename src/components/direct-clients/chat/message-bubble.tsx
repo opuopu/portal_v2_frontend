@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { FileText, MoreHorizontal } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { FileText, Lock, MoreHorizontal } from 'lucide-react';
 import { FILE_REMOVED } from '@/lib/chat/file-viewer';
 import { formatSize } from '@/lib/chat/upload';
 import type { DcMessage } from '@/lib/direct-clients/types';
@@ -50,6 +50,33 @@ function Files({ items, onOpen }: { items: DcMessage['attachments']; onOpen: (id
       ))}
     </ul>
   );
+}
+
+/** The message text with the client's contact details marked, or the server's "hidden" labels in their place. */
+function ContactText({ text, contact }: { text: string; contact: DcMessage['contact'] }) {
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (const s of [...(contact?.spans ?? [])].sort((a, b) => a.start - b.start)) {
+    if (s.start < from || s.end <= s.start || s.end > text.length) continue;
+    if (s.start > from) parts.push(<Fragment key={from}><LinkifiedText text={text.slice(from, s.start)} /></Fragment>);
+    const value = text.slice(s.start, s.end);
+    parts.push(
+      contact!.hidden ? (
+        <span key={s.start} className="rounded-sm bg-subtle px-1.5 py-0.5 text-ink-2">
+          <Lock aria-hidden className="mr-1 inline h-3 w-3 align-[-1px]" />
+          {value}
+        </span>
+      ) : (
+        <span key={s.start} title="Private: only people with contact access see this" className="rounded-sm bg-brand-soft px-1 py-0.5 text-chip-done-ink">
+          <LinkifiedText text={value} />
+        </span>
+      ),
+    );
+    from = s.end;
+  }
+  if (from === 0) return <LinkifiedText text={text} />;
+  if (from < text.length) parts.push(<Fragment key={from}><LinkifiedText text={text.slice(from)} /></Fragment>);
+  return <>{parts}</>;
 }
 
 type Props = {
@@ -119,7 +146,7 @@ export function MessageBubble({ message: m, canReply, retrying, onReply, onRetry
               <Files items={m.attachments} onOpen={onOpenFile} />
               {m.body && (
                 <p className="text-sm leading-normal whitespace-pre-wrap">
-                  <LinkifiedText text={m.body} />
+                  <ContactText text={m.body} contact={m.contact} />
                 </p>
               )}
             </>

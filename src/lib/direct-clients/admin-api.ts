@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { DcClientDetail, DcClientRow, DcPeoplePanel, DcRoleTag, Ref, WaTemplate } from './types';
+import type { DcClientDetail, DcClientRow, DcRoleTag, Ref, WaTemplate } from './types';
 
 // The Direct Clients admin calls (ADR 0140, direct-clients-api.md). Keys start with 'dc'.
 
@@ -31,15 +31,6 @@ export type NewClient = NumberInput & {
   firstMessage: { templateId: string; variables: Record<string, string>; consent: true } | { skip: true };
 };
 export type ClientPatch = Partial<NumberInput> & { name?: string; projectName?: string };
-
-export type PeopleSave = {
-  opsManagerId: string | null;
-  teamId: string | null;
-  salesTeamId: string | null;
-  opsMemberIds: string[];
-  otherTeamIds: string[];
-  salesMemberIds: string[];
-};
 
 export type AccessFlags = { useChats: boolean; manageClients: boolean; automation: boolean };
 export type AccessRow = { kind: 'group'; teamId: string; teamName: string } | ({ kind: 'person'; userId: string; name: string; role: string } & AccessFlags);
@@ -102,14 +93,6 @@ export const useTeamOptions = (opsManagerId: string) =>
   });
 export const useSalesTeams = () =>
   useQuery({ queryKey: ['dc', 'options', 'sales'], queryFn: async () => options(await api.request<Ref[]>('/direct-clients/options/sales-teams')) });
-export const useOtherPeople = (search: string, excludeTeamId: string, enabled: boolean) =>
-  useQuery({
-    queryKey: ['dc', 'options', 'people', search, excludeTeamId],
-    enabled,
-    queryFn: () => api.request<{ id: string; name: string; team: string }[]>(`/direct-clients/options/people?${qs({ search, excludeTeamId })}`),
-    placeholderData: keepPreviousData,
-  });
-
 export const useTemplates = () => useQuery({ queryKey: ['dc', 'templates'], queryFn: () => api.request<WaTemplate[]>('/direct-clients/templates') });
 
 export const checkNumber = (body: NumberInput | { raw: string }) => api.request<NumberCheck>('/direct-clients/check-number', { method: 'POST', body });
@@ -135,19 +118,6 @@ export function useArchiveClient(id: string) {
   return useMutation({
     mutationFn: (archive: boolean) => api.request<DcClientDetail>(`/direct-clients/${id}/${archive ? 'archive' : 'unarchive'}`, { method: 'POST' }),
     onSuccess: () => refreshClients(qc),
-  });
-}
-
-export const usePeople = (clientId: string) => useQuery({ queryKey: ['dc', 'people', clientId], queryFn: () => api.request<DcPeoplePanel>(`/direct-clients/${clientId}/people`) });
-
-export function useSavePeople(clientId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: PeopleSave) => api.request<DcPeoplePanel>(`/direct-clients/${clientId}/people`, { method: 'PUT', body }),
-    onSuccess: (panel) => {
-      qc.setQueryData(['dc', 'people', clientId], panel);
-      return refreshClients(qc);
-    },
   });
 }
 

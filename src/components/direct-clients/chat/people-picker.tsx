@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Lock, Plus, X } from 'lucide-react';
+import { ChevronDown, Lock, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/display';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
@@ -227,55 +227,6 @@ export function Picker(p: PickerProps) {
             </Button>
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-/** "Add someone from another team": a search that adds the person as a member of this chat. */
-export function OtherTeamAdder({ clientId, query, taken, onAdd, onOptions }: { clientId: string; query: OptionsQuery; taken: Set<string>; onAdd: (id: string) => void; onOptions: (kind: Kind, groups: OptionGroup[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const search = useDebounced(q.trim());
-  const opts = usePeopleOptions(clientId, { ...query, q: search || undefined }, open);
-  useEffect(() => {
-    if (opts.data) onOptions('others', opts.data.groups);
-  }, [opts.data, onOptions]);
-
-  if (!open) {
-    return (
-      <Button type="button" variant="ghost" className="h-auto min-h-10 max-w-full px-2 text-left whitespace-normal" onClick={() => setOpen(true)}>
-        <Plus aria-hidden className="h-4 w-4" />
-        Add someone from another team
-      </Button>
-    );
-  }
-  const found = (opts.data?.groups ?? []).flatMap((g) => g.items.map((it) => ({ ...it, team: g.title }))).filter((it) => !taken.has(it.id) && !it.locked);
-  return (
-    <div className="space-y-2 rounded-lg border border-line p-2">
-      <div className="flex gap-2">
-        <Input autoFocus aria-label="Search people from another team" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-          Close
-        </Button>
-      </div>
-      {opts.isError ? (
-        <ErrorState text="Could not search." onRetry={() => void opts.refetch()} />
-      ) : !opts.data ? (
-        <Skeleton className="h-10 w-full" />
-      ) : found.length === 0 ? (
-        <p className="px-2 py-2 text-sm text-ink-2">Nobody found. Try another name.</p>
-      ) : (
-        <ul className="max-h-48 overflow-y-auto">
-          {found.map((it) => (
-            <li key={it.id}>
-              <button type="button" className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-sm hover:bg-surface-2" onClick={() => onAdd(it.id)}>
-                <span>{it.name}</span>
-                <span className="text-xs text-ink-2">{it.sub || it.team}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );
