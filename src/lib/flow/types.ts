@@ -118,6 +118,8 @@ export type Overview = {
   issuesToResolve: IssueLine[];
   nextSteps: NextStep[];
   myOrders: OrderRow[];
+  /** Operations Manager only: the teams they also head as Lead and those teams' Lead numbers; null otherwise. */
+  lead?: { teams: { id: string; name: string }[]; needsMember: number; inQc: number } | null;
 };
 export type IssueLine = { issueId: string; projectId: string; title: string; client: string; orderNumber: string; at: string };
 export type NextStep = { orderId: string; projectId: string; client: string; orderNumber: string | null; text: string; urgent: boolean };
