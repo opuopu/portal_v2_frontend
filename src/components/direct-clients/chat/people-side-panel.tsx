@@ -39,7 +39,7 @@ import {
 } from '@/lib/direct-clients/people-panel-state';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog, errorText } from '../shared';
-import { OtherTeamAdder, Picker, Step, type PickerMode } from './people-picker';
+import { Picker, Step, type PickerMode } from './people-picker';
 
 export const SAVED_TOAST = 'Saved. Added people see the chat now; removed people no longer do.';
 export const CONFLICT_TEXT = 'Someone changed the people in this chat. Reload to see it.';
@@ -104,13 +104,13 @@ function PersonRow({ row, onRemove, onUndo }: { row: ChatRow; onRemove?: () => v
 type Confirm = { kind: Kind; id: string; title: string; takes: string[] };
 type OpenPicker = { kind: Kind; snapshot: Sel } | null;
 
-function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { clientId: string; data: PeoplePanelData; twoColumns: boolean; onDirty: (d: boolean) => void; onSaved: () => void; onToast: (t: string) => void }) {
+function PanelForm({ clientId, data, twoColumns, defaultOpen, onDirty, onSaved, onToast }: { clientId: string; data: PeoplePanelData; twoColumns: TwoColumns; defaultOpen: boolean; onDirty: (d: boolean) => void; onSaved: () => void; onToast: (t: string) => void }) {
   const initial = useMemo(() => fromPanel(data), [data]);
   const saved = initial.sel;
   const [sel, setSel] = useState<Sel>(initial.sel);
   const [catalog, setCatalog] = useState<Catalog>(initial.catalog);
-  const [opsOpen, setOpsOpen] = useState(false);
-  const [salesOpen, setSalesOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(defaultOpen);
+  const [salesOpen, setSalesOpen] = useState(defaultOpen);
   const [picker, setPicker] = useState<OpenPicker>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [showChanges, setShowChanges] = useState(false);
@@ -227,15 +227,6 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
                 </ul>
               </div>
             )}
-            {can.opsMembers !== 'none' && (
-              <OtherTeamAdder
-                clientId={clientId}
-                query={{ kind: 'others', teamIds: sel.opsTeams }}
-                taken={new Set([...sel.opsMembers, ...sel.others, ...sel.managers])}
-                onAdd={(id) => setSel((s) => add(s, catalog, 'others', id))}
-                onOptions={onOptions}
-              />
-            )}
           </Step>
         </Section>
 
@@ -264,12 +255,12 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
           </Step>
         </Section>
 
-        <div className="border-t border-dashed border-line pt-3">
+        <div className="@container border-t border-dashed border-line pt-3">
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">In this chat · {staying}</h3>
             <span className="text-xs text-ink-2">Auto = joins by role</span>
           </div>
-          <ul aria-label="In this chat" className={cn('grid gap-x-3', twoColumns ? 'grid-cols-2' : 'grid-cols-1')}>
+          <ul aria-label="In this chat" className={cn('grid gap-x-3', twoColumns === 'auto' ? 'grid-cols-1 @min-[480px]:grid-cols-2' : twoColumns ? 'grid-cols-2' : 'grid-cols-1')}>
             {rows.map((r) => (
               <PersonRow
                 key={r.key}
@@ -375,8 +366,11 @@ function PanelForm({ clientId, data, twoColumns, onDirty, onSaved, onToast }: { 
   );
 }
 
+/** 'auto' follows the width of the list itself. */
+type TwoColumns = boolean | 'auto';
+
 /** The panel's content: loads the people and starts the form again when a new version is saved. */
-export function PeopleSidePanel({ clientId, twoColumns, onDirty, onSaved }: { clientId: string; twoColumns: boolean; onDirty: (d: boolean) => void; onSaved?: () => void }) {
+export function PeopleSidePanel({ clientId, twoColumns, defaultOpen = false, onDirty, onSaved }: { clientId: string; twoColumns: TwoColumns; defaultOpen?: boolean; onDirty: (d: boolean) => void; onSaved?: () => void }) {
   const q = usePeoplePanel(clientId);
   const [toast, setToast] = useState('');
   useEffect(() => {
@@ -401,7 +395,7 @@ export function PeopleSidePanel({ clientId, twoColumns, onDirty, onSaved }: { cl
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
-        <PanelForm key={`${clientId}:${String(q.data.version)}`} clientId={clientId} data={q.data} twoColumns={twoColumns} onDirty={onDirty} onSaved={() => onSaved?.()} onToast={setToast} />
+        <PanelForm key={`${clientId}:${String(q.data.version)}`} clientId={clientId} data={q.data} twoColumns={twoColumns} defaultOpen={defaultOpen} onDirty={onDirty} onSaved={() => onSaved?.()} onToast={setToast} />
       )}
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">

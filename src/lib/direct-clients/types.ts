@@ -28,17 +28,6 @@ export type DcClientDetail = DcClientRow & {
   can: { editFields: boolean; archive: boolean; people: boolean; chat: boolean };
 };
 
-export type DcPerson = { id: string; name: string; badge: 'Ops Manager' | 'Team Leader' | 'Member' | 'Helper' | 'Sales Leader' | 'Sales member'; checked: boolean; fixed: boolean; team?: string };
-
-export type DcPeoplePanel = {
-  opsManager: { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string };
-  team:       { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string; disabledReason?: string };
-  opsPeople:  { items: DcPerson[]; editable: boolean; canAddOtherTeam: boolean };
-  salesTeam:  { value: Ref; options?: Ref[]; editable: boolean; lockedBy?: string };
-  salesPeople:{ items: DcPerson[]; editable: boolean };
-  memberCount: number;
-};
-
 export type DcMessage = {
   id: string;
   direction: 'IN' | 'OUT';

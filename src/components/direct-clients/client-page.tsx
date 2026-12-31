@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { PageLoading } from '@/components/flow/admin/states';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/feedback';
@@ -13,7 +14,7 @@ import { chatHref, useArchiveClient, useClient, useUpdateClient, type ClientPatc
 import { fromE164, phoneError, splitInternational } from '@/lib/direct-clients/phone';
 import type { DcClientDetail } from '@/lib/direct-clients/types';
 import { niceDay } from '@/lib/when';
-import { PeoplePanel } from './people-panel';
+import { PeopleSidePanel } from './chat/people-side-panel';
 import { PhoneInput } from './phone-input';
 import { ConfirmDialog, errorText, Field, StatusBadge } from './shared';
 
@@ -131,6 +132,54 @@ function Details({ client, update }: { client: DcClientDetail; update: ReturnTyp
   );
 }
 
+/** The chat's people panel in a page box. Warns before the tab closes with unsaved changes. */
+function PeopleBox({ clientId }: { clientId: string }) {
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', unload);
+    return () => window.removeEventListener('beforeunload', unload);
+  }, [dirty]);
+  // A link inside the portal ("Open chat", Back, the menu) asks first while people changes are not saved.
+  const router = useRouter();
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dirty) return;
+    const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (!(a instanceof HTMLAnchorElement) || a.target === '_blank' || a.origin !== window.location.origin) return;
+      if (a.pathname === window.location.pathname && a.search === window.location.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaveTo(a.pathname + a.search + a.hash);
+    };
+    document.addEventListener('click', click, true);
+    return () => document.removeEventListener('click', click, true);
+  }, [dirty]);
+  return (
+    <div className="f-box flex min-w-0 flex-col !p-0">
+      <PeopleSidePanel clientId={clientId} twoColumns="auto" defaultOpen onDirty={setDirty} />
+      {leaveTo && (
+        <ConfirmDialog
+          title="Leave without saving?"
+          text="Your changes to the people in this chat are not saved."
+          confirm="Leave"
+          danger
+          onClose={() => setLeaveTo(null)}
+          onConfirm={() => {
+            const to = leaveTo;
+            setLeaveTo(null);
+            setDirty(false);
+            router.push(to);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function summary(c: DcClientDetail, userId: string | undefined): string {
   const by = !c.createdBy ? 'From a new WhatsApp number' : `Added by ${c.createdBy.id === userId ? 'you' : `${c.createdBy.name}${c.createdBy.team ? ` (${c.createdBy.team})` : ''}`}`;
   const missing = !c.opsManager ? 'no Ops Manager yet' : !c.team && !c.salesTeam ? 'no team or sales team yet' : !c.team ? 'no team yet' : '';
@@ -172,7 +221,7 @@ export function ClientPage({ id }: { id: string }) {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* A new saved version starts the form again from what the server holds. */}
         <Details key={[c.id, c.name, c.whatsappNumber, c.projectName].join('|')} client={c} update={update} />
-        {c.can.people && <PeoplePanel clientId={c.id} layout="page" />}
+        {c.can.people && <PeopleBox key={c.id} clientId={c.id} />}
       </div>
     </section>
   );

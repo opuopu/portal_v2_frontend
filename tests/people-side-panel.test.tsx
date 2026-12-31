@@ -15,6 +15,7 @@ vi.mock('../src/lib/api', async () => {
 });
 
 import { ApiError } from '../src/lib/api/client';
+import { ClientPage } from '../src/components/direct-clients/client-page';
 import { CONFLICT_TEXT, PeopleAside, PeopleSidePanel, SAVED_TOAST } from '../src/components/direct-clients/chat/people-side-panel';
 
 const OPTIONS: Record<string, OptionGroup[]> = {
@@ -43,6 +44,24 @@ const OPTIONS: Record<string, OptionGroup[]> = {
   ],
 };
 
+const CLIENT = {
+  id: 'c1',
+  clientLabel: 'David Miller',
+  name: 'David Miller',
+  projectName: 'Website',
+  whatsappNumber: null,
+  countryCode: null,
+  reachability: 'OK',
+  status: 'ACTIVE',
+  badge: 'ACTIVE',
+  opsManager: { id: 'm1', name: 'Md Nur Mohammod' },
+  team: { id: 't1', name: 'Neural Nexus' },
+  salesTeam: null,
+  createdBy: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  can: { editFields: false, archive: false, people: true, chat: false },
+};
+
 let panel: PeoplePanelData;
 let putResult: () => Promise<unknown>;
 
@@ -58,6 +77,7 @@ beforeEach(() => {
       return { groups: OPTIONS[kind] ?? [] };
     }
     if (url.endsWith('/people-panel')) return panel;
+    if (url === '/direct-clients/c1') return CLIENT;
     throw new Error(`unexpected ${url}`);
   });
 });
@@ -249,6 +269,26 @@ describe('People panel: other roles', () => {
     await show();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(inChat().queryAllByRole('button', { name: /^Remove/ })).toHaveLength(0);
+  });
+});
+
+describe('People panel: on the client page', () => {
+  it('starts open, warns before the tab closes only while unsaved, and reads the client again after Save', async () => {
+    wrap(<ClientPage id="c1" />);
+    await screen.findByText('In this chat · 10');
+    expect(screen.getByRole('button', { name: /Operations/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Sales1 team/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByText('Add someone from another team')).toBeNull();
+    const leaving = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(leaving()).toBe(false);
+    fireEvent.click(inChat().getByRole('button', { name: 'Remove Nusrat Jahan' }));
+    expect(leaving()).toBe(true);
+    const reads = () => request.mock.calls.filter(([url]) => url === '/direct-clients/c1').length;
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(SAVED_TOAST);
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await waitFor(() => expect(leaving()).toBe(false));
   });
 });
 

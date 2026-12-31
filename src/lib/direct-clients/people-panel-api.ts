@@ -43,7 +43,9 @@ export function useSavePeoplePanel(clientId: string) {
     mutationFn: (body: PeopleSaveBody) => api.request<PeoplePanelData>(`/direct-clients/${clientId}/people-panel`, { method: 'PUT', body }),
     onSuccess: (data) => {
       qc.setQueryData(peoplePanelKey(clientId), data);
-      void qc.invalidateQueries({ queryKey: ['dc', 'people', clientId] });
+      // The client page header and the lists name the Ops Manager and teams.
+      void qc.invalidateQueries({ queryKey: ['dc', 'client', clientId] });
+      void qc.invalidateQueries({ queryKey: ['dc', 'clients'] });
     },
   });
 }
