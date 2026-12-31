@@ -161,9 +161,9 @@ export function MainMenu({ role, onNavigate }: { role: FlowRole; onNavigate?: ()
   const showQc = managerLeads && (overview.data ? !!overview.data.lead : true);
   const withQc = showQc ? [base[0], QUALITY_CHECK, ...base.slice(1)] : base;
   const entries = role !== 'SUPER_ADMIN' && caps?.canManagePeople ? [...withQc, PEOPLE] : withQc;
-  const inQc = managerLeads ? (overview.data?.lead?.inQc ?? 0) : (overview.data?.counts?.inQc ?? 0);
   const countOf: Record<string, { n: number; words: string }> = {
-    [QUALITY_CHECK.href]: { n: inQc, words: 'waiting for you' },
+    // A Manager's Quality check page is wider than the teams they head, so it gets no number there.
+    ...(managerLeads ? {} : { [QUALITY_CHECK.href]: { n: overview.data?.counts?.inQc ?? 0, words: 'waiting for you' } }),
     // The same numbers as the Open tab of Issues and the meetings of today.
     [ISSUES.href]: { n: counts?.openIssues ?? 0, words: 'open' },
     // Every unread message: the number above the list in Messages.

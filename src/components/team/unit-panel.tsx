@@ -11,7 +11,7 @@ import { backupsKey, isForbidden, type BackupList } from '@/lib/ops/team';
 import { leadersOf, type OrgMe, type OrgUnitNode } from '@/lib/org/org';
 import { AddMember } from './add-member';
 import { LeadBackup } from './ops-backup';
-import { ChangeLead, CreateTeam } from './team-lead';
+import { ChangeLead, CreateTeam, useLeadProps } from './team-lead';
 import { AddTeamMember, MembersTable } from './team-members';
 import { SalesProfiles } from './team-profiles';
 import { AddUnit, HEAD_LABEL, MoveTeam, UNIT_LABEL, UnitEdit } from './unit-actions';
@@ -85,6 +85,7 @@ export function UnitPanel({
   const isOps = led && side === 'OPERATION';
   const backups = useQuery({ queryKey: backupsKey(unit.id), queryFn: () => api.request<BackupList>(`/ops-teams/${unit.id}/backups`), retry: false, enabled: isOps });
 
+  const leadProps = useLeadProps(unit);
   const leads = leadersOf(unit);
   const lead = leads.length > 0 ? leads.map((m) => m.name).join(', ') : undefined;
   const headLabel = unit.departmentKind === 'BDT' && unit.type === 'DEPARTMENT' ? 'Leader' : HEAD_LABEL[unit.type];
@@ -159,7 +160,7 @@ export function UnitPanel({
       {form === 'addUnit' && <AddUnit startOpen onClose={closeForm} type="TEAM" parentId={unit.id} parentName={unit.name} />}
       {form === 'createTeam' && <CreateTeam startOpen onClose={closeForm} parentId={unit.id} parentName={unit.name} leadOptional={admin} />}
       {form === 'move' && <MoveTeam unit={unit} places={places} onClose={closeForm} />}
-      {form === 'changeLead' && <ChangeLead several={unit.severalLeaders === true && !!lead} startOpen onClose={closeForm} teamId={unit.id} teamName={unit.name} hasLead={!!lead} />}
+      {form === 'changeLead' && <ChangeLead {...leadProps} several={unit.severalLeaders === true && !!lead} startOpen onClose={closeForm} teamId={unit.id} teamName={unit.name} hasLead={!!lead} />}
 
       {tabs.length > 1 && (
         <FilterPills label={`${unit.name} sections`} options={tabs} value={active} onChange={setTab} className="[&>button:not([aria-selected=true])]:bg-surface" />

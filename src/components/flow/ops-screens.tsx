@@ -73,11 +73,23 @@ function LeadParts({ data, lead }: { data: Overview; lead: NonNullable<Overview[
   const qc = useQueryClient();
   const one = lead.teams.length === 1 ? lead.teams[0] : null;
   const names = lead.teams.map((t) => t.name).join(', ');
+  const listOf = (teamId: string) => `/orders?status=needsMember&teamId=${encodeURIComponent(teamId)}`;
+  // With several teams there is no one list of only these, so each team has its own link.
   const seeAll =
     lead.needsMember > Math.min(data.assignMember.length, SHOWN) ? (
-      <Link href={`/orders?status=needsMember${one ? `&teamId=${encodeURIComponent(one.id)}` : ''}`} className="f-link">
-        See all {lead.needsMember}
-      </Link>
+      one ? (
+        <Link href={listOf(one.id)} className="f-link">
+          See all {lead.needsMember}
+        </Link>
+      ) : (
+        <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">
+          {lead.teams.map((t) => (
+            <Link key={t.id} href={listOf(t.id)} className="f-link">
+              See all in {t.name}
+            </Link>
+          ))}
+        </span>
+      )
     ) : null;
   return (
     <>
