@@ -272,6 +272,77 @@ describe('People panel: other roles', () => {
   });
 });
 
+describe('People panel: contact details', () => {
+  const person = (userId: string, name: string, extra: Partial<{ sub: string; granted: boolean; byRole: boolean; locked: boolean }> = {}) => ({ userId, name, sub: 'Member · Neural Nexus', granted: false, byRole: false, locked: false, ...extra });
+  const withContact = (can: 'any' | 'own' | 'none') => ({
+    ...superAdminPanel(),
+    contact: {
+      can,
+      people: [person('m1', 'Md Nur Mohammod', { sub: 'Ops Manager', byRole: true }), person('u1', 'Sadia Islam', { granted: true }), person('u2', 'Rakib Akter'), person('v1', 'Nusrat Jahan', { sub: 'Sales · Fiverr Sales A', locked: true })],
+    },
+  });
+  const openContact = async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: /Contact details/ }));
+  };
+  const viewers = () => within(screen.getByRole('list', { name: 'People who see contact details' }));
+  const search = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search members to give access' }), { target: { value } });
+  const results = () => within(screen.getByRole('list', { name: 'Search results' }));
+  const save = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(SAVED_TOAST);
+    return (puts()[0][1] as { body: Record<string, unknown> }).body;
+  };
+
+  it('search filters by name and team, and says who cannot be changed', async () => {
+    panel = withContact('own');
+    await openContact();
+    expect(screen.getByText('2 see them')).toBeTruthy();
+    search('rakib');
+    expect(results().getAllByRole('listitem')).toHaveLength(1);
+    search('fiverr');
+    expect(results().getByText('Not your team')).toBeTruthy();
+    search('md nur');
+    expect(results().getByText('Sees by role')).toBeTruthy();
+    expect(results().queryByRole('button')).toBeNull();
+  });
+
+  it('gives, removes and undoes access, then sends the full list in one PUT', async () => {
+    panel = withContact('any');
+    await openContact();
+    search('rakib');
+    fireEvent.click(results().getByRole('button', { name: 'Give access: Rakib Akter' }));
+    expect(viewers().getByText('Rakib Akter').closest('li')!.textContent).toContain('· gets access on Save');
+    fireEvent.click(viewers().getByRole('button', { name: 'Remove contact access for Sadia Islam' }));
+    expect(viewers().getByText('Loses access on Save')).toBeTruthy();
+    expect(screen.getByText('2 changes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(within(screen.getByRole('list', { name: 'Unsaved changes' })).getByText('Contact access: Rakib Akter')).toBeTruthy();
+    fireEvent.click(viewers().getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('1 change')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByText('No changes')).toBeTruthy();
+    fireEvent.click(results().getByRole('button', { name: 'Give access: Rakib Akter' }));
+    expect((await save()).contactIds).toEqual(['u1', 'u2']);
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('leaves contactIds out when only the people changed', async () => {
+    panel = withContact('any');
+    await show();
+    fireEvent.click(inChat().getByRole('button', { name: 'Remove Nusrat Jahan' }));
+    expect(await save()).not.toHaveProperty('contactIds');
+  });
+
+  it('read-only: the list only, no search and no remove', async () => {
+    panel = { ...withContact('none'), role: 'READ_ONLY', can: { managers: 'none', opsTeams: 'none', opsMembers: 'none', salesTeams: 'none', salesMembers: 'none' } };
+    await openContact();
+    expect(viewers().getByText('Sadia Islam')).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(viewers().queryByRole('button')).toBeNull();
+  });
+});
+
 describe('People panel: on the client page', () => {
   it('starts open, warns before the tab closes only while unsaved, and reads the client again after Save', async () => {
     wrap(<ClientPage id="c1" />);

@@ -28,6 +28,9 @@ export type DcClientDetail = DcClientRow & {
   can: { editFields: boolean; archive: boolean; people: boolean; chat: boolean };
 };
 
+/** A phone, email, address, link or ID inside a message body. Offsets are into `body`. */
+export type DcContactSpan = { start: number; end: number; kind: 'PHONE' | 'EMAIL' | 'ADDRESS' | 'LINK' | 'ID' };
+
 export type DcMessage = {
   id: string;
   direction: 'IN' | 'OUT';
@@ -43,6 +46,8 @@ export type DcMessage = {
   edited: boolean;                // client edited it
   clientDeleted: boolean;         // client deleted it; body is null
   createdAt: string;
+  /** When hidden, the server has already replaced the details in `body` with labels at these spans. */
+  contact?: { hidden: boolean; spans: DcContactSpan[] };
 };
 
 export type DcChatItem = {
