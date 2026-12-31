@@ -317,6 +317,18 @@ describe('live and catching up', () => {
     expect(screen.getByText('message 1 (edited)')).toBeTruthy();
   });
 
+  it('loads the newest messages again when more changes were missed than one answer holds', async () => {
+    mount();
+    await screen.findByText('message 2');
+    extra = (p) => {
+      if (p.includes('after=2')) return { messages: [], hasMoreBefore: false, hasMoreAfter: false };
+      if (p.includes('changedSince=')) return { messages: [], hasMoreBefore: false, hasMoreAfter: true };
+      if (p.includes('limit=') && !p.includes('after=')) return { messages: [msg(5, { body: 'reloaded latest' })], hasMoreBefore: true, hasMoreAfter: false };
+    };
+    act(() => bus.emit({ type: 'reconnected' }));
+    expect(await screen.findByText('reloaded latest')).toBeTruthy();
+  });
+
   it('shows a banner while the connection is down', async () => {
     mount('disconnected');
     await screen.findByText('message 2');

@@ -247,6 +247,28 @@ export function BottomBar({
 }
 
 /** The posting panel: title, prompt, a drop zone for images and PDFs, Ctrl+V for screenshots, Ctrl+Enter to post. */
+/** Post panels that hold unsent writing. My Work asks before opening another project over one. */
+const unsentPanels = new Set<symbol>();
+/** True while a post panel holds writing that switching away would lose. */
+export const hasUnsentPost = () => unsentPanels.size > 0;
+
+/** The question before written work is thrown away: the same on Cancel and on opening another project. */
+export function DiscardDialog({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <Dialog title="Discard this update?" onClose={onKeep}>
+      <p className="text-base">What you wrote will be lost.</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onKeep}>
+          Keep writing
+        </Button>
+        <Button type="button" variant="destructive" onClick={onDiscard}>
+          Discard
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
 export function PostPanel({
   side,
   order,
@@ -330,6 +352,14 @@ export function PostPanel({
           : textOk && (type === 'REQUEST_INFO' || (type === 'MEETING' ? meeting.time !== '' : type === 'DAILY_LOG' ? long : long || files.length > 0));
   const canPost = enough && !sending;
   const dirty = text.trim().length > 0 || files.length > 0 || (type === 'MEETING' && (meeting.time !== '' || meeting.joinIds.length > 0));
+  useEffect(() => {
+    if (!dirty) return;
+    const me = Symbol('post-panel');
+    unsentPanels.add(me);
+    return () => {
+      unsentPanels.delete(me);
+    };
+  }, [dirty]);
 
   const add = async (list: File[]) => {
     const { ok } = await filterFiles(list);
@@ -544,19 +574,7 @@ export function PostPanel({
           {qc ? (type === 'QC_FAIL' ? 'Send back' : PICKER_LABEL[type]) : side === 'OPERATION' && !lead && type === 'DELIVERY' ? 'Send to QC' : side === 'OPERATION' ? 'Post update' : 'Post message'}
         </Button>
       </div>
-      {confirm && (
-        <Dialog title="Discard this update?" onClose={() => setConfirm(false)}>
-          <p className="text-base">What you wrote will be lost.</p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
-              Keep writing
-            </Button>
-            <Button type="button" variant="destructive" onClick={onClose}>
-              Discard
-            </Button>
-          </div>
-        </Dialog>
-      )}
+      {confirm && <DiscardDialog onKeep={() => setConfirm(false)} onDiscard={onClose} />}
     </div>
   );
 }
