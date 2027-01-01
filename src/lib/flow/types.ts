@@ -120,7 +120,11 @@ export type Overview = {
   myOrders: OrderRow[];
   /** Operations Manager only: the teams they also head as Lead and those teams' Lead numbers; null otherwise. */
   lead?: { teams: { id: string; name: string }[]; needsMember: number; inQc: number } | null;
+  /** Super Admin only (ADR 0147): open orders last synced from an older KAM tab, at most 50 rows; null otherwise. */
+  notInTab?: { total: number; rows: NotInTabRow[] } | null;
 };
+/** `lastMonth` is the month of the tab the order was last synced from, as YYYY-MM. */
+export type NotInTabRow = { orderId: string; projectId: string; client: string; orderNumber: string | null; team: string | null; lastMonth: string | null };
 export type IssueLine = { issueId: string; projectId: string; title: string; client: string; orderNumber: string; at: string };
 export type NextStep = { orderId: string; projectId: string; client: string; orderNumber: string | null; text: string; urgent: boolean };
 

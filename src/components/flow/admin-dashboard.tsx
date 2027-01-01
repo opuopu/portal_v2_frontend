@@ -10,7 +10,7 @@ import { useSession } from '@/lib/auth/session';
 import { useOverview } from '@/lib/flow/api';
 import { orderPath } from '@/lib/flow/old-links';
 import { useFlowRole } from '@/lib/flow/role';
-import type { GroupRow, OrderRow } from '@/lib/flow/types';
+import type { GroupRow, NotInTabRow, OrderRow } from '@/lib/flow/types';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
 import { mayStartOrder, StartOrderDialogs } from './new-order';
@@ -134,6 +134,53 @@ function ByServiceLine({ lines }: { lines: GroupRow[] }) {
   );
 }
 
+const monthName = (ym: string | null): string => {
+  if (!ym) return 'Unknown';
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+
+/** ADR 0147: open orders the current KAM tab does not have, so KAM can add them. Shown only when there are some. */
+function NotInTab({ rows, total }: { rows: NotInTabRow[]; total: number }) {
+  return (
+    <Box title={`Open, but not in this month's tab · ${total}`}>
+      <p className="f-small mb-3">Lists and counts show only this month&rsquo;s tab. Add these orders to it in the KAM sheet.</p>
+      <Paged rows={rows} label="Pages of orders not in this month's tab">
+        {(shown) => (
+          <div className="f-scroll">
+            <table aria-label="Open, but not in this month's tab" className="f-table">
+              <thead>
+                <tr>
+                  {['Client', 'Order', 'Team', 'Last month'].map((h) => (
+                    <th key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.orderId}>
+                    <td>
+                      <Link href={orderPath(r.projectId, { order: r.orderId })} className="f-name">
+                        {r.client}
+                      </Link>
+                    </td>
+                    <td>{r.orderNumber ?? 'No order number'}</td>
+                    <td>{r.team ?? <span className="text-ink-3">No team</span>}</td>
+                    <td>{monthName(r.lastMonth)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Paged>
+      {total > rows.length && <p className="f-small mt-3">Showing the {rows.length} newest of {total}.</p>}
+    </Box>
+  );
+}
+
 /** /dashboard for the Super Admin and the Viewer. Read only: every number opens its orders. */
 export function AdminDashboard() {
   const { user } = useSession();
@@ -174,6 +221,7 @@ export function AdminDashboard() {
       <FlowCard counts={o.counts} overdue={o.overdue} dueSoon={o.dueSoon} openIssues={o.openIssues} />
       <WhoHasTheWork rows={o.whoHasWork} total={o.openTotal} />
       <ByServiceLine lines={o.serviceLines} />
+      {o.notInTab && o.notInTab.total > 0 && <NotInTab rows={o.notInTab.rows} total={o.notInTab.total} />}
     </>
   );
 }
