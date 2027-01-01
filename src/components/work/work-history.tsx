@@ -13,6 +13,7 @@ import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
+import { ReplyQuote, useReplyStart } from './reply';
 import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
 import { isTicketEvent, replyOf, sentProofOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
 import type { ProofFile } from '@/lib/work/proof';
@@ -564,7 +565,10 @@ export function ItemBubble({
   const notOpened = showSeen && hasStatus && !item.openedByReceiver;
   // The sender sees when the other side opened their latest message.
   const seen = showSeen && hasStatus && item.openedByReceiver && mine;
-  const menu = ownMenu(item, actions);
+  // ADR 0153: Reply first, on anyone's message, wherever the person can write in this thread.
+  const startReply = useReplyStart();
+  const own = ownMenu(item, actions);
+  const menu = [...(startReply ? [{ label: 'Reply', onSelect: () => startReply(item) }] : []), ...own];
   const copyable = item.canSetStatus && mySide === 'SALES' && item.kind === 'WORK_UPDATE';
   // T-308: Request info carries text again; only Client wants update is a bare request.
   const isRequest = item.kind === 'CLIENT_WANTS_UPDATE';
@@ -574,6 +578,8 @@ export function ItemBubble({
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
   const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere || !!sentLine;
+  // A plain message keeps its look: without a header line of its own, the ⋯ sits beside the bubble.
+  const header = !!title || item.kind !== 'WORK_UPDATE' || own.length > 0 || !!chip;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -587,7 +593,7 @@ export function ItemBubble({
           {first && !mine && <SenderName item={item} />}
           {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
           {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
-          {(title || item.kind !== 'WORK_UPDATE' || menu.length > 0 || chip) && (
+          {header && (
             <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
                 <span className={cn('text-xs font-semibold whitespace-nowrap', title.ink)}>{title.title}</span>
@@ -621,6 +627,7 @@ export function ItemBubble({
               )}
             </p>
           )}
+          {item.replyTo && <ReplyQuote quote={item.replyTo} />}
           {item.kind === 'DAILY_LOG' && typeof item.progress === 'number' && <ProgressBar value={item.progress} />}
           {item.kind === 'MEETING' && item.meeting && <MeetingCard meeting={item.meeting} />}
           {showBody && (
@@ -645,6 +652,11 @@ export function ItemBubble({
             <span>{clock(item.createdAt)}</span>
           </div>
         </div>
+        {!header && menu.length > 0 && (
+          <span data-bubble-menu className="self-start pt-1 min-[800px]:opacity-0 min-[800px]:group-hover/bubble:opacity-100 min-[800px]:focus-within:opacity-100">
+            <RowMenu label="Message actions" items={menu} />
+          </span>
+        )}
       </div>
 
       {hasBelow && (

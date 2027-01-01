@@ -34,6 +34,8 @@ import { InboxContext } from './inbox';
 import { OrderComposer } from './order-composer';
 import { sayError } from './order-files';
 import { SidePanel } from './side-panel';
+import { ShareOrder } from './share-order';
+import { ReplyContext } from '@/components/work/reply';
 import { InboxPanel, PanelToggle, useInboxPanel } from './inbox-panel';
 
 // ADR 0102: the look of the order page. ProjectPane owns the data, the live updates and every action, and draws the
@@ -91,6 +93,8 @@ export function OrderFrame(p: OrderFrameProps) {
   const archived = archivedNow ?? view.archivedForMe ?? false;
   const qc = useQueryClient();
   const [checklistOpen, setChecklistOpen] = useState(true);
+  // ADR 0153: the message being replied to, shown above the box until it is sent or cancelled.
+  const [replyTo, setReplyTo] = useState<Item | null>(null);
   // T-404: the order panel beside the chat in Messages.
   const panel = useInboxPanel();
 
@@ -211,7 +215,7 @@ export function OrderFrame(p: OrderFrameProps) {
             </h1>
             {/* The order's profile after the client, light, so everyone sees whose order it is. Shown only, no copy. */}
             {inbox && !order.bdt && profileLabel(order.profile) && (
-              <span title={order.profile ?? undefined} className="shrink-0 text-base whitespace-nowrap text-ink-3">
+              <span title={order.profile ?? undefined} className="shrink-0 text-base whitespace-nowrap text-ink-3 max-[700px]:min-w-0 max-[700px]:shrink max-[700px]:truncate">
                 – {profileLabel(order.profile)}
               </span>
             )}
@@ -247,15 +251,19 @@ export function OrderFrame(p: OrderFrameProps) {
                 <Link href={orderPath(projectId, { order: order.orderId })} className={cn(HEAD_BTN, 'text-link')}>
                   Open order
                 </Link>
+                <ShareOrder order={order} notify={notify} />
                 <PanelToggle panel={panel} />
               </>
             ) : (
-              <Button asChild size="sm">
-                <Link href={chatPath(projectId, { order: order.orderId })}>
-                  <MessageSquare aria-hidden className="h-4 w-4" />
-                  <span className="max-[700px]:sr-only">{writes ? 'Send message' : 'Messages'}</span>
-                </Link>
-              </Button>
+              <>
+                <Button asChild size="sm">
+                  <Link href={chatPath(projectId, { order: order.orderId })}>
+                    <MessageSquare aria-hidden className="h-4 w-4" />
+                    <span className="max-[700px]:sr-only">{writes ? 'Send message' : 'Messages'}</span>
+                  </Link>
+                </Button>
+                <ShareOrder order={order} notify={notify} />
+              </>
             )}
             {order.canDelete && <DeleteThread thread={order} onDone={() => router.replace(inbox ? '/messages' : '/orders')} />}
             <RowMenu label="More actions" items={menu} />
@@ -303,7 +311,9 @@ export function OrderFrame(p: OrderFrameProps) {
         <div className="flex min-h-0 min-w-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <OpsName.Provider value={order.bdt ? 'BDT' : 'Operation'}>
-            <TurnSlot.Provider value={slots}>{p.conversation}</TurnSlot.Provider>
+            <ReplyContext.Provider value={{ start: writes && side ? setReplyTo : null }}>
+              <TurnSlot.Provider value={slots}>{p.conversation}</TurnSlot.Provider>
+            </ReplyContext.Provider>
           </OpsName.Provider>
           {side && view.archived && (
             <p role="status" className="shrink-0 border-t border-line bg-paper px-4 py-3 text-center text-sm text-ink-2">
@@ -331,6 +341,8 @@ export function OrderFrame(p: OrderFrameProps) {
                 onSend={p.onSend}
                 onIssue={p.onIssue}
                 loadPeople={p.loadPeople}
+                replyTo={replyTo}
+                onCancelReply={() => setReplyTo(null)}
               />
             </div>
           )}

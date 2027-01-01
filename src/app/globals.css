@@ -675,3 +675,9 @@
     animation: none;
   }
 }
+
+/* ADR 0153: the original message lights up briefly when its quote is clicked. */
+[data-reply-flash='true'] [data-kind] {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}

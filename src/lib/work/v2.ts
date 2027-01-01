@@ -66,6 +66,8 @@ export type Item = {
   createdBy: Person;
   owner: Person | null;
   attachments: Attachment[];
+  /** ADR 0153: the message this one replies to; `body` null when that message was deleted or is held for QC. */
+  replyTo?: { id: string; author: string; body: string | null } | null;
   mine: boolean;
   canSetStatus: boolean;
   canTakeOver: boolean;
@@ -209,6 +211,8 @@ export type PostInput = {
   attachments?: { key: string; name: string; contentType: string; size: number }[];
   /** T-325: the order the post is about; left out, the project's current order. */
   orderId?: string;
+  /** ADR 0153: the message of this thread this one replies to. */
+  replyToId?: string;
 };
 
 export const SIDE_NAME: Record<Side, string> = { OPERATION: 'Operation', SALES: 'Sales' };

@@ -4,7 +4,11 @@ import type { MetadataRoute } from 'next';
 // theme_color is the menu colour and background_color the page colour (--side and --page in globals.css); the icons in public/icons are placeholders to replace.
 const THEME_COLOR = '#1b3f14';
 
-export default function manifest(): MetadataRoute.Manifest {
+// ADR 0153: shared order links (/o/<orderId>) open in the installed app where the platform allows, and an app window
+// that is already open moves to the order instead of opening a second one. These two fields are not in Next's type yet.
+type LinkHandling = { handle_links: 'preferred'; launch_handler: { client_mode: string[] } };
+
+export default function manifest(): MetadataRoute.Manifest & LinkHandling {
   return {
     name: 'STA PORTAL',
     short_name: 'STA PORTAL',
@@ -13,6 +17,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/activity',
     scope: '/',
     display: 'standalone',
+    handle_links: 'preferred',
+    launch_handler: { client_mode: ['navigate-existing', 'auto'] },
     background_color: '#f3f6f0',
     theme_color: THEME_COLOR,
     icons: [
