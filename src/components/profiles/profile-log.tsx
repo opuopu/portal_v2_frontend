@@ -1,39 +1,49 @@
 'use client';
 
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/ops/types';
+import { formatDateTime, type PageMeta } from '@/lib/ops/types';
 import { logAction, type ProfileLogRow } from '@/lib/profiles';
-import { EmptyCard } from '@/components/ui/feedback';
-import { ListFooter } from '@/components/work/list-footer';
+import { EmptyCard, ErrorState, Skeleton } from '@/components/ui/feedback';
+import { Pager } from '@/components/pager';
 
 const LIMIT = 20;
 
-/** ADR 0048: who added, renamed, removed, moved or deleted a profile, and when. One team, or the whole page. */
+/**
+ * ADR 0048: who added, renamed, removed, moved or deleted a profile, and when. One team, or the whole page.
+ * ADR 0148: the last 60 days in numbered pages; older rows are deleted by the server.
+ */
 export function ProfileLog({ teamId }: { teamId?: string }) {
-  const log = useInfiniteQuery({
-    queryKey: ['profile-log', teamId ?? 'all'],
-    initialPageParam: '',
-    queryFn: ({ pageParam }) => {
-      const q = new URLSearchParams({ limit: String(LIMIT) });
+  const [page, setPage] = useState(1);
+  const log = useQuery({
+    queryKey: ['profile-log', teamId ?? 'all', page],
+    placeholderData: keepPreviousData,
+    queryFn: () => {
+      const q = new URLSearchParams({ limit: String(LIMIT), page: String(page) });
       if (teamId) q.set('teamId', teamId);
-      if (pageParam) q.set('cursor', pageParam);
-      return api.requestFull<ProfileLogRow[], { nextCursor: string | null }>(`/profiles/log?${q}`);
+      return api.requestFull<ProfileLogRow[], PageMeta>(`/profiles/log?${q}`);
     },
-    getNextPageParam: (last) => last.meta?.nextCursor ?? undefined,
   });
-  const rows = log.data?.pages.flatMap((p) => p.data ?? []) ?? [];
+  const rows = log.data?.data ?? [];
 
   return (
     <section className="space-y-3" aria-label="Profile log">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h2>Profile log</h2>
-        <p className="text-sm text-ink-2">Who added, renamed, moved, removed or deleted a profile</p>
+        <p className="text-sm text-ink-2">Who added, renamed, moved, removed or deleted a profile in the last 60 days</p>
       </div>
-      {log.isError && rows.length === 0 && <p className="text-late-text">Could not load the log. Reload the page to try again.</p>}
-      {log.isSuccess && rows.length === 0 && <EmptyCard text="No profile changes yet." />}
+      {log.isPending && (
+        <div aria-label="Loading the log" className="space-y-2">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="h-11 w-full" />
+          ))}
+        </div>
+      )}
+      {log.isError && !log.data && <ErrorState text="Could not load the log." onRetry={() => void log.refetch()} />}
+      {log.isSuccess && rows.length === 0 && <EmptyCard text="No profile changes in the last 60 days." />}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl bg-paper shadow-card">
+        <ul className={`divide-y divide-line rounded-xl bg-paper shadow-card ${log.isPlaceholderData ? 'opacity-60' : ''}`}>
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 py-3 text-sm">
               <span>
@@ -46,7 +56,7 @@ export function ProfileLog({ teamId }: { teamId?: string }) {
           ))}
         </ul>
       )}
-      <ListFooter hasMore={!!log.hasNextPage} loading={log.isFetchingNextPage || log.isPending} failed={log.isError && rows.length > 0} onMore={() => void log.fetchNextPage()} />
+      <Pager label="Pages of the profile log" meta={log.data?.meta} onPage={setPage} />
     </section>
   );
 }
