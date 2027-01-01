@@ -59,6 +59,23 @@
   --chip-plain-ink: #3c4638;
   --note-amber: #fdf0d8;
   --note-amber-ink: #553602;
+  /* On-screen notification card: strip and line-2 colour by kind. */
+  --pop-message: var(--primary);
+  --pop-message-text: var(--primary);
+  --pop-wa: #25d366;
+  --pop-wa-text: #0f7a3d;
+  --pop-ticket: var(--amber);
+  --pop-ticket-text: var(--warn-text);
+  --pop-issue: var(--late);
+  --pop-issue-text: var(--late-text);
+  --pop-qc: var(--theirs);
+  --pop-qc-text: var(--theirs-text);
+  --pop-team: #7a4cc2;
+  --pop-team-text: #5b3596;
+  --pop-other: #8a9485;
+  --pop-other-text: var(--muted);
+  --pop-more: var(--side);
+  --pop-shadow: 0 8px 24px #1313131f, 0 0 0 1px var(--line);
   --note-red: #fbe6e2;
   --note-red-ink: #6f1c13;
   --note-blue: #e5eff6;
@@ -621,5 +638,40 @@
     top: 12px;
     right: 12px;
     width: auto;
+  }
+}
+
+/* On-screen notification: slides in from the right; the bar shows the time left and pauses with the timer. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.pop-in {
+  animation: pop-in 180ms ease-out;
+}
+.pop-bar {
+  transform-origin: left;
+  animation: pop-bar var(--pop-ms, 7000ms) linear forwards;
+}
+.pop-card[data-paused='true'] .pop-bar {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop-in {
+    animation: none;
   }
 }

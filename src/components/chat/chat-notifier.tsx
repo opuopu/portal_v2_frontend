@@ -9,6 +9,7 @@ import { conversationTitle, isMuted } from '@/lib/chat/format';
 import { trackNotification } from '@/lib/chat/forget';
 import type { Conversation } from '@/lib/chat/types';
 import { playBeep } from '@/lib/realtime/notifications';
+import { HIDDEN_TEXT } from '@/lib/notifications/popup';
 import { RealtimeContext, type ChatEvent } from '@/lib/realtime/chat-events';
 
 type Show = (title: string, options: { body: string; tag: string }, onClick: () => void) => void;
@@ -35,7 +36,7 @@ type Incoming = { sender: { id: string; fullName: string }; body: string | null;
  * notification of its own, which the portal already shows in-app).
  */
 export function ChatNotifier({ show = browserNotify, beep = playBeep }: { show?: Show; beep?: () => void }) {
-  const { bus, toast } = useContext(RealtimeContext);
+  const { bus, toast, notify, popSound, showText } = useContext(RealtimeContext);
   const { user } = useSession();
   const params = useParams<{ id?: string }>();
   const router = useRouter();
@@ -82,15 +83,33 @@ export function ChatNotifier({ show = browserNotify, beep = playBeep }: { show?:
       const line = `${m.sender.fullName}: ${text}`;
       if (looking()) {
         if (!mentioned) {
-          toast?.(`${title} · ${line}`, `/chat/${cid}`);
-          beep();
+          if (notify) {
+            notify({
+              kind: 'message',
+              name: m.sender.fullName,
+              role: null,
+              system: false,
+              at: Date.now(),
+              context: title,
+              text: showText === false ? HIDDEN_TEXT : text,
+              count: 1,
+              href: `/chat/${cid}`,
+              openLabel: 'Open chat',
+              group: `c:${cid}`,
+              reply: { to: 'chat', conversationId: cid },
+            });
+            (popSound ?? beep)();
+          } else {
+            toast?.(`${title} · ${line}`, `/chat/${cid}`);
+            beep();
+          }
         }
       } else if (canNotify()) {
         show(title, { body: line, tag: cid }, () => router.push(`/chat/${cid}`));
       }
     };
     return bus.subscribe((e) => void onEvent(e));
-  }, [bus, toast, show, beep, router, conversationOf]);
+  }, [bus, toast, notify, popSound, showText, show, beep, router, conversationOf]);
 
   return null;
 }

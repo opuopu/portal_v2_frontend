@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Centrifuge } from 'centrifuge';
@@ -22,6 +21,8 @@ import { safeDeepLink } from '@/lib/notifications/deep-link';
 import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
 import { useMutedProjects } from '@/lib/notifications/mute';
 import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
+import { addCard, cardFromNotice, createSoundGate, POP_MS, type PopCard } from '@/lib/notifications/popup';
+import { PopupStack } from './popup-stack';
 import { invalidateFlow } from '@/lib/flow/keys';
 import { emitAiResult } from '@/lib/ai/ai';
 import { STAGE_CHANGED, invalidateStageChange } from '@/lib/realtime/holder-events';
@@ -41,13 +42,12 @@ const defaultCreateClient: CreateClient = (getToken) => new Centrifuge(WS_URL, {
 
 export const CHAT_UNREAD_KEY = ['chat', 'unread'] as const;
 
-/** ADR 0037: a toast stays six seconds. */
-export const TOAST_MS = 6000;
+/** The on-screen notification stays seven seconds (it was six, ADR 0037). */
+export const TOAST_MS = POP_MS;
 
 
 const fetchToken = () => api.request<{ token: string }>('/chat/token').then((r) => r.token);
 
-type Toast = { key: number; text: string; href: string; group?: string };
 
 const projectNameOf = (payload: unknown): string | null => {
   const p = (payload && typeof payload === 'object' ? payload : {}) as { projectName?: unknown };
@@ -72,7 +72,9 @@ export function NotificationsProvider({
   }, [user?.id]);
   const router = useRouter();
   const grouper = useMemo(() => createGrouper(), []);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [cards, setCards] = useState<PopCard[]>([]);
+  // At most one sound every two seconds.
+  const soundGate = useMemo(() => createSoundGate(), []);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const bus = useMemo(() => createEventBus(), []);
   const nextKey = useRef(0);
@@ -126,14 +128,22 @@ export function NotificationsProvider({
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => api.request<MySettings>('/users/me/settings'), staleTime: 5 * 60_000 });
   const soundOn = useRef(true);
   const browserOn = useRef(true);
+  const showText = useRef(true);
   const notifySound = settings.data?.notifySound !== false;
   const notifyBrowser = settings.data?.notifyBrowser !== false;
+  // "Show message text in pop-ups"; unknown counts as on.
+  const popupText = settings.data?.popupText !== false;
   useEffect(() => {
     soundOn.current = notifySound;
     browserOn.current = notifyBrowser;
-  }, [notifySound, notifyBrowser]);
+    showText.current = popupText;
+  }, [notifySound, notifyBrowser, popupText]);
   // The browser keeps sound locked until the first click or key press on the page; unlock it then.
   useEffect(() => unlockSoundOnGesture(), []);
+  // For cards made outside this provider (chat): the sound setting and the two-second gap still apply.
+  const popSound = useCallback(() => {
+    if (soundOn.current && soundGate(Date.now())) sound();
+  }, [sound, soundGate]);
   const routerRef = useRef(router);
   useEffect(() => {
     routerRef.current = router;
@@ -145,15 +155,14 @@ export function NotificationsProvider({
     enabled: CHAT_ENABLED,
   });
 
-  const dismiss = useCallback((key: number) => setToasts((t) => t.filter((x) => x.key !== key)), []);
+  const dismiss = useCallback((key: number) => setCards((t) => t.filter((x) => x.key !== key)), []);
+  const dismissAll = useCallback(() => setCards([]), []);
+  // A card with the same group replaces the earlier one (grouped messages); each card times itself out.
+  const notify = useCallback((card: Omit<PopCard, 'key'> & { key?: number }) => setCards((t) => addCard(t, { ...card, key: nextKey.current++ })), []);
   const toast = useCallback(
-    (text: string, href = '/my-work', group?: string) => {
-      const key = nextKey.current++;
-      // A grouped toast replaces the earlier one for the same project.
-      setToasts((t) => [...t.filter((x) => !group || x.group !== group).slice(-3), { key, text, href, group }]);
-      setTimeout(() => dismiss(key), TOAST_MS);
-    },
-    [dismiss],
+    (text: string, href = '/my-work', group?: string) =>
+      notify({ kind: 'other', name: 'Portal', role: null, system: true, at: Date.now(), context: null, text, count: 1, href, openLabel: 'Open', group }),
+    [notify],
   );
 
   useEffect(() => {
@@ -251,9 +260,9 @@ export function NotificationsProvider({
       const grouped = count > 1 && !!projectId && !!name;
       const line = grouped ? groupedText(count, name as string) : describeNotification(n);
       const href = grouped ? `/messages?project=${projectId}` : noticeHref(n);
-      toast(line, href, projectId ? `p:${projectId}` : undefined);
-      // ADR 0043: quick updates and label changes (popup: false) make no sound.
-      if (count === 1 && soundOn.current && isPopup(n)) sound();
+      notify(cardFromNotice(n, { key: 0, href, count: grouped ? count : 1, group: projectId ? `p:${projectId}` : undefined, showText: showText.current }));
+      // ADR 0043: quick updates and label changes (popup: false) make no sound. Grouped messages play once.
+      if (count === 1 && soundOn.current && isPopup(n) && soundGate(Date.now())) sound();
       // In the background: a browser notification, never for quick updates or status changes.
       if (isPopup(n) && browserOn.current && browserAllowed() && tabHidden()) {
         showBrowser('STA PORTAL', { body: line, tag: projectId ? `work-${projectId}` : `n-${n.id}` }, () => routerRef.current.push(href));
@@ -282,7 +291,7 @@ export function NotificationsProvider({
       keeper.stop();
       client.disconnect();
     };
-  }, [createClient, qc, sound, toast, bus, grouper, showBrowser]);
+  }, [createClient, qc, sound, notify, bus, grouper, showBrowser, soundGate]);
 
   // ADR 0043: a push notification clicked while this tab is open; the service worker asks the tab to open the link.
   useEffect(() => {
@@ -319,22 +328,11 @@ export function NotificationsProvider({
       <UrgentContext.Provider value={Math.min(urgent.data ?? 0, count.data ?? 0)}>
       <WorkBadgeContext.Provider value={count.data ?? 0}>
       <WorkCountsContext.Provider value={counts.data ?? null}>
-      <RealtimeContext.Provider value={{ bus, connection, chatUnread: chatUnread.data ?? 0, toast }}>{children}</RealtimeContext.Provider>
+      <RealtimeContext.Provider value={{ bus, connection, chatUnread: chatUnread.data ?? 0, toast, notify, popSound, showText: popupText }}>{children}</RealtimeContext.Provider>
       </WorkCountsContext.Provider>
       </WorkBadgeContext.Provider>
       </UrgentContext.Provider>
-      <div aria-live="polite" role="status" className="fixed bottom-6 max-md:bottom-20 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2">
-        {toasts.map((t) => (
-          <div key={t.key} className="flex w-full items-start justify-between gap-3 rounded-lg bg-toast px-4 py-2 text-sm text-white shadow-md">
-            <Link href={t.href} className="underline-offset-4 hover:underline" onClick={() => dismiss(t.key)}>
-              {t.text}
-            </Link>
-            <button type="button" aria-label="Dismiss" className="text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-white" onClick={() => dismiss(t.key)}>
-              ×
-            </button>
-          </div>
-        ))}
-      </div>
+      <PopupStack cards={cards} onClose={dismiss} onCloseAll={dismissAll} />
     </UnreadContext.Provider>
   );
 }

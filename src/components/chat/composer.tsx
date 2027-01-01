@@ -161,6 +161,7 @@ export function Composer({ conversationId, myId, members = [], replyTo, onCancel
   const left = MAX_LENGTH - text.length;
   return (
     <form
+      data-popup-avoid
       className="shrink-0 bg-surface px-4 py-[10px]"
       onSubmit={(e) => {
         e.preventDefault();

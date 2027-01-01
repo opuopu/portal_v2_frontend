@@ -152,7 +152,7 @@ describe('browser notifications', () => {
     expect(show2).not.toHaveBeenCalled();
   });
 
-  it('three events for one project inside ten seconds read "3 new updates · Harbor", one toast and one sound', async () => {
+  it('three events for one project inside ten seconds read as one card and play one sound', async () => {
     const show = vi.fn();
     const sound = vi.fn();
     const { qc, publish } = mount(show, sound);
@@ -160,8 +160,10 @@ describe('browser notifications', () => {
     act(() => publish(ev('1', { itemId: 'i1', popup: true, text: 'New client message · Harbor · from Nadia' })));
     act(() => publish(ev('2', { itemId: 'i2', popup: true, text: 'New client message · Harbor · from Tanvir' })));
     act(() => publish(ev('3', { itemId: 'i3', popup: true, text: 'New client message · Harbor · from Nadia' })));
-    const link = screen.getByText('3 new updates · Harbor');
-    expect(link.closest('a')?.getAttribute('href')).toBe('/messages?project=p1');
+    // The on-screen card: one card, "3 new messages" with the latest text; Open chat goes where the grouped toast went.
+    expect(screen.getByText('3 new messages · New client message · Harbor · from Nadia')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open chat' }).getAttribute('href')).toBe('/messages?project=p1');
+    expect(screen.getAllByRole('group', { name: /^Message/ })).toHaveLength(1);
     expect(screen.queryByText(/from Tanvir/)).toBeNull();
     expect(sound).toHaveBeenCalledTimes(1);
     expect(show.mock.calls.at(-1)?.[1]).toEqual({ body: '3 new updates · Harbor', tag: 'work-p1' });

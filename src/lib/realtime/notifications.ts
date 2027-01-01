@@ -99,21 +99,29 @@ export function unlockSoundOnGesture(): () => void {
   return stop;
 }
 
-/** A short two-note beep. Silent only until the person has clicked or typed on the page once. */
+/** A short, soft two-note "pop" (our own sound, about 0.3 s). Silent only until the person has clicked or typed on the page once. */
 export function playBeep(): void {
   try {
     const ctx = audioContext();
     if (!ctx) return;
     const play = () => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      gain.gain.value = 0.15;
-      osc.frequency.setValueAtTime(660, ctx.currentTime);
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.25);
+      const t0 = ctx.currentTime;
+      for (const [freq, at] of [
+        [880, 0],
+        [1318.5, 0.09],
+      ] as const) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t0 + at);
+        gain.gain.linearRampToValueAtTime(0.18, t0 + at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + at + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0 + at);
+        osc.stop(t0 + at + 0.24);
+      }
     };
     if (ctx.state === 'suspended') void ctx.resume().then(play, () => undefined);
     else play();
