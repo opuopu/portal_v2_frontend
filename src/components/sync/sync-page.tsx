@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/controls';
 import { type Alias, type PageMeta, type SheetSource, type SyncStatus, type Unmapped } from '@/lib/sync/types';
 import { KAM_TEXT, statusDoneText, type SyncStatusNowResult } from '@/lib/work/kam-import';
 import { AliasList, SourceList, StatusPanel, UnmappedList } from './sync-parts';
+import { FillDeliveredBy } from './fill-delivered-by';
 import { BACK_TO_MORE, PageHeader } from '@/components/ui/page';
 
 /** The Operation teams, the only ones Delivered By can name: "FSD Team 4" with its service line, so two teams with the same name can be told apart. */
@@ -195,6 +196,7 @@ export function SyncPage() {
           <h2>Month</h2>
           <RegisterForm onDone={refresh} hasSheet={(sources.data ?? []).length > 0} />
           <SourceList sources={sources.data ?? []} />
+          <FillDeliveredBy status={status.data} />
         </div>
       )}
 
