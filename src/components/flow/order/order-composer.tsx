@@ -11,7 +11,8 @@ import { useRestrictedWords } from '@/lib/flow/api';
 import { uploadAttachment } from '@/lib/update-sheet/files';
 import { cn } from '@/lib/utils';
 import type { QuickPhrase } from '@/lib/work/ops-thread';
-import { MIN_TEXT, MIN_WORDS, wordCount, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
+import { MIN_TEXT, MIN_WORDS, wordCount, type Item, type MeetingPerson, type PostInput, type Side } from '@/lib/work/v2';
+import { ReplyingBar } from '@/components/work/reply';
 import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { announceSent, keepDraft, leftAfterSend, recallDraft, setInFlight, useInFlight, useSent } from '@/lib/unsent';
 import { OrderFileList } from './order-files';
@@ -194,9 +195,12 @@ export type ComposerProps = {
   onSend: (input: PostInput) => Promise<void>;
   onIssue: () => void;
   loadPeople: () => Promise<MeetingPerson[]>;
+  /** ADR 0153: the message being replied to; the box sends it as replyToId. */
+  replyTo?: Item | null;
+  onCancelReply?: () => void;
 };
 
-export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople }: ComposerProps) {
+export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople, replyTo = null, onCancelReply }: ComposerProps) {
   const [unsent] = useState(() => recallDraft<Unsent>(unsentKey(orderId)));
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
   const [text, setText] = useState(() => {
@@ -220,6 +224,11 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
   });
   const keep = (t: ForClient, change: (c: ClientText) => ClientText) => setKept((k) => ({ ...k, [t]: change(k[t]) }));
   const area = useRef<HTMLTextAreaElement>(null);
+  // ADR 0153: Reply puts the cursor in the box (the person just chose Reply).
+  const replyId = replyTo?.id ?? null;
+  useEffect(() => {
+    if (replyId) area.current?.focus();
+  }, [replyId]);
 
   // The unsent text stays with this order while another thread is open.
   useEffect(() => {
@@ -323,8 +332,10 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
         attachments: await uploadAll(attached),
         ...(type === 'DAILY_LOG' ? { progress } : {}),
         ...(meetingBody ? { meeting: meetingBody } : {}),
+        ...(replyTo ? { replyToId: replyTo.id } : {}),
       });
       sentOut(orderId, { kind: 'BOX', text: sentText, files: sentFiles });
+      onCancelReply?.();
     } catch (e) {
       setError(e instanceof ApiError && SHOWN.has(e.status) && e.message ? e.message : "Couldn't send. Try again.");
     } finally {
@@ -352,6 +363,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
           }
         }}
       >
+        {replyTo && onCancelReply && <ReplyingBar item={replyTo} onCancel={onCancelReply} />}
         <div className="mb-2 flex items-center gap-2">
           <div role="group" aria-label="What to send" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto p-[3px]">
             {pills.map((p) => (
