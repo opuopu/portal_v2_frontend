@@ -335,6 +335,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
   return (
     <>
       <div
+        data-popup-avoid
         role="group"
         aria-label="Write a message"
         onKeyDown={(e) => {

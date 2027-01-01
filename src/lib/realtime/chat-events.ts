@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect } from 'react';
+import type { PopCard } from '@/lib/notifications/popup';
 
 // One realtime connection serves the whole app (NotificationsProvider). Chat screens listen to
 // the events it receives through this small bus instead of opening their own connection.
@@ -29,6 +30,12 @@ export type RealtimeContextValue = {
   chatUnread: number;
   /** A short in-app notice that links to `href` (the notifications page by default). */
   toast?: (text: string, href?: string) => void;
+  /** The on-screen notification card. */
+  notify?: (card: Omit<PopCard, 'key'>) => void;
+  /** The pop sound, when the person's sound setting allows it and none played in the last two seconds. */
+  popSound?: () => void;
+  /** "Show message text in pop-ups". */
+  showText?: boolean;
 };
 
 export const RealtimeContext = createContext<RealtimeContextValue>({ bus: createEventBus(), connection: 'connecting', chatUnread: 0 });

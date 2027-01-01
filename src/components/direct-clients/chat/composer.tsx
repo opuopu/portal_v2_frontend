@@ -101,7 +101,7 @@ export function Composer({ header, replyTo, onCancelReply, onSent, onRefused }: 
   };
 
   return (
-    <div className="space-y-2">
+    <div data-popup-avoid className="space-y-2">
       <p className="text-xs text-ink-2">Replies go to the client from the official Sparktech number. The client never sees who wrote them.</p>
       {replyTo && (
         <div className="flex items-center gap-2 rounded-md border-l-[3px] border-theirs bg-subtle pl-2">

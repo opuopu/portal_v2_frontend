@@ -67,7 +67,7 @@ describe('links and flags', () => {
     expect(noticeHref({ type: 'JOB_FAILED', payload: {} })).toBe('/my-work');
     expect(isPopup({ payload: { popup: false } })).toBe(false);
     expect(isPopup({ payload: { popup: true } })).toBe(true);
-    expect(TOAST_MS).toBe(6000);
+    expect(TOAST_MS).toBe(7000);
   });
 });
 
@@ -92,8 +92,8 @@ describe('live notification', () => {
     await waitFor(() => expect(qc.getQueryData(['account', 'settings'])).toBeTruthy());
 
     act(() => publish(workEvent('1', { projectId: 'p1', itemId: 'i1', popup: true, text: 'New client message · Harbor · from Nadia' })));
-    const link = await screen.findByText('New client message · Harbor · from Nadia');
-    expect(link.closest('a')?.getAttribute('href')).toBe('/my-work?project=p1&item=i1');
+    await screen.findByText('New client message · Harbor · from Nadia');
+    expect(screen.getByRole('link', { name: 'Open chat' }).getAttribute('href')).toBe('/my-work?project=p1&item=i1');
     expect(sound).toHaveBeenCalledTimes(1);
     expect(heard).toEqual(['p1']);
     // ADR 0051: the badge reload is debounced (2 s plus up to 1 s jitter).
