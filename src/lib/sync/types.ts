@@ -15,6 +15,8 @@ export type SyncStatus = {
   nextAllowedAt?: string | null;
   /** ADR 0117: the Google account the KAM sheet must be shared with (Viewer). Only for whoever registers the tab. */
   serviceAccountEmail?: string | null;
+  /** ADR 0151: only for whoever registers the tab. `problem`: why the last write failed, e.g. no Editor access. */
+  fillDeliveredBy?: { on: boolean; problem: string | null };
 };
 
 export type SheetSource = {
