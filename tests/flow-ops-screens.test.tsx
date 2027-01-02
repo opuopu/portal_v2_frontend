@@ -51,7 +51,7 @@ describe('Operation screens', () => {
     wrap(<OpsLeaderDashboard />);
     const btn = await screen.findByRole('button', { name: 'Assign' });
     expect((btn as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('radio'));
+    fireEvent.click(screen.getByRole('checkbox'));
     expect(screen.getByRole('button', { name: 'Assign to Rafi Khan' })).toBeTruthy();
   });
 

@@ -19,6 +19,8 @@ import type {
   OrdersMeta,
   OrdersTab,
   Overview,
+  PinnedRow,
+  Person,
   ProfileHit,
   ProjectType,
   RestrictedWords,
@@ -84,6 +86,25 @@ export const useConversations = (query: { tab: MessagesTab; q?: string; /** ADR 
     },
     placeholderData: keepPreviousData,
   });
+
+// ───────────── Pinned chats (ADR 0156) ─────────────
+
+export const MAX_PINS = 5;
+export const TOO_MANY_PINS = `You can pin up to ${MAX_PINS} chats. Unpin one first.`;
+/** Under MESSAGES_KEY, so whatever reloads Messages (a new message, an archive) reloads the pins too. */
+export const PINS_KEY = [...MESSAGES_KEY, 'pins'] as const;
+
+/** The caller's own pinned chats, the newest message first. */
+export const usePins = ({ enabled = true }: On = {}) => useQuery({ queryKey: PINS_KEY, queryFn: () => api.request<PinnedRow[]>('/pins'), enabled });
+
+/** Pins or unpins one chat for the caller only. */
+export function usePinChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, pinned }: { projectId: string; pinned: boolean }) => api.request<{ pinned: boolean }>(`/pins/${enc(projectId)}`, { method: pinned ? 'PUT' : 'DELETE' }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: PINS_KEY }),
+  });
+}
 
 // ───────────── BDT (ADR 0104) ─────────────
 
@@ -219,8 +240,9 @@ export function useAssignTeam() {
 export function useAssignMember() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ orderId, assigneeId }: { orderId: string; assigneeId: string }) =>
-      api.request<{ message?: string }>(`/work/orders/${enc(orderId)}/assign`, { method: 'POST', body: { assigneeId } }),
+    /** ADR 0155: `assigneeIds` is the order's full set of members after the save. */
+    mutationFn: ({ orderId, assigneeIds }: { orderId: string; assigneeIds: string[] }) =>
+      api.request<{ message?: string; assignees?: Person[] }>(`/work/orders/${enc(orderId)}/assign`, { method: 'POST', body: { assigneeIds } }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['work'] }),
   });
 }

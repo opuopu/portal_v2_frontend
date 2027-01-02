@@ -1,6 +1,7 @@
 import { threadHref } from '@/lib/work/thread-link';
 import type { QueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api';
+import { assigneeNames } from '@/lib/assignees';
 
 // T-306 (v4 wording 3.14), T-324: the Sales "My dashboard" boxes and lists (GET /work/sales-desk) and the Project
 // panel's Work stage line (GET /work/projects/{id}/work-stage). Both are read-only; live events refetch them.
@@ -59,6 +60,8 @@ export type WorkStage = {
   deadlineAt: string | null;
   internalDeadlineAt?: string | null;
   assignee: { id: string; name: string } | null;
+  /** ADR 0155: every member, earliest first. */
+  assignees?: { id: string; name: string }[];
   line?: string | null;
   /** T-326: late is derived by the server (ADR 0068 §2); the Lead of the order's team. */
   late?: boolean;
@@ -124,8 +127,9 @@ export function invalidateSalesDesk(qc: QueryClient): void {
 /** "In progress · 60% · Rahim" or "To do · not assigned yet". The server's own line wins when it sends one. */
 export const workStageLine = (s: WorkStage): string => {
   if (s.line) return s.line;
-  if (!s.assignee) return `${s.stageLabel} · not assigned yet`;
-  return [s.stageLabel, typeof s.progress === 'number' ? `${Math.round(s.progress)}%` : null, s.assignee.name].filter(Boolean).join(' · ');
+  const names = assigneeNames(s);
+  if (!names) return `${s.stageLabel} · not assigned yet`;
+  return [s.stageLabel, typeof s.progress === 'number' ? `${Math.round(s.progress)}%` : null, names].filter(Boolean).join(' · ');
 };
 
 /** The desk is for Sales: a 403 means this person has no cards, which is not an error to show. */

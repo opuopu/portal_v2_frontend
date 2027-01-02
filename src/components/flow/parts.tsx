@@ -10,6 +10,7 @@ import type { FlowCounts, OrderRow, Person, RailStep, StatusKey, Step } from '@/
 import { cn } from '@/lib/utils';
 import { niceDay } from '@/lib/when';
 import { DeleteThread } from './delete-thread';
+import { assigneesOf } from '@/lib/assignees';
 
 // ADR 0102: the pieces every version 2 screen is made of. Their look is in src/app/flow.css; .f-job, .f-kam, .f-picks,
 // .f-pick, .f-table, .f-scroll, .f-link and .f-small are used as plain classes.
@@ -172,12 +173,13 @@ export function IssueLineBox({ children }: { children: ReactNode }) {
 // ───────────── People, figures and boxes ─────────────
 
 /** Initials and a name. Nobody shows an empty ring. */
-export function PersonCell({ person, none = 'Nobody yet', small }: { person: { name: string } | null; none?: string; /** A grey line under the name. */ small?: ReactNode }) {
+export function PersonCell({ person, none = 'Nobody yet', small, more = 0 }: { person: { name: string } | null; none?: string; /** A grey line under the name. */ small?: ReactNode; /** ADR 0155: how many more members the order has, shown as " +N". */ more?: number }) {
   return (
     <span className="f-who">
       {person ? <Avatar name={person.name} className="h-7 w-7 text-[11.5px]" /> : <span aria-hidden className="f-nobody">?</span>}
       <span className={cn('min-w-0', !person && 'text-ink-3')}>
         {person?.name ?? none}
+        {person && more > 0 ? ` +${more}` : ''}
         {small && <small className="f-small">{small}</small>}
       </span>
     </span>
@@ -332,7 +334,7 @@ export function OrdersTable({ rows, label = 'Orders', onDeleted }: { rows: Order
                 </td>
                 <td>{o.service}</td>
                 <td>
-                  <PersonCell person={o.assignee} none={o.team ? o.team.name : 'No team yet'} />
+                  <PersonCell person={assigneesOf(o)[0] ?? null} more={assigneesOf(o).length - 1} none={o.team ? o.team.name : 'No team yet'} />
                 </td>
                 <td>
                   <DueCell dueAt={o.dueAt} overdue={o.overdue} />

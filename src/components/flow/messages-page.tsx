@@ -1,20 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Archive, Funnel, MessageSquare } from 'lucide-react';
+import { Archive, Funnel, MessageSquare, Pin, PinOff } from 'lucide-react';
 import { Pager } from '@/components/pager';
 import { Select } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Input } from '@/components/ui/input';
-import { useBdtProfiles, useConversations } from '@/lib/flow/api';
+import { MAX_PINS, TOO_MANY_PINS, useBdtProfiles, useConversations, usePinChat, usePins } from '@/lib/flow/api';
 import { chatPath } from '@/lib/flow/old-links';
 import { useFlowRole } from '@/lib/flow/role';
 import type { ConversationRow, MessagesTab } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
 import { PageError, PageLoading } from './admin/states';
+import { useToast } from './admin/toast';
+import { sayError } from './order/order-files';
 import { BellLink } from '@/components/shell/top-bar';
 import { InboxContext } from './order/inbox';
 import { OrderPage } from './order-page';
@@ -24,17 +26,67 @@ const LIMIT = 20;
 const SIDE = { OPERATION: 'Operation', SALES: 'Sales' } as const;
 const FILTER_BTN = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium focus-visible:outline-[3px] focus-visible:outline-amber';
 
+/** How long a finger rests on a chat before its menu opens, and how far it may move meanwhile. */
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP = 10;
+
+/** ADR 0156: a long press on a phone opens the chat's menu. Moving the finger (scrolling) cancels it. */
+function useLongPress(onLongPress: (() => void) | undefined) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const touch = useRef(false);
+  const stop = () => {
+    clearTimeout(timer.current);
+    start.current = null;
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!onLongPress) return {};
+  return {
+    onPointerDown: (e: ReactPointerEvent) => {
+      touch.current = e.pointerType === 'touch';
+      fired.current = false;
+      if (!touch.current) return;
+      start.current = { x: e.clientX, y: e.clientY };
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        fired.current = true;
+        start.current = null;
+        onLongPress();
+      }, LONG_PRESS_MS);
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > LONG_PRESS_SLOP) stop();
+    },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onPointerLeave: stop,
+    // The press opened the menu: it does not also open the chat or the phone's own link menu.
+    onClick: (e: React.MouseEvent) => {
+      if (fired.current) e.preventDefault();
+      fired.current = false;
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      if (touch.current) e.preventDefault();
+    },
+  };
+}
+
 /** One conversation: the client, who wrote last and what, and how many messages are unread. */
-function Conversation({ c, open, unreadOnly }: { c: ConversationRow; open: boolean; unreadOnly: boolean }) {
+function Conversation({ c, open, unreadOnly, pin, onMenu }: { c: ConversationRow; open: boolean; unreadOnly: boolean; /** ADR 0156: null where a chat cannot be pinned (Archived). */ pin: { pinned: boolean; onToggle: () => void } | null; onMenu?: () => void }) {
   const fresh = c.unread > 0;
   const name = c.clientName || c.name;
+  const pinned = !!pin?.pinned;
+  const press = useLongPress(onMenu);
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li className="group relative border-b border-line last:border-b-0">
       <Link
         href={unreadOnly ? `${chatPath(c.projectId)}&unread=1` : chatPath(c.projectId)}
         scroll={false}
         aria-current={open ? 'true' : undefined}
-        className={cn('flex items-start gap-3 border-l-[3px] px-3.5 py-3 focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-amber', open ? 'border-accent-bar bg-subtle' : 'border-transparent hover:bg-subtle')}
+        data-chat={c.projectId}
+        {...press}
+        className={cn('flex items-start gap-3 border-l-[3px] px-3.5 py-3 [-webkit-touch-callout:none] pointer-coarse:select-none focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-amber', open ? 'border-accent-bar bg-subtle' : 'border-transparent hover:bg-subtle')}
       >
         <Avatar name={name} />
         <span className="min-w-0 flex-1">
@@ -50,10 +102,12 @@ function Conversation({ c, open, unreadOnly }: { c: ConversationRow; open: boole
               {[c.orderNumber !== name && c.orderNumber, c.bdt && c.profile, c.team].filter(Boolean).join(' · ')}
             </small>
           )}
-          <span className="flex items-center gap-2">
+          {/* Room for the pin button, which shows on hover with a mouse and stays on a pinned chat. */}
+          <span className={cn('flex items-center gap-2', pin && 'pointer-fine:group-focus-within:pr-9 pointer-fine:group-hover:pr-9', pinned && 'pointer-fine:pr-9')}>
             <span className={cn('min-w-0 flex-1 truncate text-sm', fresh ? 'text-ink' : 'text-ink-2')}>
               {c.last ? `${c.last.mine ? 'You' : `${c.last.byName} (${c.bdt && c.last.side === 'OPERATION' ? 'BDT' : SIDE[c.last.side]})`}: ${c.last.text}` : 'No messages yet'}
             </span>
+            {pinned && <Pin aria-hidden className="h-3.5 w-3.5 shrink-0 fill-current text-pine pointer-fine:hidden" />}
             {fresh && (
               <span aria-label={`${c.unread} unread`} className="min-w-[21px] shrink-0 rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
                 {c.unread > 99 ? '99+' : c.unread}
@@ -62,7 +116,86 @@ function Conversation({ c, open, unreadOnly }: { c: ConversationRow; open: boole
           </span>
         </span>
       </Link>
+      {pin && (
+        <button
+          type="button"
+          aria-pressed={pinned}
+          aria-label={pinned ? `Unpin ${name}` : `Pin ${name} to top`}
+          title={pinned ? 'Unpin' : 'Pin to top'}
+          onClick={pin.onToggle}
+          className={cn(
+            'absolute right-3 bottom-2 hidden h-8 w-8 items-center justify-center rounded-md border border-line focus-visible:opacity-100 focus-visible:outline-[3px] focus-visible:outline-amber pointer-fine:flex',
+            pinned ? 'bg-mint text-pine' : 'bg-paper text-ink-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink',
+          )}
+        >
+          <Pin aria-hidden className={cn('h-4 w-4', pinned && 'fill-current')} />
+        </button>
+      )}
     </li>
+  );
+}
+
+/** ADR 0156: the menu a long press opens on a phone. A tap outside or Escape closes it. */
+function ChatMenu({ projectId, name, pinned, onToggle, onClose }: { projectId: string; name: string; pinned: boolean; onToggle: () => void; onClose: () => void }) {
+  const item = useRef<HTMLButtonElement>(null);
+  // The finger that opened the menu may still send a tap; it does not close it at once.
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = Date.now();
+  }, []);
+  useEffect(() => {
+    item.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      // The menu has one item, so Tab stays on it.
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        item.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  // On close the focus goes back to the chat's row. Pinning moves the row to the other list, so it is looked up again.
+  useEffect(() => {
+    const focusRow = () => document.querySelector<HTMLElement>(`[data-chat="${CSS.escape(projectId)}"]`)?.focus();
+    return () => {
+      focusRow();
+      setTimeout(() => {
+        if (document.activeElement === document.body) focusRow();
+      }, 100);
+    };
+  }, [projectId]);
+  const Icon = pinned ? PinOff : Pin;
+  return (
+    <div role="dialog" aria-modal="true" aria-label={name} className="fixed inset-0 z-30 flex items-end justify-center bg-veil p-4" onClick={(e) => e.target === e.currentTarget && Date.now() - openedAt.current > 400 && onClose()}>
+      <div role="menu" aria-label={name} className="w-full max-w-[360px] overflow-hidden rounded-2xl border border-line bg-paper">
+        <p className="truncate bg-subtle px-4 py-3 font-semibold">{name}</p>
+        <button
+          ref={item}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onToggle();
+            onClose();
+          }}
+          className="flex h-12 w-full items-center gap-3 border-t border-line px-4 text-left font-medium hover:bg-subtle focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-amber"
+        >
+          <Icon aria-hidden className="h-4 w-4 text-pine" />
+          {pinned ? 'Unpin chat' : 'Pin chat'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The heading over the pinned chats and over the rest. */
+function SectionHead({ title, count, pinned = false }: { title: string; count?: string; pinned?: boolean }) {
+  return (
+    <h2 className={cn('flex items-center justify-between border-b border-line px-3.5 py-2 text-[12px] font-semibold', pinned ? 'bg-mint text-pine' : 'bg-wash text-ink-2')}>
+      <span>{title}</span>
+      {count && <span>{count}</span>}
+    </h2>
   );
 }
 
@@ -119,6 +252,23 @@ export function MessagesPage() {
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
   const inArchive = tab === 'archived';
+  // ADR 0156: the caller's pinned chats sit on top of the plain list. With a search, a filter or Archived the list is as before.
+  const pins = usePins();
+  const pinMut = usePinChat();
+  const toast = useToast();
+  const [menuFor, setMenuFor] = useState<ConversationRow | null>(null);
+  const pinned = pins.data ?? [];
+  const pinIds = new Set(pinned.map((p) => p.projectId));
+  const sectioned = tab === 'all' && !q && !unreadOnly && !profileId;
+  const showPinned = sectioned && page === 1 && pinned.length > 0;
+  const rest = sectioned ? rows.filter((r) => !pinIds.has(r.projectId)) : rows;
+  const togglePin = (projectId: string) => {
+    const on = pinIds.has(projectId);
+    if (!on && pinIds.size >= MAX_PINS) return toast.show(TOO_MANY_PINS);
+    pinMut.mutate({ projectId, pinned: !on }, { onError: (e) => toast.show(sayError(e)) });
+  };
+  const pinOf = (c: ConversationRow) => (inArchive ? null : { pinned: pinIds.has(c.projectId), onToggle: () => togglePin(c.projectId) });
+  const item = (c: ConversationRow) => <Conversation key={c.projectId} c={c} open={c.projectId === openId} unreadOnly={unreadOnly} pin={pinOf(c)} onMenu={inArchive ? undefined : () => setMenuFor(c)} />;
   // The list can get shorter than the page that is open: step back to one that exists.
   if (meta && !list.isPlaceholderData && page > 1 && page > meta.totalPage) setPage(Math.max(1, meta.totalPage));
 
@@ -199,14 +349,21 @@ export function MessagesPage() {
             <PageLoading />
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
-          ) : rows.length === 0 ? (
+          ) : rows.length === 0 && !showPinned ? (
             <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : unreadOnly ? 'No unread chats' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : unreadOnly ? 'You are all caught up.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
+          ) : showPinned ? (
+            <>
+              <SectionHead pinned title="Pinned" count={`${pinned.length} of ${MAX_PINS}`} />
+              <ul aria-label="Pinned chats">{pinned.map(item)}</ul>
+              {rest.length > 0 && (
+                <>
+                  <SectionHead title="All chats" />
+                  <ul aria-label="Conversations">{rest.map(item)}</ul>
+                </>
+              )}
+            </>
           ) : (
-            <ul aria-label="Conversations">
-              {rows.map((c) => (
-                <Conversation key={c.projectId} c={c} open={c.projectId === openId} unreadOnly={unreadOnly} />
-              ))}
-            </ul>
+            <ul aria-label="Conversations">{rest.map(item)}</ul>
           )}
         </div>
         {meta && meta.totalPage > 1 && (
@@ -215,6 +372,8 @@ export function MessagesPage() {
           </div>
         )}
       </section>
+      {menuFor && <ChatMenu projectId={menuFor.projectId} name={menuFor.clientName || menuFor.name} pinned={pinIds.has(menuFor.projectId)} onToggle={() => togglePin(menuFor.projectId)} onClose={() => setMenuFor(null)} />}
+      {toast.node}
       <section aria-label="Conversation" className={cn('min-w-0 flex-1', !openId && 'hidden items-center justify-center min-[1100px]:flex')}>
         {openId ? (
           <InboxContext.Provider value={true}>

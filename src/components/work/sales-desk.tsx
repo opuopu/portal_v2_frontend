@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { fetchWorkStage, workStageKey, workStageLine } from '@/lib/work/sales-desk';
 import { dayMonth } from '@/lib/work/v2';
+import { assigneesOf } from '@/lib/assignees';
 
 // T-306 (v4 wording 3.14): the Project panel's Work stage line. The Sales desk Home cards that lived here are the
 // boxes of the Sales My dashboard now (T-324, components/dashboard/sales-dashboard.tsx).
@@ -60,7 +61,8 @@ export function WorkStageChip({ projectId }: { projectId: string }) {
   if (!s) return null;
   const deadline = s.internalDeadlineAt ?? s.deadlineAt;
   // Plain words: "Work: To do · no developer assigned yet · internal deadline 29 Nov".
-  const stage = s.assignee ? workStageLine(s) : `${s.stageLabel} · no developer assigned yet`;
+  const assigned = assigneesOf(s).length > 0;
+  const stage = assigned ? workStageLine(s) : `${s.stageLabel} · no developer assigned yet`;
   const text = [`Work: ${stage}`, deadline ? `internal deadline ${dayMonth(deadline)}` : null]
     .filter(Boolean)
     .join(' · ');
@@ -70,7 +72,7 @@ export function WorkStageChip({ projectId }: { projectId: string }) {
       title="Work stage of the current order: its stage, who is building it and the internal deadline"
       className={cn(
         'inline-flex h-6 max-w-full items-center rounded-full px-2 text-xs font-medium whitespace-nowrap',
-        s.assignee ? 'bg-chip-ack-bg text-chip-ack-ink' : 'bg-chip-warn-bg text-chip-warn-ink',
+        assigned ? 'bg-chip-ack-bg text-chip-ack-ink' : 'bg-chip-warn-bg text-chip-warn-ink',
       )}
     >
       <span className="truncate">{text}</span>

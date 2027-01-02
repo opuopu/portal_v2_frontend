@@ -25,8 +25,12 @@ export type RecordingView = {
   lastStatus: string | null;
   result: { label: string; transcript: string; summary: string[]; actionItems: string[] } | null;
   assignee: Person | null;
+  /** ADR 0155: every member of the order, earliest first. */
+  assignees?: Person[];
   tasks: (MeetingTask & { assignee?: Person })[];
 };
+/** The order's members by name, "A, B"; `assignee` alone on an older answer. */
+const forNames = (d: Pick<RecordingView, 'assignee' | 'assignees'>): string => (d.assignees ?? (d.assignee ? [d.assignee] : [])).map((p) => p.fullName).join(', ');
 export const recordingKey = (meetingId: string) => ['work', 'meeting-recording', meetingId] as const;
 export const MEETING_TASKS_KEY = ['work', 'meeting-tasks'] as const;
 
@@ -148,7 +152,7 @@ export function MeetingRecordingPanel({
               </ul>
               {d.result.actionItems.length > 0 && (
                 <>
-                  <h3 className="mt-2 text-sm font-medium text-ink">Action items{d.assignee ? ` for ${d.assignee.fullName}` : ''}</h3>
+                  <h3 className="mt-2 text-sm font-medium text-ink">Action items{forNames(d) ? ` for ${forNames(d)}` : ''}</h3>
                   <ul className="mt-1 list-disc pl-5 text-sm text-ink">
                     {d.result.actionItems.map((l, i) => (
                       <li key={i}>{l}</li>

@@ -480,6 +480,16 @@ describe('giving an order to teams', () => {
     expect(within(dialog).queryByText('At least one team is needed.')).toBeNull();
   });
 
+  it('keeps a saved team that only its own Manager can remove', async () => {
+    const dialog = await openTeams(withBeta.map((c) => ({ ...c, removable: c.id !== 't2' })));
+    const beta = box(dialog, /Team Beta/);
+    expect(beta.checked).toBe(true);
+    expect(beta.disabled).toBe(true);
+    expect(within(beta.closest('label') as HTMLElement).getByText("Only this team's manager can remove it")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save \u00b7 2 teams' }));
+    await waitFor(() => expect(teamSave()).toEqual({ teamIds: ['t1', 't2'] }));
+  });
+
   it('labels the main team and does not let it be unticked', async () => {
     const dialog = await openTeams(choices);
     const alpha = box(dialog, /Team Alpha/);
@@ -494,7 +504,7 @@ describe('giving an order to teams', () => {
     let dialog = await openTeams(withBeta);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Make main' }));
     let ask = screen.getByRole('dialog', { name: 'Change the main team to Team Beta?' });
-    expect(within(ask).getByText("This order moves to Team Beta's thread. Team Alpha's members no longer see this order, and its assignee is cleared.")).toBeTruthy();
+    expect(within(ask).getByText("This order moves to Team Beta's thread. Team Alpha's members no longer see this order, and its members are removed unless they are also in the new team.")).toBeTruthy();
     fireEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
     dialog = screen.getByRole('dialog', { name: 'Give to teams' });
     expect(box(dialog, /Team Alpha/).disabled).toBe(true);

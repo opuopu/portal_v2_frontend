@@ -255,6 +255,20 @@ export function RaiseIssuePopup({ onClose, onDone }: { onClose: () => void; onDo
 
 const saveError = (err: unknown) => (err instanceof ApiError && err.status !== 500 && err.message ? err.message : FAILED);
 
+type TeamChoice = NonNullable<IssueRow['teamChoices']>[number];
+
+/** Team choices in server order, one group per service line. */
+function teamGroups(choices: TeamChoice[]) {
+  const groups: { id: string; name: string; teams: TeamChoice[] }[] = [];
+  for (const t of choices) {
+    const line = t.serviceLine ?? { id: '', name: 'Teams' };
+    const last = groups[groups.length - 1];
+    if (last && last.id === line.id) last.teams.push(t);
+    else groups.push({ ...line, teams: [t] });
+  }
+  return groups;
+}
+
 /** T-413: an issue without a project has no team yet; the service line's Manager (or the Super Admin) gives it one. */
 export function AssignTeamBox({ issue, onSaved }: { issue: IssueRow; onSaved: (row: IssueRow) => void }) {
   const [teamId, setTeamId] = useState('');
@@ -277,10 +291,14 @@ export function AssignTeamBox({ issue, onSaved }: { issue: IssueRow; onSaved: (r
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Choose a team" className={cn(FIELD, 'min-w-0 flex-1')} value={teamId} onChange={(e) => setTeamId(e.target.value)}>
           <option value="">Choose a team</option>
-          {(issue.teamChoices ?? []).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.leadName ? `${t.name} (lead: ${t.leadName})` : t.name}
-            </option>
+          {teamGroups(issue.teamChoices ?? []).map((g) => (
+            <optgroup key={g.id} label={g.name}>
+              {g.teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.leadName ? `${t.name} (lead: ${t.leadName})` : t.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button type="button" className={buttonVariants({ size: 'sm' })} disabled={!teamId || busy} onClick={() => void save()}>

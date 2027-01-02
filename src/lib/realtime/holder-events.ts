@@ -67,6 +67,17 @@ export function isSilentFor(payload: unknown, meId: string | null): boolean {
   return Array.isArray(s) && s.includes(meId);
 }
 
+/**
+ * ADR 0155: `assignment.changed` carries `assigneeIds` (every member after the change) and `fromUserIds` (who was
+ * taken off). A person in `assigneeIds` is assigned; an older event's single `assigneeId` counts the same way.
+ */
+export function isAssignedIn(payload: unknown, meId: string | null): boolean {
+  if (!meId || !payload || typeof payload !== 'object') return false;
+  const p = payload as { assigneeIds?: unknown; assigneeId?: unknown };
+  if (Array.isArray(p.assigneeIds)) return p.assigneeIds.includes(meId);
+  return p.assigneeId === meId;
+}
+
 /** T-301: the events after which a ticket card may read differently (state, owner or time left). */
 export const isTicketLive = (type: unknown): boolean => type === TICKET_OPENED || type === TICKET_CLOSED || type === SLA_ALERT || type === ASSIGNMENT_CHANGED;
 

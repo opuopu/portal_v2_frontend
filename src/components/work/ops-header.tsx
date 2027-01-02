@@ -12,6 +12,7 @@ import { REOPEN_MAX, REOPEN_MIN, reopenTicket, resolveError, resolveTicket } fro
 import { ANSWER, SentButton } from '@/components/work/sent-button';
 import type { ProofFile } from '@/lib/work/proof';
 import { dayMonth, type ProjectHead, type ProjectView } from '@/lib/work/v2';
+import { assigneeNames } from '@/lib/assignees';
 
 // T-326 / ADR 0068: the Ops thread header. One component for Member, Lead and Manager; the server's ticket scope
 // decides the numbers, so they match the My tickets list and the sidebar badge.
@@ -99,8 +100,8 @@ export function OpsThreadHeader({
         )}
       </span>,
       <span key="people" data-people>
-        <span className={s.assignee ? 'text-ink' : 'font-medium text-chip-warn-ink'} title="Assigned">
-          {s.assignee?.name ?? 'Nobody assigned'}
+        <span className={assigneeNames(s) ? 'text-ink' : 'font-medium text-chip-warn-ink'} title="Assigned">
+          {assigneeNames(s) ?? 'Nobody assigned'}
         </span>
         {s.lead && <span title="Team Lead"> (Lead: {s.lead.name})</span>}
       </span>,

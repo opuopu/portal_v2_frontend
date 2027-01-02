@@ -190,7 +190,7 @@ describe('Ops desk · cards and New orders (T-303)', () => {
     wrap(<OpsDeskScreen client={client} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Assign to Rafi' }));
     expect(await screen.findByText('Assigned to Rafi.')).toBeTruthy();
-    expect(writes(request)).toEqual([['/work/orders/o1/assign', { method: 'POST', body: { assigneeId: 'u1' } }]]);
+    expect(writes(request)).toEqual([['/work/orders/o1/assign', { method: 'POST', body: { assigneeIds: ['u1'] } }]]);
     // The desk is asked again, so the order leaves the list and the count drops.
     await waitFor(() => expect(request.mock.calls.filter(([p]) => p === '/work/ops-desk').length).toBeGreaterThan(1));
   });
@@ -234,13 +234,13 @@ describe('Ops desk · Assign dialog (T-303)', () => {
     wrap(<OpsDeskScreen client={made.client} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Assign acme_client · #2' }));
     const dialog = screen.getByRole('dialog', { name: 'Assign' });
-    await within(dialog).findByRole('list', { name: 'Team members' });
+    await within(dialog).findByRole('group', { name: 'Team members' });
     return { ...made, dialog };
   };
 
   it('lists each member with the load, shows no Off today mark and starts the internal deadline one day before the KAM deadline', async () => {
     const { dialog } = await openDialog();
-    const rows = within(within(dialog).getByRole('list', { name: 'Team members' })).getAllByRole('listitem');
+    const rows = within(within(dialog).getByRole('group', { name: 'Team members' })).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual(['Rafi · 3 active orders', 'Mitu · 1 active orders']);
     expect((within(dialog).getByLabelText('Internal deadline') as HTMLInputElement).value).toBe('2026-12-09');
     expect(within(dialog).getByText('Starts at one day before the KAM deadline.')).toBeTruthy();
@@ -248,25 +248,24 @@ describe('Ops desk · Assign dialog (T-303)', () => {
     expect(within(within(dialog).getByLabelText('Priority')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Low', 'Medium', 'High']);
   });
 
-  it('refuses with no person, takes the suggestion, sends priority and deadline, and shows the message', async () => {
+  it('is off with no person, takes the suggestion, sends priority and deadline, and shows the message', async () => {
     const { dialog, request } = await openDialog(() => ({ message: 'Assigned to Rafi.' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Assign' }));
-    expect(within(dialog).getByRole('alert').textContent).toBe('Pick a person first.');
+    expect((within(dialog).getByRole('button', { name: 'Assign' }) as HTMLButtonElement).disabled).toBe(true);
     expect(writes(request)).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign to Rafi' }));
-    expect((within(dialog).getByRole('radio', { name: /Rafi/ }) as HTMLInputElement).checked).toBe(true);
+    expect((within(dialog).getByRole('checkbox', { name: /Rafi/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Priority'), { target: { value: 'HIGH' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign' }));
     expect(await screen.findByText('Assigned to Rafi.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(writes(request)).toEqual([['/work/orders/o1/assign', { method: 'POST', body: { assigneeId: 'u1', priority: 'HIGH', internalDeadlineAt: '2026-12-09T17:59:00.000Z' } }]]);
+    expect(writes(request)).toEqual([['/work/orders/o1/assign', { method: 'POST', body: { assigneeIds: ['u1'], priority: 'HIGH', internalDeadlineAt: '2026-12-09T17:59:00.000Z' } }]]);
   });
 
   it("shows the server's words when someone else assigned it first", async () => {
     const { dialog } = await openDialog(() => {
       throw new ApiError(409, 'Mitu already has this order. Use Reassign to change it.');
     });
-    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitu/ }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Mitu/ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe('Mitu already has this order. Use Reassign to change it.');
   });

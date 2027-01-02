@@ -20,6 +20,7 @@ import { seesDashboard, seesMyTasks, seesOpsDesk, useAccess } from '@/lib/auth/a
 import { useSession } from '@/lib/auth/session';
 import { isWebUrl } from '@/lib/ops/types';
 import { TEXT } from '@/lib/shifts';
+import { assigneeNames, assigneesOf } from '@/lib/assignees';
 import { backupsKey, formatDay, type BackupList } from '@/lib/ops/team';
 import { useMyProjects } from '@/lib/work/my-projects';
 import { MyDashboardScreen, MyProjectsPage } from './my-dashboard';
@@ -150,7 +151,7 @@ export function NewOrders({ orders, client, open, say, next, sides }: Ctx & { or
   const [error, setError] = useState<string | null>(null);
   const { shown, pager } = usePaged(orders, sides);
   const quick = useMutation({
-    mutationFn: (o: NewOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/assign`, { method: 'POST', body: { assigneeId: o.suggestion!.userId } }),
+    mutationFn: (o: NewOrder) => client.request<{ message?: string }>(`/work/orders/${o.orderId}/assign`, { method: 'POST', body: { assigneeIds: [o.suggestion!.userId] } }),
     onSuccess: (res, o) => {
       setError(null);
       void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
@@ -204,6 +205,12 @@ export function NewOrders({ orders, client, open, say, next, sides }: Ctx & { or
               <RowTitle order={o}>{o.risk && <Chip tone={o.risk.code === 'LATE' ? 'danger' : 'warn'}>{o.risk.label}</Chip>}</RowTitle>
               <p className={meta}>
                 {[teamFact(o, sides), o.projectName, sides ? null : o.profileName, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
+                {!o.instructionUrl && (
+                  <>
+                    {' · '}
+                    <span className="text-ink-2">Instruction sheet: Not found yet</span>
+                  </>
+                )}
                 {o.instructionUrl && isWebUrl(o.instructionUrl) && (
                   <>
                     {' · '}
@@ -359,7 +366,7 @@ export function BoardTab({ client, open, say, teamId, sides }: Ctx) {
                         className={cn('cursor-grab space-y-1.5 rounded-xl bg-paper p-3 text-sm active:cursor-grabbing', dragging ? 'border-2 border-ink opacity-60' : 'border border-line')}
                       >
                         <Link href={projectHref(c.projectId)} draggable={false} className="block font-medium break-words text-ink underline-offset-4 hover:underline">
-                          {c.client} · {c.assignee?.name ?? DESK_TEXT.notAssigned}
+                          {c.client} · {assigneeNames(c, true) ?? DESK_TEXT.notAssigned}
                         </Link>
                         <p className="text-sm break-words text-ink-2">
                           {[c.orderNumber ? `#${c.orderNumber.replace(/^#/, '')}` : null, `${c.progress ?? 0}%`, lastLogText(c.minutesSinceLastLog)].filter(Boolean).join(' · ')}
@@ -476,7 +483,7 @@ export function AttentionTab({ client, open, say, teamId, next, sides, reason: f
               key={o.orderId}
               actions={
                 <>
-                  {o.assignee ? (
+                  {assigneesOf(o).length ? (
                     <Button size="sm" aria-label={`Reassign ${orderTitle(o)}`} onClick={() => open({ kind: 'reassign', order: o })}>
                       Reassign
                     </Button>
@@ -512,7 +519,7 @@ export function AttentionTab({ client, open, say, teamId, next, sides, reason: f
                 ))}
               </RowTitle>
               <p className={meta}>
-                {[teamFact(o, sides), o.projectName, STAGE_LABEL[o.stage] ?? null, o.assignee?.name ?? DESK_TEXT.notAssigned, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
+                {[teamFact(o, sides), o.projectName, STAGE_LABEL[o.stage] ?? null, assigneeNames(o) ?? DESK_TEXT.notAssigned, o.deadlineAt ? `Due ${shortDay(o.deadlineAt)}` : null].filter(Boolean).join(' · ')}
               </p>
             </RowCard>
           ))}
@@ -555,14 +562,14 @@ function QcRow({ order, client, open, say, sides }: Ctx & { order: QcOrder }) {
           >
             QC pass
           </Button>
-          <Button size="sm" variant="outline" aria-label={`Send back ${orderTitle(order)}`} onClick={() => open({ kind: 'send-back', order, assigneeName: order.assignee?.name ?? null })}>
+          <Button size="sm" variant="outline" aria-label={`Send back ${orderTitle(order)}`} onClick={() => open({ kind: 'send-back', order, assigneeName: assigneeNames(order) })}>
             Send back
           </Button>
         </>
       }
     >
       <RowTitle order={order} />
-      <p className={meta}>{[teamFact(order, sides), order.projectName, order.assignee?.name, order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
+      <p className={meta}>{[teamFact(order, sides), order.projectName, assigneeNames(order), order.deadlineAt ? `Due ${shortDay(order.deadlineAt)}` : null].filter(Boolean).join(' · ')}</p>
       <fieldset aria-label={`Checklist ${orderTitle(order)}`} className="flex flex-col gap-x-5 pt-1 lg:flex-row lg:flex-wrap">
         {QC_ITEMS.map((item) => (
           <label key={item.key} className="flex min-h-8 items-center gap-2 text-sm text-ink">

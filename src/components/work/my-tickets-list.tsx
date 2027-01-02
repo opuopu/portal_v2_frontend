@@ -40,6 +40,7 @@ import {
   type TicketScopeRole,
   type TicketSide,
 } from '@/lib/work/ops-thread';
+import { assigneeNames } from '@/lib/assignees';
 
 // T-333 / ADR 0070: the My tickets list, one row per project thread, for Operation and Sales alike. The server's
 // scope decides the rows (my orders or held profiles, my teams, my line), so the counts equal the sidebar badge.
@@ -127,7 +128,7 @@ export function TicketRow({
           {/* A Lead sees whose thread it is; a Manager also sees the team. */}
           {role !== 'MEMBER' && (
             <span className="truncate text-xs text-ink-2">
-              <span data-assignee>{row.assignee?.name ?? 'Not assigned'}</span>
+              <span data-assignee>{assigneeNames(row, true) ?? 'Not assigned'}</span>
               {role === 'MANAGER' && row.team?.name && <span data-team> · {row.team.name}</span>}
             </span>
           )}

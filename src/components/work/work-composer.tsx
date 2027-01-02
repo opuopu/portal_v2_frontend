@@ -335,7 +335,7 @@ export function PostPanel({
 
   const to = SIDE_NAME[otherSide(side)];
   const { kind, updateType } = postKind(type);
-  // 2026-12-14: written text needs at least 2 words; no text at all is fine where files or a meeting time carry it.
+  // 2026-12-14: written text needs at least 1 word; no text at all is fine where files or a meeting time carry it.
   const words = wordCount(text);
   const textOk = words === 0 || words >= MIN_WORDS;
   const long = text.trim().length >= MIN_TEXT && words >= MIN_WORDS;
@@ -565,7 +565,7 @@ export function PostPanel({
       <div className="mt-3 flex items-center justify-end gap-2 border-t border-line pt-3">
         {tooShort && (
           <span data-too-short className="mr-auto text-xs text-ink-2">
-            Write at least 2 words
+            Write at least 1 word
           </span>
         )}
         <Button type="button" variant="ghost" onClick={close}>

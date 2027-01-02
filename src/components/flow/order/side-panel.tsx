@@ -25,6 +25,7 @@ import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import { COUNTS_KEY, type MeetingList, type MeetingRow, type ProjectView } from '@/lib/work/v2';
 import { OrderFileList } from './order-files';
 import { Tracker } from './tracker';
+import { assigneeNames } from '@/lib/assignees';
 
 const TABS = [
   { value: 'tracker', label: 'Tracker' },
@@ -99,7 +100,7 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
     ['Service line', order.serviceLine?.name],
     ['Team', order.team?.name ?? 'No team yet'],
     ['Team Lead', s?.lead?.name],
-    [order.bdt ? 'Added by' : 'Assigned to', order.assignee?.name ?? 'Nobody yet'],
+    [order.bdt ? 'Added by' : 'Assigned to', assigneeNames(order) ?? 'Nobody yet'],
     ['Sales person', order.salesPerson],
     ['Profile', view.holding ? (
         <span key="holder" className="flex flex-wrap items-center gap-2">
@@ -112,7 +113,7 @@ function Details({ order, view, orders, stage, syncNote }: SidePanelProps) {
     ['Started', order.startedAt && niceDay(order.startedAt)],
     ['Due', order.dueAt ? niceDay(order.dueAt) : order.bdt ? null : 'No due date'],
     ['Internal date', inner && niceDay(inner)],
-    [order.bdt ? 'Special order document' : 'Instruction sheet', link(d.instructionUrl, order.bdt ? 'Open the document' : 'Open the sheet') ?? d.instructionUrl ?? 'Not added'],
+    [order.bdt ? 'Special order document' : 'Instruction sheet', link(d.instructionUrl, order.bdt ? 'Open the document' : 'Open the sheet') || d.instructionUrl || <span className="text-ink-2">{order.bdt ? 'Not added' : 'Not found yet'}</span>],
     ['Order link', link(d.orderLink, 'Open the order')],
     ['Last synced', order.bdt ? null : syncNote ?? (d.lastSyncedAt && niceWhen(d.lastSyncedAt))],
   ];

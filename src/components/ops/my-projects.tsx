@@ -40,6 +40,7 @@ import {
 } from '@/lib/work/my-projects';
 import { Pager } from '@/components/pager';
 import { HelperDialog } from './ops-desk-dialogs';
+import { assigneeNames } from '@/lib/assignees';
 
 // T-335: "My projects" on the Member, Lead and Manager dashboards. Three tabs with counts (Running, Maintenance,
 // Delivered) and one compact line per project; a row opens the project thread. A Member sees their own; a Lead the
@@ -81,8 +82,8 @@ function Line({ row, attr, children }: { row: { projectId: string; client: strin
   );
 }
 
-const Who = ({ name }: { name: string | null }) => (
-  <span data-assignee className={cn('hidden w-32 shrink-0 truncate text-sm md:block', name ? 'text-ink-2' : 'font-medium text-chip-warn-ink')}>
+const Who = ({ name, full }: { name: string | null; /** Every name, when `name` is shortened. */ full?: string | null }) => (
+  <span data-assignee title={full && full !== name ? full : undefined} className={cn('hidden w-32 shrink-0 truncate text-sm md:block', name ? 'text-ink-2' : 'font-medium text-chip-warn-ink')}>
     {name ?? T.unassigned}
   </span>
 );
@@ -116,7 +117,7 @@ function RunningLine({ row, showPeople, open, dailyLog, start }: RowCtx & { row:
       {row.openTicket && <Chip tone="warn">{ONLY_LABEL.ticket}</Chip>}
       <Chip tone={tag ?? 'neutral'}>{row.stageLabel}</Chip>
       {dailyLog && row.noLogToday && <Chip tone="warn">{T.noLog}</Chip>}
-      {showPeople && <Who name={row.assignee?.name ?? null} />}
+      {showPeople && <Who name={assigneeNames(row, true)} full={assigneeNames(row)} />}
       {dailyLog && <Bar value={row.progress} />}
       <span data-due={row.late ? 'late' : 'due'} className={cn('w-[76px] shrink-0 text-right text-sm tabular-nums', row.late ? 'font-semibold text-chip-danger-ink' : 'text-ink-2')}>
         {row.late ? lateText(row.lateMinutes) : (dueText(row.dueAt) ?? '')}
@@ -184,7 +185,7 @@ function MaintenanceLine({ row, showPeople, open, now, dailyLog }: RowCtx & { ro
 function DeliveredLine({ row, showPeople }: { row: DeliveredRow; showPeople: boolean }) {
   return (
     <Line row={row} attr={{ 'data-project-row': `delivered:${row.orderId}` }}>
-      {showPeople && <Who name={row.assignee?.name ?? null} />}
+      {showPeople && <Who name={assigneeNames(row, true)} full={assigneeNames(row)} />}
       <span className="shrink-0 text-right text-sm text-ink-2">{deliveredText(row.deliveredAt)}</span>
     </Line>
   );

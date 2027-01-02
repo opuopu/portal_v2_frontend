@@ -115,13 +115,14 @@ describe('Needs a team table', () => {
     expect(red()).toContain('Main differs from the KAM sheet (Game Rangers). Update Delivered By to Binary Bards.');
   });
 
-  it("another manager's team: nothing ticked, Save stays disabled, red line names team and manager", () => {
-    h.sheet = { data: sheet({ match: 'other', text: 'Team Astra', team: { id: 'astra', name: 'Team Astra' }, manager: 'Anisur Rahman' }), isError: false };
+  it("another manager's team: ticked as Main like any team, and it can be saved", () => {
+    h.sheet = { data: sheet({ match: 'other', text: 'Game Rangers', team: { id: 'game', name: 'Game Rangers' }, manager: 'Anisur Rahman' }), isError: false };
     openModal();
-    expect(screen.getAllByRole('checkbox').some((c) => (c as HTMLInputElement).checked)).toBe(false);
-    expect(red()).toContain('The KAM sheet says Team Astra, which belongs to Anisur Rahman. It moves there on the next sync. If that is wrong, update Delivered By first.');
+    expect(box('Game Rangers').checked).toBe(true);
+    expect(saveBtn().disabled).toBe(false);
+    expect(red()).toEqual([]);
     fireEvent.click(box('Game Rangers'));
-    expect(saveBtn().disabled).toBe(true);
+    expect(red()).toContain('The KAM sheet says Game Rangers, which belongs to Anisur Rahman. The first team you tick is the main team.');
   });
 
   it('unknown text with a closest team: that team is ticked and named in the red line', () => {

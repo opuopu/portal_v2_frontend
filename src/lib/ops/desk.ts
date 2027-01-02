@@ -44,6 +44,8 @@ export type AssignList = {
   teamId: string;
   teamName: string;
   assignee: Named | null;
+  /** ADR 0155: every member, earliest first. Older servers send only `assignee`. */
+  assignees?: Named[];
   priority: Priority | null;
   internalDeadlineAt: string | null;
   defaultInternalDeadlineAt: string | null;
@@ -52,8 +54,13 @@ export type AssignList = {
   self?: DeskMember | null;
   /** ADR 0142: one group per project team the caller may use, main first. Older servers send only `members`. */
   groups?: TeamGroup<DeskMember>[];
+  /** ADR 0157: the order's teams whose members another Manager or Lead chooses: shown as a header only. */
+  otherTeams?: { teamId: string; teamName: string | null; main: boolean }[];
   members: DeskMember[];
 };
+
+/** ADR 0157: the one line under another Manager's team on the same order. */
+export const OTHER_TEAM_NOTE = "Members are chosen by this team's manager or Lead";
 
 /** ADR 0142: the members of one project team; `heading` reads "<Team> (main)" for the main team. */
 export type TeamGroup<M> = { teamId: string; teamName: string | null; main: boolean; heading: string; members: M[] };
@@ -70,6 +77,18 @@ export function teamSections<M extends { id: string }>(groups: TeamGroup<M>[] | 
   return [...(self ? [{ key: 'self', heading: null, members: [self] }] : []), ...filled.map((g) => ({ key: g.teamId, heading: many ? g.heading : null, members: g.members }))];
 }
 
+/** ADR 0155: the Assign pop-up's team cards: one per team with people to pick, "Me (Manager)" left out (own row). */
+export function assignCards(data: Pick<AssignList, 'groups' | 'members' | 'teamId' | 'teamName' | 'otherTeams'> | undefined): { key: string; name: string; members: DeskMember[]; locked?: boolean }[] {
+  if (!data) return [];
+  if (!data.groups) {
+    const members = data.members.filter((m) => !m.self);
+    return members.length ? [{ key: data.teamId || 'all', name: data.teamName, members }] : [];
+  }
+  const own = data.groups.map((g) => ({ key: g.teamId, name: g.teamName ?? g.heading, members: g.members.filter((m) => !m.self) })).filter((c) => c.members.length > 0);
+  // ADR 0157: another Manager's team on the same order: a header card, no checkboxes.
+  return [...own, ...(data.otherTeams ?? []).map((t) => ({ key: t.teamId, name: t.teamName ?? 'Team', members: [], locked: true }))];
+}
+
 export type BoardCard = {
   orderId: string;
   projectId: string;
@@ -78,6 +97,7 @@ export type BoardCard = {
   projectName: string;
   stage: Stage;
   assignee: Named | null;
+  assignees?: Named[];
   progress: number | null;
   minutesSinceLastLog: number | null;
   priority: Priority | null;
@@ -94,6 +114,7 @@ export type AttentionOrder = {
   projectName: string;
   stage: Stage;
   assignee: Named | null;
+  assignees?: Named[];
   deadlineAt: string | null;
   reasons: { code: string; label: string }[];
   /** ADR 0098: how long nobody has been assigned, or QC has waited: "5 h", "4 d". */
@@ -110,6 +131,7 @@ export type QcOrder = {
   client: string;
   projectName: string;
   assignee: Named | null;
+  assignees?: Named[];
   deadlineAt: string | null;
   submittedAt: string | null;
 };

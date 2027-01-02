@@ -9,10 +9,14 @@ import { Field } from '@/components/auth/field';
 import { cn } from '@/lib/utils';
 import { type ApiClient } from '@/lib/api';
 import { TEXT } from '@/lib/shifts';
+import { assigneesOf } from '@/lib/assignees';
+import { X } from 'lucide-react';
+import { LockedTeamCard } from './locked-team-card';
 import {
   DESK_TEXT,
   OPS_DESK_KEY,
   PRIORITIES,
+  assignCards,
   assignListKey,
   deskError,
   fromDayInput,
@@ -20,6 +24,7 @@ import {
   teamSections,
   toDayInput,
   type AssignList,
+  type DeskMember,
   type Helpers,
   type Priority,
 } from '@/lib/ops/desk';
@@ -49,11 +54,18 @@ const Buttons = ({ onClose, label, busy }: { onClose: () => void; label: string;
 
 type Target = { orderId: string; projectId: string; client: string; title: string };
 
-/** Assign or reassign: pick a member (load and Off today shown), the priority and the internal deadline. */
+/** A member row: the caller as "Me (Manager)" or a team member, with their active orders. */
+const memberLine = (m: DeskMember) => m.line || `${m.self ? 'Me (Manager)' : m.name} · ${m.activeOrders} active orders`;
+const chipName = (m: DeskMember) => (m.self ? 'Me (Manager)' : m.name);
+
+/**
+ * ADR 0155: assign or reassign one or more members. One card per team, a checkbox per member (any number, across
+ * cards), chips of who is ticked, then the priority and the internal deadline. The full set is sent on save.
+ */
 export function AssignDialog({ noPastDate = false, order, reassign = false, client, onClose, onDone }: { /** ADR 0098: never suggest a day that has already passed. */ noPastDate?: boolean; order: Target; reassign?: boolean; client: ApiClient; onClose: () => void; onDone: (message: string) => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: assignListKey(order.orderId), queryFn: () => client.request<AssignList>(`/work/orders/${order.orderId}/assign-list`), retry: false, staleTime: 0 });
-  const [userId, setUserId] = useState('');
+  const [changed, setChanged] = useState<string[] | null>(null);
   const [priority, setPriority] = useState<Priority | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,31 +76,47 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
   const passed = noPastDate && !data?.internalDeadlineAt && !!suggested && suggested < today;
   const dayValue = day ?? (passed ? today : suggested);
   const priorityValue = priority ?? data?.priority ?? 'MEDIUM';
-  // ADR 0074: the server puts the Manager first ("Me (Manager)"); keep that row on top whatever the order.
-  const members = [...(data?.members ?? [])].sort((a, b) => Number(!!b.self) - Number(!!a.self));
-  // ADR 0142: one section per project team the caller may use, main first, under "Me (Manager)".
-  const sections = data?.groups ? teamSections(data.groups, members, data.self) : [{ key: 'all', heading: null, members }];
+  // ADR 0074: "Me (Manager)" stays on top, in its own row above the team cards.
+  const self = data?.self ?? data?.members.find((m) => m.self) ?? null;
+  const cards = assignCards(data);
+  const everyone = [...(self ? [self] : []), ...cards.flatMap((c) => c.members)];
+  const byId = new Map(everyone.map((m) => [m.id, m]));
+  // Only the caller's own people are ticked and sent. The server keeps everyone else, so they show as text only.
+  const ticked = changed ?? assigneesOf(data).map((p) => p.id).filter((x) => byId.has(x));
+  const chosen = ticked.flatMap((x) => byId.get(x) ?? []);
+  const others = assigneesOf(data).filter((p) => !byId.has(p.id)).map((p) => p.name).join(', ');
+  // The server does not say which of several teams a person is in, so names go under a card only when there is one.
+  const oneLocked = cards.filter((c) => c.locked).length === 1;
+  const n = ticked.length;
+
+  const toggle = (userId: string, on: boolean) => {
+    setError(null);
+    setChanged(on ? (ticked.includes(userId) ? ticked : [...ticked, userId]) : ticked.filter((x) => x !== userId));
+  };
 
   const assign = useMutation({
-    mutationFn: (assigneeId: string) => {
+    mutationFn: (assigneeIds: string[]) => {
       const internalDeadlineAt = fromDayInput(dayValue);
       return client.request<{ message?: string }>(`/work/orders/${order.orderId}/assign`, {
         method: 'POST',
-        body: { assigneeId, priority: priorityValue, ...(internalDeadlineAt ? { internalDeadlineAt } : {}) },
+        body: { assigneeIds, priority: priorityValue, ...(internalDeadlineAt ? { internalDeadlineAt } : {}) },
       });
     },
-    onSuccess: (res, assigneeId) => {
+    onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: OPS_DESK_KEY });
       void qc.invalidateQueries({ queryKey: ['ops', 'assign-list'] });
-      onDone(res?.message ?? `Assigned to ${members.find((m) => m.id === assigneeId)?.name ?? 'them'}.`);
+      onDone(res?.message ?? (chosen.length === 1 ? `Assigned to ${chipName(chosen[0])}.` : `Assigned to ${chosen.length} members.`));
       onClose();
     },
     onError: (e) => setError(deskError(e)),
   });
 
   const id = `assign-${order.orderId}`;
+  const title = reassign ? 'Reassign' : 'Assign';
+  const rowClass = 'flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm text-ink has-[:checked]:bg-mint';
+  const box = 'h-4 w-4 shrink-0 accent-[var(--brand)]';
   return (
-    <Dialog title={reassign ? 'Reassign' : 'Assign'} subtitle={order.title} onClose={onClose}>
+    <Dialog title={title} subtitle={order.title} onClose={onClose}>
       {list.isError ? (
         <ErrorLine text={list.error && deskError(list.error) !== TEXT.unexpected ? deskError(list.error) : TEXT.loadFailed} />
       ) : !data ? (
@@ -98,55 +126,72 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!userId) return setError(DESK_TEXT.pickPerson);
+            if (n === 0) return setError(DESK_TEXT.pickPerson);
             setError(null);
-            assign.mutate(userId);
+            assign.mutate(ticked);
           }}
         >
           {data.suggestion && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mb-3"
-              onClick={() => {
-                setError(null);
-                setUserId(data.suggestion!.userId);
-              }}
-            >
+            <Button type="button" variant="outline" size="sm" className="mb-3" onClick={() => toggle(data.suggestion!.userId, true)}>
               {data.suggestion.label}
             </Button>
           )}
-          {members.length === 0 ? (
+          {everyone.length === 0 && cards.length === 0 ? (
             <p className="text-sm text-ink-2">This team has no members yet.</p>
           ) : (
-            <ul aria-label="Team members" className="max-h-[40dvh] divide-y divide-line overflow-y-auto rounded-lg border border-line">
-              {sections.flatMap((sec) => [
-                sec.heading ? (
-                  <li key={`team-${sec.key}`} role="presentation" className="bg-surface-2 px-3 pt-2.5 pb-1 text-xs font-medium text-ink-2">
-                    {sec.heading}
-                  </li>
-                ) : null,
-                ...sec.members.map((m) => (
-                  <li key={m.id}>
-                    <label className={cn('flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm text-ink', m.id === userId && 'bg-brand-soft')}>
-                      <input
-                        type="radio"
-                        name={`${id}-member`}
-                        className="accent-brand"
-                        checked={m.id === userId}
-                        onChange={() => {
-                          setError(null);
-                          setUserId(m.id);
-                        }}
-                      />
-                      <span className={cn('min-w-0 flex-1 break-words', m.self && 'font-medium')}>{m.line || `${m.self ? 'Me (Manager)' : m.name} · ${m.activeOrders} active orders`}</span>
-                    </label>
-                  </li>
-                )),
-              ])}
-            </ul>
+            <div role="group" aria-label="Team members" className="flex max-h-[40dvh] flex-col gap-3 overflow-y-auto">
+              {self && (
+                <label className={cn(rowClass, 'shrink-0 rounded-[9px] border border-line font-medium has-[:checked]:border-leaf')}>
+                  <input type="checkbox" className={box} checked={ticked.includes(self.id)} onChange={(e) => toggle(self.id, e.target.checked)} />
+                  <span className="min-w-0 flex-1 break-words">{memberLine(self)}</span>
+                </label>
+              )}
+              {cards.map((c) => {
+                const k = c.members.filter((m) => ticked.includes(m.id)).length;
+                const headId = `${id}-team-${c.key}`;
+                if (c.locked) return <LockedTeamCard key={c.key} name={c.name} members={oneLocked ? others : undefined} />;
+                return (
+                  <div key={c.key} role="group" aria-labelledby={headId} className="shrink-0 overflow-hidden rounded-[9px] border border-line">
+                    <div className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-3 py-2.5">
+                      <span id={headId} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink">
+                        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-leaf" />
+                        <span className="min-w-0 break-words">{c.name}</span>
+                      </span>
+                      <span className="f-small shrink-0">{k ? `${k} selected` : `${c.members.length} ${c.members.length === 1 ? 'member' : 'members'}`}</span>
+                    </div>
+                    <ul className="divide-y divide-line">
+                      {c.members.map((m) => (
+                        <li key={m.id}>
+                          <label className={rowClass}>
+                            <input type="checkbox" className={box} checked={ticked.includes(m.id)} onChange={(e) => toggle(m.id, e.target.checked)} />
+                            <span className="min-w-0 flex-1 break-words">{memberLine(m)}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
           )}
+          {others && !oneLocked && <p className="mt-2 text-sm break-words text-ink-2">Other members: {others}</p>}
+          <div aria-live="polite" className="mt-3 flex min-h-7 flex-wrap items-center gap-2 text-xs text-ink-2">
+            {n === 0 ? (
+              'Tick one or more members'
+            ) : (
+              <>
+                <span>{n} selected:</span>
+                {chosen.map((m) => (
+                  <span key={m.id} className="inline-flex h-10 items-center rounded-full bg-mint pl-3 font-medium text-pine">
+                    {chipName(m)}
+                    <button type="button" aria-label={`Remove ${chipName(m)}`} className="grid h-10 w-10 place-items-center rounded-full text-sm" onClick={() => toggle(m.id, false)}>
+                      <X aria-hidden className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={`${id}-priority`} className="text-sm font-medium">
@@ -165,7 +210,14 @@ export function AssignDialog({ noPastDate = false, order, reassign = false, clie
           <p className="mt-1.5 text-sm text-ink-2">{passed ? 'The KAM deadline has passed, so today is filled in.' : DESK_TEXT.deadlineHint}</p>
           {reassign && <p className="mt-3 text-sm text-ink-2">{DESK_TEXT.reassignNote}</p>}
           <ErrorLine text={error} />
-          <Buttons onClose={onClose} label={reassign ? 'Reassign' : 'Assign'} busy={assign.isPending} />
+          <div className="mt-5 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={n === 0 || assign.isPending}>
+              {n > 1 ? `Assign ${n} members` : title}
+            </Button>
+          </div>
         </form>
       )}
     </Dialog>
