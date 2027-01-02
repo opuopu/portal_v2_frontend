@@ -15,7 +15,7 @@ import { MIN_TEXT, MIN_WORDS, wordCount, type Item, type MeetingPerson, type Pos
 import { ReplyingBar } from '@/components/work/reply';
 import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { announceSent, keepDraft, leftAfterSend, recallDraft, setInFlight, useInFlight, useSent } from '@/lib/unsent';
-import { MentionButton, MentionList, MentionNamed, useMentionPicker } from '@/components/work/mentions';
+import { MentionButton, MentionList, MentionOverlay, useMentionPicker } from '@/components/work/mentions';
 import { OrderFileList } from './order-files';
 import { CLEAN, findRestricted, refusedWords, segments, type Restricted } from './restricted';
 
@@ -396,6 +396,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
             <AttachButton onAdd={add} />
             <MentionButton picker={mention} />
           </div>
+          <div className="relative min-w-0 flex-1">
           <textarea
             ref={area}
             rows={4}
@@ -408,17 +409,17 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
               mention.onKeyDown(e);
             }}
             onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
-            aria-expanded={mention.open}
             aria-controls={mention.open ? 'mention-list' : undefined}
             aria-label={type === 'MESSAGE' ? 'Message' : `${label(type)} text`}
             placeholder={PLACEHOLDER[type] ?? `Write to ${other}`}
-            className={cn(AREA, 'field-sizing-content max-h-64 min-h-[112px] flex-1')}
+            className={cn(AREA, 'field-sizing-content block max-h-64 min-h-[112px]')}
           />
+          <MentionOverlay text={text} names={mention.names} area={area} pad="px-3 py-2 text-[15px] leading-normal" />
+          </div>
           <Button type="button" disabled={!canSend} onClick={() => void send()}>
             {sending ? 'Sending…' : 'Send'}
           </Button>
         </div>
-        <MentionNamed picker={mention} />
         <Attached files={attached} onRemove={(i) => setAttached((l) => l.filter((_, j) => j !== i))} />
         {words > 0 && words < MIN_WORDS && <p className="mt-1.5 text-[13px] text-ink-2">Write at least 1 word.</p>}
         {error && (

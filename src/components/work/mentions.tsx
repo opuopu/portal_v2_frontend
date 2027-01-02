@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { LinkifiedText } from '@/components/ui/linkified-text';
 import { avatarTint, initialsOf } from '@/components/ui/display';
 import { useSession } from '@/lib/auth/session';
@@ -9,10 +9,11 @@ import {
   ALL_ID,
   ROLE_LABEL,
   activeQuery,
+  backspaceMention,
+  mentionRanges,
   filterPeople,
   insertMention,
   namedIn,
-  namedInEdit,
   splitMentions,
   toTokens,
   useMentionPeople,
@@ -97,7 +98,13 @@ export function useMentionPicker({
   };
 
   /** True when the key was the picker's. */
+  const names = [...people.map((p) => p.name), ...(canAll ? ['all'] : [])];
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    // Also while the list is open: "@Name" typed or backed into is still a query, and must go in one step.
+    if (onMentionBackspace(e, names, setText)) {
+      setAt(null);
+      return true;
+    }
     if (!open) return false;
     const n = rows.length;
     if (e.key === 'ArrowDown') setActive((a) => (a + 1) % n);
@@ -137,6 +144,7 @@ export function useMentionPicker({
     onKeyDown,
     start,
     named,
+    names,
     toSend: (value: string) => (projectId ? toTokens(value, people, canAll) : value),
   };
 }
@@ -194,35 +202,69 @@ export function MentionButton({ picker }: { picker: MentionPicker }) {
   );
 }
 
-/** The people the text names, as pills under the box. */
-export function MentionNamed({ picker }: { picker: MentionPicker }) {
-  if (!picker.named.length) return null;
+/**
+ * Drawn over a message box: every "@Name" as the bold chip, everything else see-through, so the textarea and all it
+ * does stay as they are. The chip's background also hides the spell-check line under a name. `pad` must match the
+ * textarea's padding and font classes. A text stroke makes it bold without changing the width, so the caret stays put.
+ */
+export function MentionOverlay({ text, names, area, pad }: { text: string; names: string[]; area: RefObject<HTMLTextAreaElement | null>; pad: string }) {
+  const [top, setTop] = useState(0);
+  // The textarea's scrollbar narrows its lines; the overlay must wrap at the same width.
+  const [bar, setBar] = useState(0);
+  const sync = useCallback(() => {
+    const el = area.current;
+    if (!el) return;
+    const s = getComputedStyle(el);
+    setTop(el.scrollTop);
+    setBar(Math.max(0, el.offsetWidth - el.clientWidth - (parseFloat(s.borderLeftWidth) || 0) - (parseFloat(s.borderRightWidth) || 0)));
+  }, [area]);
+  useEffect(sync, [sync, text]);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      el.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [area, sync]);
+  const ranges = mentionRanges(text, names);
+  if (!ranges.length) return null;
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (const [a, b] of ranges) {
+    if (a > from) parts.push(text.slice(from, a));
+    parts.push(
+      <span key={a} data-mention-chip className={BOX_CHIP}>
+        {text.slice(a, b)}
+      </span>,
+    );
+    from = b;
+  }
+  parts.push(`${text.slice(from)}\u200b`);
   return (
-    <p aria-label="Mentioned" className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-2">
-      Mentioning
-      {picker.named.map((n) => (
-        <span key={n.id} className={PILL}>
-          @{n.name}
-        </span>
-      ))}
-    </p>
+    <div aria-hidden data-mention-overlay className={cn('pointer-events-none absolute inset-0 overflow-hidden rounded-lg border border-transparent whitespace-pre-wrap text-transparent [overflow-wrap:break-word]', pad, PHONE_TEXT)} style={{ right: bar }}>
+      <div style={{ transform: `translateY(${-top}px)` }}>{parts}</div>
+    </div>
   );
 }
 
-/** The mentions an edit box names, as the same green pills as in the message box. */
-export function EditMentions({ text, mentions }: { text: string; mentions?: ItemMention[] }) {
-  const named = namedInEdit(text, mentions);
-  if (!named.length) return null;
-  return (
-    <p aria-label="Mentioned" className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-2">
-      Mentioning
-      {named.map((n) => (
-        <span key={n.id} data-mention={n.id} className={PILL}>
-          @{n.name}
-        </span>
-      ))}
-    </p>
-  );
+// globals.css makes phone textareas 16px, so the overlay must be too.
+const PHONE_TEXT = 'max-[861px]:text-[16px]';
+const BOX_CHIP = 'rounded-[4px] bg-[var(--mention-pill)] text-[var(--mention-pill-ink)] shadow-[0_0_0_2px_var(--mention-pill)] [-webkit-text-stroke:0.4px_currentColor]';
+
+/** Backspace at the end of or inside a mention takes the whole "@Name". True when it did. */
+export function onMentionBackspace(e: KeyboardEvent<HTMLTextAreaElement>, names: string[], setText: (t: string) => void): boolean {
+  if (e.key !== 'Backspace' || e.altKey || e.ctrlKey || e.metaKey) return false;
+  const el = e.currentTarget;
+  if (el.selectionStart !== el.selectionEnd) return false;
+  const next = backspaceMention(el.value, el.selectionStart, names);
+  if (!next) return false;
+  e.preventDefault();
+  setText(next.text);
+  requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
+  return true;
 }
 
 /** The signed-in user, or null outside the session provider (tests, previews). */

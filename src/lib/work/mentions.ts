@@ -145,10 +145,23 @@ export function fromEditText(text: string, mentions: ItemMention[] = [], hadAll 
   return toTokens(text, mentions, hadAll || /<@all>/.test(text));
 }
 
-/** The mentions an edit box still names, for the pills under it. */
-export function namedInEdit(text: string, mentions: ItemMention[] = []): { id: string; name: string }[] {
-  const ids = new Set([...fromEditText(text, mentions, true).matchAll(TOKEN_RE)].map((m) => m[1]));
-  const out = mentions.filter((m) => ids.has(m.id)).map((m) => ({ id: m.id, name: m.name }));
-  if (ids.has(ALL_ID)) out.push({ id: ALL_ID, name: 'all' });
-  return out;
+/** Where the names (and "all") appear as "@Name" in a box's text, as [start, end) ranges. Longer names first. */
+export function mentionRanges(text: string, names: string[]): [number, number][] {
+  const list = [...new Set(names.filter((n) => n.trim()))].sort((a, b) => b.length - a.length);
+  const out: [number, number][] = [];
+  for (const name of list) {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const m of text.matchAll(new RegExp(`(^|[^\\w<])@${esc}(?![\\w])`, 'g'))) {
+      const start = m.index + m[1].length;
+      const end = start + name.length + 1;
+      if (!out.some(([a, b]) => start < b && end > a)) out.push([start, end]);
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** Backspace at the end of (or inside) a mention: the text without the whole "@Name", and the caret. */
+export function backspaceMention(text: string, caret: number, names: string[]): { text: string; caret: number } | null {
+  const hit = mentionRanges(text, names).find(([a, b]) => caret > a && caret <= b);
+  return hit ? { text: text.slice(0, hit[0]) + text.slice(hit[1]), caret: hit[0] } : null;
 }
