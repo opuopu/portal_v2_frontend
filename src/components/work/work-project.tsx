@@ -1,5 +1,7 @@
 'use client';
 
+import { fromEditText, plainMentions, toEditText } from '@/lib/work/mentions';
+import { EditMentions } from './mentions';
 import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -375,7 +377,7 @@ export function ProjectPane({
       void (async () => {
         if (copied) {
           try {
-            await navigator.clipboard.writeText(item.body);
+            await navigator.clipboard.writeText(plainMentions(item.body, item.mentions));
           } catch {
             // The status still moves; the person can copy by hand.
           }
@@ -403,7 +405,7 @@ export function ProjectPane({
     },
     // ADR 0079: Delete asks first; it also closes the tickets the message opened.
     onCancel: (item) => setDeleting(item),
-    onEdit: (item) => setEditing({ item, text: item.body, progress: typeof item.progress === 'number' ? item.progress : 0, saving: false, error: null }),
+    onEdit: (item) => setEditing({ item, text: toEditText(item.body, item.mentions), progress: typeof item.progress === 'number' ? item.progress : 0, saving: false, error: null }),
   };
 
   // T-326: the header, the list and the badge read one ticket count; anything that may change it asks them again.
@@ -419,7 +421,7 @@ export function ProjectPane({
     if (!editing || editing.saving) return;
     setEditing({ ...editing, saving: true, error: null });
     try {
-      apply(await post<ProjectView>(`/work/items/${editing.item.id}/edit`, { body: editing.text.trim(), progress: editing.progress }));
+      apply(await post<ProjectView>(`/work/items/${editing.item.id}/edit`, { body: fromEditText(editing.text.trim(), editing.item.mentions, /<@all>/.test(editing.item.body)), progress: editing.progress }));
       setEditing(null);
       notify({ text: editing.item.kind === 'DAILY_LOG' ? 'Daily log updated' : 'Message updated' });
       void qc.invalidateQueries({ queryKey: WORK_STAGE_KEY });
@@ -918,6 +920,7 @@ export function ProjectPane({
             onChange={(e) => setEditing((cur) => (cur ? { ...cur, text: e.target.value } : cur))}
             className="w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
           />
+          <EditMentions text={editing.text} mentions={editing.item.mentions} />
           {editing.error && (
             <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
               {editing.error}

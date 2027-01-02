@@ -23,6 +23,8 @@ export function describeNotification(n: Pick<AppNotification, 'type' | 'payload'
       return `${text(p, 'createdBy') || 'Someone'} added an update for ${text(p, 'clientName')} on ${text(p, 'profileName')}`;
     case 'UPDATE_WAITING':
       return `${text(p, 'clientName')} is waiting on you`;
+    case 'ORDER_MENTION':
+      return `${text(p, 'senderName') || 'Someone'} mentioned you: ${text(p, 'body').replace(/<@all>/g, '@all').replace(/<@[A-Za-z0-9_-]+>/g, '@someone')}`;
     case 'CHAT_MENTION':
       return `${text(p, 'senderName') || 'Someone'} mentioned you: ${text(p, 'preview')}`;
     case 'COMPLAINT_CREATED':

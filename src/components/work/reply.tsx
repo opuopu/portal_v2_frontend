@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { Item } from '@/lib/work/v2';
+import { plainMentions } from '@/lib/work/mentions';
 
 // ADR 0153: Reply in order and message threads. The ⋯ menu of a message starts it; the message shows above the box;
 // the sent reply shows a quote that scrolls to the original and lights it up briefly.
@@ -34,7 +35,7 @@ export function ReplyQuote({ quote }: { quote: NonNullable<Item['replyTo']> }) {
       className="mb-1.5 block w-full rounded-md border-l-[3px] border-primary bg-ink/5 px-2.5 py-1.5 text-left hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
     >
       <span className="block text-[13px] font-semibold text-primary">{quote.author}</span>
-      <span className="line-clamp-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{quote.body ?? NOT_THERE}</span>
+      <span className="line-clamp-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{quote.body === null ? NOT_THERE : plainMentions(quote.body)}</span>
     </button>
   );
 }
@@ -50,7 +51,7 @@ export function ReplyingBar({ item, onCancel }: { item: Item; onCancel: () => vo
     <div data-replying className="mb-2 flex items-start gap-2 rounded-md border-l-[3px] border-primary bg-wash px-3 py-1.5">
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold text-primary">Replying to {item.createdBy.fullName}</p>
-        <p className="truncate text-[13px] text-ink-2">{item.body || 'A message with files'}</p>
+        <p className="truncate text-[13px] text-ink-2">{plainMentions(item.body, item.mentions) || 'A message with files'}</p>
       </div>
       <button type="button" aria-label="Cancel reply" onClick={onCancel} className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink">
         <X aria-hidden className="h-4 w-4" />

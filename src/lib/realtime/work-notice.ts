@@ -1,4 +1,5 @@
 import type { AppNotification } from './notifications';
+import { chatPath } from '@/lib/flow/old-links';
 
 // ADR 0037: what a live notification links to, whether it may pop up, and the in-page signal that tells an
 // open project to fetch its news (merged into the history live) and the list to count changed projects.
@@ -15,6 +16,10 @@ export function noticeHref(n: Pick<AppNotification, 'type' | 'payload'>): string
     const client = str(p, 'clientId');
     if (!client) return '/direct-clients/chats';
     return n.type === 'dc.unassigned_client' ? `/direct-clients/clients/${client}` : `/direct-clients/chats?client=${client}`;
+  }
+  if (n.type === 'ORDER_MENTION') {
+    const project = str(p, 'projectId');
+    return project ? chatPath(project, { order: str(p, 'orderId') ?? undefined, item: str(p, 'itemId') ?? undefined }) : '/messages';
   }
   if (n.type === 'CHAT_MENTION') {
     const c = str(p, 'conversationId');

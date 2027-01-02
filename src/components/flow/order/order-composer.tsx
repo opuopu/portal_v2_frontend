@@ -15,6 +15,7 @@ import { MIN_TEXT, MIN_WORDS, wordCount, type Item, type MeetingPerson, type Pos
 import { ReplyingBar } from '@/components/work/reply';
 import { MAX_UPLOAD_TEXT, UPLOAD_ACCEPT } from '@/lib/files/prepare';
 import { announceSent, keepDraft, leftAfterSend, recallDraft, setInFlight, useInFlight, useSent } from '@/lib/unsent';
+import { MentionButton, MentionList, MentionNamed, useMentionPicker } from '@/components/work/mentions';
 import { OrderFileList } from './order-files';
 import { CLEAN, findRestricted, refusedWords, segments, type Restricted } from './restricted';
 
@@ -182,6 +183,8 @@ export type ComposerProps = {
   /** The Operation Manager of the order's team also raises issues, as Sales does. */
   issue?: boolean;
   orderId: string;
+  /** The order's project: turns on @mentions. */
+  projectId?: string;
   client: string;
   /** Never read as a phone number. */
   orderNumbers: string[];
@@ -200,7 +203,7 @@ export type ComposerProps = {
   onCancelReply?: () => void;
 };
 
-export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople, replyTo = null, onCancelReply }: ComposerProps) {
+export function OrderComposer({ side, lead, bdt = false, admin = false, issue = false, orderId, projectId, client, orderNumbers, phrases, busy, files, seed, onQuick, onSend, onIssue, loadPeople, replyTo = null, onCancelReply }: ComposerProps) {
   const [unsent] = useState(() => recallDraft<Unsent>(unsentKey(orderId)));
   const [type, setType] = useState<PickerType>(seed && !forClient(seed.type) ? seed.type : 'MESSAGE');
   const [text, setText] = useState(() => {
@@ -224,6 +227,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
   });
   const keep = (t: ForClient, change: (c: ClientText) => ClientText) => setKept((k) => ({ ...k, [t]: change(k[t]) }));
   const area = useRef<HTMLTextAreaElement>(null);
+  const mention = useMentionPicker({ projectId, orderId, text, setText, area });
   // ADR 0153: Reply puts the cursor in the box (the person just chose Reply).
   const replyId = replyTo?.id ?? null;
   useEffect(() => {
@@ -327,7 +331,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
     try {
       await onSend({
         ...postKind(type),
-        body: text.trim(),
+        body: mention.toSend(text.trim()),
         readyToShare: false,
         attachments: await uploadAll(attached),
         ...(type === 'DAILY_LOG' ? { progress } : {}),
@@ -386,13 +390,26 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
         </div>
         {type === 'DAILY_LOG' && <ProgressSlider value={progress} onChange={setProgress} />}
         {type === 'MEETING' && <MeetingFields value={meeting} onChange={setMeeting} people={people} />}
-        <div className="flex items-end gap-2">
-          <AttachButton onAdd={add} />
+        <div className="relative flex items-end gap-2">
+          <MentionList picker={mention} />
+          <div className="flex shrink-0 flex-col">
+            <AttachButton onAdd={add} />
+            <MentionButton picker={mention} />
+          </div>
           <textarea
             ref={area}
             rows={4}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              mention.track(e.target.value, e.target.selectionStart);
+            }}
+            onKeyDown={(e) => {
+              mention.onKeyDown(e);
+            }}
+            onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
+            aria-expanded={mention.open}
+            aria-controls={mention.open ? 'mention-list' : undefined}
             aria-label={type === 'MESSAGE' ? 'Message' : `${label(type)} text`}
             placeholder={PLACEHOLDER[type] ?? `Write to ${other}`}
             className={cn(AREA, 'field-sizing-content max-h-64 min-h-[112px] flex-1')}
@@ -401,6 +418,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
             {sending ? 'Sending…' : 'Send'}
           </Button>
         </div>
+        <MentionNamed picker={mention} />
         <Attached files={attached} onRemove={(i) => setAttached((l) => l.filter((_, j) => j !== i))} />
         {words > 0 && words < MIN_WORDS && <p className="mt-1.5 text-[13px] text-ink-2">Write at least 1 word.</p>}
         {error && (

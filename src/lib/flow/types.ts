@@ -66,13 +66,15 @@ export type ConversationRow = {
   /** ADR 0104: an order BDT added. */
   bdt?: boolean;
   unread: number;
+  /** Unread messages that @mention me. */
+  unreadMentions?: number;
   /** Null while nobody has written on the project. */
   last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string } | null;
 };
 /** ADR 0156: a chat the person pinned, as the list shows it. */
 export type PinnedRow = ConversationRow & { pinnedAt: string };
 /** `unread` counts messages over every project; `archivedUnread` those of them in archived ones. */
-export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number; /** Running BDT orders the person sees, and their unread messages. */ bdt?: number; bdtUnread?: number };
+export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number; /** Unread @mentions of me. */ unreadMentions?: number; /** Running BDT orders the person sees, and their unread messages. */ bdt?: number; bdtUnread?: number };
 export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Partial<Record<OrdersTab, number>> };
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };

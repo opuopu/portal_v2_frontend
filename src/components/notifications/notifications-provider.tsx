@@ -21,7 +21,7 @@ import { safeDeepLink } from '@/lib/notifications/deep-link';
 import { catchUpLists, insertLive, isSystemNotice } from '@/lib/notifications/live';
 import { useMutedProjects } from '@/lib/notifications/mute';
 import { createDebouncedRefetch, createSeenEvents } from '@/lib/notifications/throttle';
-import { addCard, cardFromNotice, createSoundGate, POP_MS, type PopCard } from '@/lib/notifications/popup';
+import { addCard, cardFromNotice, createSoundGate, ORDER_MENTION, POP_MS, type PopCard } from '@/lib/notifications/popup';
 import { PopupStack } from './popup-stack';
 import { invalidateFlow } from '@/lib/flow/keys';
 import { emitAiResult } from '@/lib/ai/ai';
@@ -252,15 +252,17 @@ export function NotificationsProvider({
       // ADR 0043: a muted project still counts (above) but makes no toast, sound or browser notification.
       // ADR 0053: a stale (late) event only refreshes counts and lists.
       // T-281/T-282: a silent row (silentFor names me) also counts but makes no toast, sound or browser notification.
-      if (n.muted || n.stale || isSilentFor(n.payload, meId.current)) return;
+      // A mention comes even when the chat is muted; it is never grouped with other messages.
+      const mention = n.type === ORDER_MENTION;
+      if ((n.muted && !mention) || n.stale || isSilentFor(n.payload, meId.current)) return;
       // ADR 0037: several notifications for one project inside ten seconds read as one.
       const projectId = noticeProject(n);
-      const count = projectId ? grouper(projectId, Date.now()) : 1;
+      const count = projectId && !mention ? grouper(projectId, Date.now()) : 1;
       const name = projectNameOf(n.payload);
       const grouped = count > 1 && !!projectId && !!name;
       const line = grouped ? groupedText(count, name as string) : describeNotification(n);
       const href = grouped ? `/messages?project=${projectId}` : noticeHref(n);
-      notify(cardFromNotice(n, { key: 0, href, count: grouped ? count : 1, group: projectId ? `p:${projectId}` : undefined, showText: showText.current }));
+      notify(cardFromNotice(n, { key: 0, href, count: grouped ? count : 1, group: projectId && !mention ? `p:${projectId}` : undefined, showText: showText.current }));
       // ADR 0043: quick updates and label changes (popup: false) make no sound. Grouped messages play once.
       if (count === 1 && soundOn.current && isPopup(n) && soundGate(Date.now())) sound();
       // In the background: a browser notification, never for quick updates or status changes.
