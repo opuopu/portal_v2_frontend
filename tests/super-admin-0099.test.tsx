@@ -163,7 +163,7 @@ describe('Operation Desk', () => {
     expect(await screen.findByText('client-1')).toBeTruthy();
     expect(screen.queryByText('client-21')).toBeNull();
     // The team comes first, and the profile is not said twice.
-    expect((await screen.findAllByText('Code Crafters · App'))).toHaveLength(20);
+    expect(await screen.findAllByText((_, el) => el?.tagName === 'P' && !!el.textContent?.startsWith('Code Crafters · App'))).toHaveLength(20);
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('client-21')).toBeTruthy();
     expect(calls.some((c) => c.path === '/work/ops-desk?opsTeamIds=cc')).toBe(true);
