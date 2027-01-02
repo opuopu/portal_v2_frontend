@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,8 +14,8 @@ export interface MenuItem {
 
 /**
  * The row actions menu for tables. Popover shadow; Escape, an outside click, a scroll or a resize close it.
- * The list is drawn in a portal at a fixed spot under the button (above it near the bottom of the window), so a
- * table's scroll box never clips it, and each item stays on one line.
+ * The list is drawn in a portal at a fixed spot by the button, so a table's scroll box never clips it. It always
+ * stays fully inside the window, and a long item wraps inside it.
  */
 export function RowMenu({
   items,
@@ -30,7 +30,7 @@ export function RowMenu({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState<{ top: number; left?: number; right?: number; up: boolean } | null>(null);
+  const [at, setAt] = useState<{ top: number; left: number; up: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,16 +54,26 @@ export function RowMenu({
   }, [open]);
   const toggle = () => {
     if (open) return setOpen(false);
-    const r = box.current?.getBoundingClientRect();
-    if (r) {
-      // About 40px a row plus padding: open upward when that would not fit below.
-      const need = items.length * 40 + 16;
-      const up = r.bottom + need > window.innerHeight && r.top > need;
-      const top = up ? r.top - 4 : r.bottom + 4;
-      setAt(text ? { top, left: r.left, up } : { top, right: window.innerWidth - r.right, up });
-    }
+    setAt(null);
     setOpen(true);
   };
+  // The list is first drawn hidden at the window's corner to measure it, then placed so all of it stays on screen:
+  // under the button (above it when there is no room below), from the button's left edge for a text button, and
+  // to the left of the button when it would pass the right edge.
+  useLayoutEffect(() => {
+    if (!open || !list.current || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    const m = list.current.getBoundingClientRect();
+    const gap = 8;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let left = text ? r.left : r.right - m.width;
+    if (left + m.width > w - gap) left = r.right - m.width;
+    left = Math.max(gap, Math.min(left, w - gap - m.width));
+    const up = r.bottom + 4 + m.height > h - gap && r.top - 4 - m.height >= gap;
+    const top = up ? r.top - 4 : Math.max(gap, Math.min(r.bottom + 4, h - gap - m.height));
+    setAt({ top, left, up });
+  }, [open, text]);
   return (
     <div ref={box} className="relative inline-block">
       {text ? (
@@ -90,8 +100,8 @@ export function RowMenu({
             role="menu"
             // A portal still bubbles React events to the row: keep a click here from also opening the row.
             onClick={(e) => e.stopPropagation()}
-            style={at ? { position: 'fixed', top: at.top, left: at.left, right: at.right, transform: at.up ? 'translateY(-100%)' : undefined } : undefined}
-            className={cn('z-50 min-w-44 rounded-lg bg-paper p-1.5 shadow-md', !at && 'absolute top-full right-0 mt-1')}
+            style={at ? { position: 'fixed', top: at.top, left: at.left, transform: at.up ? 'translateY(-100%)' : undefined } : { position: 'fixed', top: 0, left: 0, visibility: 'hidden' }}
+            className="z-50 min-w-44 max-w-[min(20rem,calc(100vw-16px))] rounded-lg bg-paper p-1.5 shadow-md"
           >
             {items.map((it) => (
               <button
@@ -103,7 +113,7 @@ export function RowMenu({
                   it.onSelect();
                 }}
                 className={cn(
-                  'flex h-10 w-full items-center rounded-md px-3 text-left text-sm whitespace-nowrap hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none',
+                  'flex min-h-10 w-full items-center rounded-md px-3 py-2 text-left text-sm break-words hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none',
                   it.danger ? 'text-chip-danger-ink' : 'text-ink',
                 )}
               >
