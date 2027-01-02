@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Bell, CheckCheck, MessageCircle, Ticket, Users, X } from 'lucide-react';
+import { AlertTriangle, AtSign, Bell, CheckCheck, MessageCircle, Ticket, Users, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { initialsOf, avatarTint } from '@/components/ui/display';
 import { dcKeys, sendMessage as sendDcMessage } from '@/lib/direct-clients/chat-api';
@@ -12,11 +12,13 @@ import type { DcChatHeader } from '@/lib/direct-clients/types';
 import { markReadLocally } from '@/lib/notifications/live';
 import { POP_MS, timeAgo, visibleCards, type PopCard, type PopKind, type ReplyTarget } from '@/lib/notifications/popup';
 import { readPath } from '@/lib/realtime/notifications';
+import { useSession } from '@/lib/auth/session';
 import { cn } from '@/lib/utils';
 
 // The on-screen notification: bottom right, newest at the bottom, at most three cards and a "more" line.
 
 const STRIP: Record<PopKind, string> = {
+  mention: 'border-l-[var(--pop-mention)]',
   message: 'border-l-[var(--pop-message)]',
   whatsapp: 'border-l-[var(--pop-wa)]',
   ticket: 'border-l-[var(--pop-ticket)]',
@@ -26,6 +28,7 @@ const STRIP: Record<PopKind, string> = {
   other: 'border-l-[var(--pop-other)]',
 };
 const LINE2: Record<PopKind, string> = {
+  mention: 'text-[var(--pop-mention)]',
   message: 'text-[var(--pop-message-text)]',
   whatsapp: 'text-[var(--pop-wa-text)]',
   ticket: 'text-[var(--pop-ticket-text)]',
@@ -35,6 +38,7 @@ const LINE2: Record<PopKind, string> = {
   other: 'text-[var(--pop-other-text)]',
 };
 const BAR: Record<PopKind, string> = {
+  mention: 'bg-[var(--pop-mention)]',
   message: 'bg-[var(--pop-message)]',
   whatsapp: 'bg-[var(--pop-wa)]',
   ticket: 'bg-[var(--pop-ticket)]',
@@ -44,6 +48,7 @@ const BAR: Record<PopKind, string> = {
   other: 'bg-[var(--pop-other)]',
 };
 const ICON_TINT: Record<PopKind, string> = {
+  mention: 'text-[var(--pop-mention)]',
   message: 'text-[var(--pop-message)]',
   whatsapp: 'text-[var(--pop-wa)]',
   ticket: 'text-[var(--pop-ticket-text)]',
@@ -52,8 +57,8 @@ const ICON_TINT: Record<PopKind, string> = {
   team: 'text-[var(--pop-team)]',
   other: 'text-[var(--pop-other-text)]',
 };
-const ICON: Record<PopKind, typeof Bell> = { message: MessageCircle, whatsapp: MessageCircle, ticket: Ticket, issue: AlertTriangle, qc: CheckCheck, team: Users, other: Bell };
-const KIND_NAME: Record<PopKind, string> = { message: 'Message', whatsapp: 'WhatsApp client', ticket: 'Ticket', issue: 'Issue', qc: 'Ready for QC', team: 'Needs a team', other: 'Notification' };
+const ICON: Record<PopKind, typeof Bell> = { mention: AtSign, message: MessageCircle, whatsapp: MessageCircle, ticket: Ticket, issue: AlertTriangle, qc: CheckCheck, team: Users, other: Bell };
+const KIND_NAME: Record<PopKind, string> = { mention: 'Mention', message: 'Message', whatsapp: 'WhatsApp client', ticket: 'Ticket', issue: 'Issue', qc: 'Ready for QC', team: 'Needs a team', other: 'Notification' };
 
 /** Posts Reply through the same routes the chat composers use; the server keeps its own permission checks. */
 export async function sendReply(target: ReplyTarget, body: string): Promise<void> {
@@ -103,16 +108,17 @@ function Card({ card, now, onClose, onOpen }: { card: PopCard; now: number; onCl
   const paused = hover || replying;
   const remaining = useRef(POP_MS);
 
-  // Seven seconds; hovering or writing a reply pauses it.
+  // Seven seconds; hovering or writing a reply pauses it. A mention stays until closed.
+  const stays = card.kind === 'mention';
   useEffect(() => {
-    if (paused) return;
+    if (paused || stays) return;
     const started = Date.now();
     const t = setTimeout(onClose, remaining.current);
     return () => {
       clearTimeout(t);
       remaining.current = Math.max(0, remaining.current - (Date.now() - started));
     };
-  }, [paused, onClose]);
+  }, [paused, stays, onClose]);
 
   const markRead = async () => {
     const id = card.notificationId;
@@ -141,6 +147,7 @@ function Card({ card, now, onClose, onOpen }: { card: PopCard; now: number; onCl
     }
   };
 
+  if (stays) return <MentionCard card={card} now={now} onClose={onClose} onOpen={onOpen} />;
   const Icon = ICON[card.kind];
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const btn = 'inline-flex h-9 items-center rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink hover:bg-wash focus-visible:outline-2 focus-visible:outline-ring max-[599px]:h-10 max-[599px]:px-2.5';
@@ -252,6 +259,86 @@ function Card({ card, now, onClose, onOpen }: { card: PopCard; now: number; onCl
   );
 }
 
+/** Splits the text so "@<my name>" can be marked. */
+export function markOwnName(text: string, name: string | undefined): { text: string; own: boolean }[] {
+  const tag = name?.trim() ? `@${name.trim()}` : '';
+  if (!tag || !text.includes(tag)) return [{ text, own: false }];
+  const out: { text: string; own: boolean }[] = [];
+  text.split(tag).forEach((t, i) => {
+    if (i > 0) out.push({ text: tag, own: true });
+    if (t) out.push({ text: t, own: false });
+  });
+  return out;
+}
+
+/** The mention card: dark, an amber strip and @ badge, "mentioned you", and one Open button. It has no timer. */
+function MentionCard({ card, now, onClose, onOpen }: { card: PopCard; now: number; onClose: () => void; onOpen: (href: string) => void }) {
+  const user = useSafeUser();
+  return (
+    <div
+      role="group"
+      aria-label={`${card.name} mentioned you`}
+      data-kind="mention"
+      className="pop-card pop-in group relative overflow-hidden rounded-xl border-l-4 border-l-[var(--pop-mention)] bg-[var(--pop-mention-bg)] text-[var(--pop-mention-ink)] shadow-[var(--pop-shadow)]"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="flex gap-3 px-3.5 pt-3 pb-3.5">
+        <span className="relative h-10 w-10 shrink-0">
+          <span aria-hidden className={cn('flex h-10 w-10 items-center justify-center rounded-full font-display text-sm font-semibold', avatarTint(card.name))}>
+            {initialsOf(card.name.replace(/[^\p{L}\p{N}\s]/gu, ' '))}
+          </span>
+          <span aria-hidden className="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--pop-mention)] text-[11px] font-bold text-[var(--pop-mention-pill-ink)]">
+            @
+          </span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-1.5 pr-7 max-[599px]:pr-9">
+            <span className="truncate text-[15px] font-semibold">{card.name}</span>
+            <span className="shrink-0 text-xs text-[var(--pop-mention-muted)]">mentioned you</span>
+            <span className="ml-auto shrink-0 text-xs text-[var(--pop-mention-muted)]">{timeAgo(card.at, now)}</span>
+          </div>
+          {card.context && <p className="truncate text-[13px] font-medium text-[var(--pop-mention)]">{card.context}</p>}
+          <p className="mt-1 line-clamp-3 text-sm" data-testid="pop-text">
+            {markOwnName(card.text, user?.name).map((part, i) =>
+              part.own ? (
+                <mark key={i} className="rounded-md bg-[var(--pop-mention)] px-1 font-semibold text-[var(--pop-mention-pill-ink)]">
+                  {part.text}
+                </mark>
+              ) : (
+                <span key={i}>{part.text}</span>
+              ),
+            )}
+          </p>
+          <div className="mt-2.5 flex">
+            <Link
+              href={card.href}
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-[var(--primary-hover)] focus-visible:outline-2 focus-visible:outline-[var(--pop-mention)] max-[599px]:h-10"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpen(card.href);
+              }}
+            >
+              {card.openLabel}
+            </Link>
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="Close"
+        className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full text-[var(--pop-mention-muted)] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[var(--pop-mention)] max-[599px]:h-10 max-[599px]:w-10"
+        onClick={onClose}
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 const AVOID_SELECTOR = '[data-popup-avoid]';
 
 /** How far to lift the stack so it does not cover a composer's Send button at the bottom right. */
@@ -343,4 +430,13 @@ function CardSlot({ card, now, onClose, onOpen }: { card: PopCard; now: number; 
   }, [onClose]);
   const [close] = useState(() => () => closeRef.current(card.key));
   return <Card card={card} now={now} onClose={close} onOpen={onOpen} />;
+}
+
+/** The signed-in user, or null outside the session provider (tests, previews). */
+function useSafeUser() {
+  try {
+    return useSession().user ?? null;
+  } catch {
+    return null;
+  }
 }

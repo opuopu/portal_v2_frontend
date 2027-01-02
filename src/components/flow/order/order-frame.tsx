@@ -26,6 +26,7 @@ import type { OrdersView } from '@/lib/work/orders';
 import { setThreadArchived, type QuickPhrase } from '@/lib/work/ops-thread';
 import type { ProjectWorkStage } from '@/lib/work/sales-desk';
 import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2';
+import { plainMentions } from '@/lib/work/mentions';
 import { EditOrderDialog } from '../add-order';
 import { DeleteThread } from '../delete-thread';
 import { ChecklistEditor } from './checklist-editor';
@@ -117,7 +118,7 @@ export function OrderFrame(p: OrderFrameProps) {
       () => notify({ text: 'Copied' }),
       () => notify({ text: "Couldn't copy. Select the text and copy it.", error: true }),
     );
-  const copy = (item: Item) => (item.canSetStatus && item.status !== 'DONE' ? p.onCopyForClient(item) : copyText(item.body));
+  const copy = (item: Item) => (item.canSetStatus && item.status !== 'DONE' ? p.onCopyForClient(item) : copyText(plainMentions(item.body, item.mentions)));
 
   const slots: { itemId: string; node: ReactNode }[] = [];
   if (pending)
@@ -333,6 +334,7 @@ export function OrderFrame(p: OrderFrameProps) {
                 issue={managerIssue}
                 lead={!!stage?.canQc}
                 orderId={order.orderId}
+                projectId={projectId}
                 client={order.client}
                 orderNumbers={orderNumbers}
                 phrases={p.phrases}

@@ -14,6 +14,7 @@ import { useFlowRole } from '@/lib/flow/role';
 import type { ConversationRow, MessagesTab } from '@/lib/flow/types';
 import { cn } from '@/lib/utils';
 import { niceWhen } from '@/lib/when';
+import { plainMentions } from '@/lib/work/mentions';
 import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
 import { sayError } from './order/order-files';
@@ -105,8 +106,13 @@ function Conversation({ c, open, unreadOnly, pin, onMenu }: { c: ConversationRow
           {/* Room for the pin button, which shows on hover with a mouse and stays on a pinned chat. */}
           <span className={cn('flex items-center gap-2', pin && 'pointer-fine:group-focus-within:pr-9 pointer-fine:group-hover:pr-9', pinned && 'pointer-fine:pr-9')}>
             <span className={cn('min-w-0 flex-1 truncate text-sm', fresh ? 'text-ink' : 'text-ink-2')}>
-              {c.last ? `${c.last.mine ? 'You' : `${c.last.byName} (${c.bdt && c.last.side === 'OPERATION' ? 'BDT' : SIDE[c.last.side]})`}: ${c.last.text}` : 'No messages yet'}
+              {c.last ? `${c.last.mine ? 'You' : `${c.last.byName} (${c.bdt && c.last.side === 'OPERATION' ? 'BDT' : SIDE[c.last.side]})`}: ${plainMentions(c.last.text)}` : 'No messages yet'}
             </span>
+            {!!c.unreadMentions && (
+              <span aria-label="You were mentioned" title="You were mentioned" data-mention-badge className="flex h-[21px] w-[21px] shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-semibold text-primary-foreground">
+                @
+              </span>
+            )}
             {pinned && <Pin aria-hidden className="h-3.5 w-3.5 shrink-0 fill-current text-pine pointer-fine:hidden" />}
             {fresh && (
               <span aria-label={`${c.unread} unread`} className="min-w-[21px] shrink-0 rounded-full bg-amber px-1.5 py-px text-center text-[12px] font-semibold text-amber-ink">
@@ -208,6 +214,8 @@ export function MessagesPage() {
   const openId = params?.get('project') || null;
   // Only chats with unread messages; kept in the address (`?unread=1`) so a refresh keeps it.
   const unreadOnly = params?.get('unread') === '1';
+  // Only chats with an unread @mention of me (`?mentions=1`).
+  const mentionsOnly = params?.get('mentions') === '1';
   const [tab, setTab] = useState<MessagesTab>('all');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -241,13 +249,22 @@ export function MessagesPage() {
     setPage(1);
   };
 
+  const setMentionsOnly = (on: boolean) => {
+    const next = new URLSearchParams(params?.toString() ?? '');
+    if (on) next.set('mentions', '1');
+    else next.delete('mentions');
+    const qs = next.toString();
+    router.replace(qs ? `/messages?${qs}` : '/messages', { scroll: false });
+    setPage(1);
+  };
+
   // A new page starts at its top, not where the last page was scrolled to.
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [page]);
 
-  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), ...(unreadOnly ? { unread: '1' as const } : {}), page, limit: LIMIT });
+  const list = useConversations({ tab, q, ...(profileId ? { profileId } : {}), ...(unreadOnly ? { unread: '1' as const } : {}), ...(mentionsOnly ? { mentions: '1' as const } : {}), page, limit: LIMIT });
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
   const unread = meta?.unread ?? 0;
@@ -259,7 +276,7 @@ export function MessagesPage() {
   const [menuFor, setMenuFor] = useState<ConversationRow | null>(null);
   const pinned = pins.data ?? [];
   const pinIds = new Set(pinned.map((p) => p.projectId));
-  const sectioned = tab === 'all' && !q && !unreadOnly && !profileId;
+  const sectioned = tab === 'all' && !q && !unreadOnly && !mentionsOnly && !profileId;
   const showPinned = sectioned && page === 1 && pinned.length > 0;
   const rest = sectioned ? rows.filter((r) => !pinIds.has(r.projectId)) : rows;
   const togglePin = (projectId: string) => {
@@ -318,6 +335,18 @@ export function MessagesPage() {
             </button>
             <button
               type="button"
+              aria-pressed={mentionsOnly}
+              onClick={() => setMentionsOnly(!mentionsOnly)}
+              className={cn(FILTER_BTN, 'border', mentionsOnly ? 'border-primary bg-mint text-pine' : 'border-transparent text-ink-2 hover:bg-subtle hover:text-ink')}
+            >
+              <span aria-hidden className="font-semibold">
+                @
+              </span>
+              Mentions
+              {!!meta?.unreadMentions && <span>· {meta.unreadMentions}</span>}
+            </button>
+            <button
+              type="button"
               aria-pressed={inArchive}
               onClick={() => {
                 setTab(inArchive ? 'all' : 'archived');
@@ -350,7 +379,7 @@ export function MessagesPage() {
           ) : list.isError && !list.data ? (
             <PageError text="The messages could not be loaded." onRetry={() => void list.refetch()} />
           ) : rows.length === 0 && !showPinned ? (
-            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : unreadOnly ? 'No unread chats' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : unreadOnly ? 'You are all caught up.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
+            <EmptyState icon={MessageSquare} title={q || profileId ? 'No project found' : mentionsOnly ? 'No unread mentions' : unreadOnly ? 'No unread chats' : inArchive ? 'Nothing archived' : isBdt ? 'No running orders' : 'No projects yet'} text={q ? 'Try another client or order number.' : unreadOnly || mentionsOnly ? 'You are all caught up.' : inArchive ? 'Open a chat and choose Archive for me in the ⋯ menu.' : isBdt ? 'Add an order on the Orders page. Delivered ones are there too.' : undefined} />
           ) : showPinned ? (
             <>
               <SectionHead pinned title="Pinned" count={`${pinned.length} of ${MAX_PINS}`} />

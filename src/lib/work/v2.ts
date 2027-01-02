@@ -68,6 +68,8 @@ export type Item = {
   attachments: Attachment[];
   /** ADR 0153: the message this one replies to; `body` null when that message was deleted or is held for QC. */
   replyTo?: { id: string; author: string; body: string | null } | null;
+  /** The people its `<@id>` tokens name; `onOrder` false once they left the order. */
+  mentions?: { id: string; name: string; onOrder: boolean }[];
   mine: boolean;
   canSetStatus: boolean;
   canTakeOver: boolean;

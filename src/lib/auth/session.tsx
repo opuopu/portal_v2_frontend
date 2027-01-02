@@ -121,6 +121,11 @@ export function SessionProvider({ children, client = defaultApi }: { children: R
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
+/** The signed-in person, or null outside the session provider (a card or box shown on its own). */
+export function useSessionUser(): Session['user'] | null {
+  return useContext(SessionContext)?.user ?? null;
+}
+
 export function useSession(): Session {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error('useSession must be used inside SessionProvider');

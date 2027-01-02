@@ -1,10 +1,12 @@
 import type { AppNotification } from '@/lib/realtime/notifications';
 import { describeNotification } from '@/lib/realtime/notifications';
+import { chatPath } from '@/lib/flow/old-links';
+import { plainMentions } from '@/lib/work/mentions';
 
 // The on-screen notification card (bottom right). Only its look and small behaviours live here: which events
 // notify, who gets them and where a click leads stay with the provider, noticeHref and the server.
 
-export type PopKind = 'message' | 'whatsapp' | 'ticket' | 'issue' | 'qc' | 'team' | 'other';
+export type PopKind = 'mention' | 'message' | 'whatsapp' | 'ticket' | 'issue' | 'qc' | 'team' | 'other';
 
 /** Where Reply posts: the project thread, a Direct Clients chat, or an old chat conversation. */
 export type ReplyTarget = { to: 'project'; projectId: string; orderId: string | null } | { to: 'dc'; clientId: string } | { to: 'chat'; conversationId: string };
@@ -43,10 +45,13 @@ const str = (p: Payload, k: string): string | null => (typeof p[k] === 'string' 
 const TICKET_TYPES = new Set(['TICKET_REMINDER', 'TICKET_ESCALATED', 'TICKET_CLOSED', 'NOBODY_HOLDING', 'WORK_WAITING', 'REQUEST_DELIVERY', 'ASK_SALES_TO_ADD']);
 const ISSUE_TYPES = new Set(['ISSUE_RAISED', 'ISSUE_STATUS_CHANGED', 'ISSUE_LINKED', 'ISSUES_OPEN']);
 const QC_TYPES = new Set(['QC_WAITING', 'QC_SENT_BACK']);
+/** Someone @mentioned me in an order thread. */
+export const ORDER_MENTION = 'ORDER_MENTION';
 const MESSAGE_TYPES = new Set(['WORK_ITEM_NEW', 'WORK_QUICK_UPDATE', 'CHAT_MENTION']);
 
 export function kindOf(n: Pick<AppNotification, 'type' | 'payload'>): PopKind {
   const p = payloadOf(n);
+  if (n.type === ORDER_MENTION) return 'mention';
   if (n.type.startsWith('dc.')) return 'whatsapp';
   if (p.needsTeam === true) return 'team';
   if (MESSAGE_TYPES.has(n.type)) return 'message';
@@ -57,6 +62,7 @@ export function kindOf(n: Pick<AppNotification, 'type' | 'payload'>): PopKind {
 }
 
 const OPEN_LABEL: Record<PopKind, string> = {
+  mention: 'Open',
   message: 'Open chat',
   whatsapp: 'Open chat',
   ticket: 'Open ticket',
@@ -67,6 +73,7 @@ const OPEN_LABEL: Record<PopKind, string> = {
 };
 
 const SYSTEM_NAME: Record<PopKind, string> = {
+  mention: 'Portal',
   message: 'Portal',
   whatsapp: 'WhatsApp',
   ticket: 'Ticket',
@@ -87,6 +94,7 @@ export const joinParts = (...parts: (string | null | undefined)[]): string | nul
 /** The card for a live notification. `href`, `count` and `group` come from the provider's existing rules. */
 export function cardFromNotice(n: AppNotification, opts: { key: number; href: string; count: number; group?: string; showText: boolean; now?: number }): PopCard {
   const p = payloadOf(n);
+  if (n.type === ORDER_MENTION) return mentionCard(n, opts);
   const kind = kindOf(n);
   const actor = str(p, 'actorName') ?? str(p, 'senderName') ?? (kind === 'whatsapp' ? str(p, 'clientName') : null);
   const system = !actor;
@@ -136,6 +144,34 @@ export function cardFromNotice(n: AppNotification, opts: { key: number; href: st
     notificationId: n.id,
     reply,
   };
+}
+
+/** The order line and the message always show on a mention card; it is never grouped and has no Reply. */
+function mentionCard(n: AppNotification, opts: { key: number; now?: number }): PopCard {
+  const p = payloadOf(n);
+  const created = Date.parse(n.createdAt);
+  return {
+    key: opts.key,
+    kind: 'mention',
+    name: str(p, 'senderName') ?? 'Someone',
+    role: null,
+    system: false,
+    at: Number.isFinite(created) ? Math.min(created, opts.now ?? Date.now()) : (opts.now ?? Date.now()),
+    context: str(p, 'orderLine'),
+    text: plainMentions(str(p, 'body') ?? ''),
+    count: 1,
+    href: mentionHref(n),
+    openLabel: OPEN_LABEL.mention,
+    notificationId: n.id,
+  };
+}
+
+/** Opens the order's thread at the message. */
+export function mentionHref(n: Pick<AppNotification, 'payload'>): string {
+  const p = payloadOf(n);
+  const projectId = str(p, 'projectId');
+  if (!projectId) return '/messages';
+  return chatPath(projectId, { order: str(p, 'orderId') ?? undefined, item: str(p, 'itemId') ?? undefined });
 }
 
 /** "now", "2 min", "1 h". */

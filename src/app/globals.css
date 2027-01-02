@@ -76,6 +76,14 @@
   --pop-other-text: var(--muted);
   --pop-more: var(--side);
   --pop-shadow: 0 8px 24px #1313131f, 0 0 0 1px var(--line);
+  /* Order-thread @mentions: the pill in a message, and the dark mention card. */
+  --mention-pill: #dcefd4;
+  --mention-pill-ink: var(--pine);
+  --pop-mention-bg: #1d2a1b;
+  --pop-mention: #e8a53a;
+  --pop-mention-ink: #f4f7f2;
+  --pop-mention-muted: #b9c4b5;
+  --pop-mention-pill-ink: #2b1c02;
   --note-red: #fbe6e2;
   --note-red-ink: #6f1c13;
   --note-blue: #e5eff6;

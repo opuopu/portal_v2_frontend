@@ -11,6 +11,8 @@ import { openAttachment } from '@/lib/update-sheet/files';
 import { useChatFile } from '@/components/chat/chat-files';
 import { ZoomLogo } from '@/components/ui/zoom-logo';
 import { LinkifiedText } from '@/components/ui/linkified-text';
+import { MentionText } from './mentions';
+import { plainMentions } from '@/lib/work/mentions';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ReplyQuote, useReplyStart } from './reply';
@@ -633,7 +635,7 @@ export function ItemBubble({
           {item.kind === 'MEETING' && item.meeting && <MeetingCard meeting={item.meeting} />}
           {showBody && (
             <p className={TEXT}>
-              <LinkifiedText text={item.body} />
+              <MentionText text={item.body} mentions={item.mentions} />
               <span aria-hidden className="inline-block" style={{ width: item.editedAt ? META_ROOM + 44 : META_ROOM }} />
             </p>
           )}
@@ -647,7 +649,7 @@ export function ItemBubble({
             {copyable ? (
               <CopyIcon label="Copy for client" onCopy={() => actions.onStatus(item, 'DONE', true)} />
             ) : (
-              <CopyIcon onCopy={() => copyText(item.body || KIND_LABEL[item.kind])} />
+              <CopyIcon onCopy={() => copyText(plainMentions(item.body, item.mentions) || KIND_LABEL[item.kind])} />
             )}
             {item.editedAt && <span title={`Edited ${clock(item.editedAt)}`}>Edited</span>}
             <span>{clock(item.createdAt)}</span>
@@ -729,7 +731,7 @@ function QuickBubble({ item, first, actions }: { item: Item; first: boolean; act
         <div className={cn(shape(mine, first), mine ? BUBBLE.mine : BUBBLE.theirs)}>
           {first && !mine && <SenderName item={item} />}
           <p className={TEXT}>
-            <LinkifiedText text={item.body} />
+            <MentionText text={item.body} mentions={item.mentions} />
             <span aria-hidden className="inline-block" style={{ width: (item.editedAt ? META_ROOM + 44 : META_ROOM) + (menu.length ? 28 : 0) }} />
           </p>
           <div className={cn(META, 'absolute right-3.5 bottom-2.5')}>
@@ -739,7 +741,7 @@ function QuickBubble({ item, first, actions }: { item: Item; first: boolean; act
                 <RowMenu label="Message actions" items={menu} />
               </span>
             )}
-            <CopyIcon onCopy={() => copyText(item.body)} />
+            <CopyIcon onCopy={() => copyText(plainMentions(item.body, item.mentions))} />
             {item.editedAt && <span title={`Edited ${clock(item.editedAt)}`}>Edited</span>}
             <span>{clock(item.createdAt)}</span>
           </div>
