@@ -246,7 +246,7 @@ export function BottomBar({
   );
 }
 
-/** The posting panel: title, prompt, a drop zone for images and PDFs, Ctrl+V for screenshots, Ctrl+Enter to post. */
+/** The posting panel: title, prompt, a drop zone for images and PDFs, Ctrl+V for screenshots, Enter to post (Shift+Enter for a new line). */
 /** Post panels that hold unsent writing. My Work asks before opening another project over one. */
 const unsentPanels = new Set<symbol>();
 /** True while a post panel holds writing that switching away would lose. */
@@ -437,7 +437,8 @@ export function PostPanel({
           e.stopPropagation();
           close();
         }
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        // Enter in the message box sends (Shift+Enter: new line); Ctrl+Enter still sends from anywhere in the box.
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && e.target instanceof HTMLTextAreaElement))) {
           e.preventDefault();
           void post();
         }

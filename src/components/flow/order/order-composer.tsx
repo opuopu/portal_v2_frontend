@@ -350,7 +350,8 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
         role="group"
         aria-label="Write a message"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          // Enter in the message box sends (Shift+Enter: new line); Ctrl+Enter still sends from anywhere in the box.
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && e.target instanceof HTMLTextAreaElement))) {
             e.preventDefault();
             void send();
           }

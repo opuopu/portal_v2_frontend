@@ -4,7 +4,7 @@ import type { OrdersTab, StatusKey } from '@/lib/flow/types';
 // Every filter of the Orders page lives in the address. These two functions are the only way in and out.
 
 export const ORDERS_LIMIT = 30;
-export const ORDER_TABS: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'all'];
+export const ORDER_TABS: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'cancelled', 'all'];
 const STATUSES: StatusKey[] = ['needsTeam', 'needsMember', 'readyToStart', 'inProgress', 'inQc', 'readyToSend', 'delivered', 'cancelled'];
 
 /** The query the address asks for. A tab or status the page does not know is ignored. */
@@ -24,6 +24,7 @@ export function parseOrdersAddress(sp: URLSearchParams): OrdersQuery {
     from: day('from'),
     to: day('to'),
     q: text('q'),
+    month: /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.get('month') ?? '') ? sp.get('month')! : undefined,
     page: Number.isFinite(page) && page > 1 ? page : undefined,
   };
 }
@@ -43,6 +44,7 @@ export function ordersHref(query: OrdersQuery): string {
   put('from', query.from);
   put('to', query.to);
   put('q', query.q);
+  put('month', query.month);
   put('page', query.page && query.page > 1 ? query.page : undefined);
   const s = sp.toString();
   return s ? `/orders?${s}` : '/orders';

@@ -48,7 +48,8 @@ export type OrderRow = {
 };
 
 /** GET /flow/orders?tab=&status=&serviceLineId=&teamId=&assigneeId=&q=&page=&limit= ; data: OrderRow[], meta: { page, limit, total, totalPage, tabs } */
-export type OrdersTab = 'open' | 'overdue' | 'soon' | 'issues' | 'delivered' | 'all';
+/** `cancelled`: only for an earlier month of the Month filter (ADR 0154). */
+export type OrdersTab = 'open' | 'overdue' | 'soon' | 'issues' | 'delivered' | 'cancelled' | 'all';
 export type MessagesTab = 'all' | 'archived';
 /** GET /work/messages: one conversation, with its last message. */
 export type ConversationRow = {
@@ -67,7 +68,7 @@ export type ConversationRow = {
 };
 /** `unread` counts messages over every project; `archivedUnread` those of them in archived ones. */
 export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number; /** Running BDT orders the person sees, and their unread messages. */ bdt?: number; bdtUnread?: number };
-export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Record<OrdersTab, number> };
+export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Partial<Record<OrdersTab, number>> };
 
 export type GroupRow = { id: string; name: string; lead: Person | null; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };
 export type MemberRow = { id: string; name: string; isLead: boolean; signIn: 'ACTIVE' | 'INVITED' | 'BLOCKED'; open: number; inProgress: number; issues: number; overdue: number; inQc: number; delivered: number };

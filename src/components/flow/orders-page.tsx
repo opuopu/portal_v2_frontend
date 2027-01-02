@@ -9,7 +9,8 @@ import { Select } from '@/components/ui/controls';
 import { Button } from '@/components/ui/button';
 import { orderPath } from '@/lib/flow/old-links';
 import { useFlowRole } from '@/lib/flow/role';
-import { useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
+import { useKamMonths, useOrders, useOverview, type OrdersQuery } from '@/lib/flow/api';
+import { earlierMonth, monthLabel, MonthSelect } from './month-select';
 import type { OrdersTab } from '@/lib/flow/types';
 import { AddOrderDialog, EditOrderDialog } from './add-order';
 import { BdtFilters, BdtOrdersTable } from './bdt-orders';
@@ -20,7 +21,7 @@ import { PageError, PageLoading } from './admin/states';
 import { useToast } from './admin/toast';
 import { Box, EmptyState, OrdersTable, PageHead, Tabs, statusLabel, type Choice } from './parts';
 
-const TAB_LABEL: Record<OrdersTab, string> = { open: 'Open', overdue: 'Overdue', soon: 'Due in 3 days', issues: 'With issues', delivered: 'Delivered', all: 'All' };
+const TAB_LABEL: Record<OrdersTab, string> = { open: 'Open', overdue: 'Overdue', soon: 'Due in 3 days', issues: 'With issues', delivered: 'Delivered', cancelled: 'Cancelled', all: 'All' };
 const TAB_ORDER: OrdersTab[] = ['open', 'overdue', 'soon', 'issues', 'delivered', 'all'];
 
 /** ADR 0104: BDT orders have no due date and no issues. */
@@ -38,6 +39,8 @@ function Orders() {
   const params = useSearchParams();
   // Everything is read from the address on every render; nothing is kept in state.
   const query = parseOrdersAddress(new URLSearchParams(params?.toString() ?? ''));
+  // Cancelled is a tab of an earlier month only.
+  if (query.tab === 'cancelled' && !query.month) query.tab = undefined;
   const tab = query.tab ?? 'open';
   const go = (patch: Partial<OrdersQuery>) => router.push(ordersHref({ ...query, page: undefined, ...patch }));
 
@@ -46,7 +49,12 @@ function Orders() {
   const lines = useOverview({ enabled: role === 'SUPER_ADMIN' || role === 'VIEWER' || role.startsWith('OPS_') }).data?.serviceLines ?? [];
   const meta = list.data?.meta;
   const rows = list.data?.rows ?? [];
-  const tabs: Choice<OrdersTab>[] = (bdt ? BDT_TAB_ORDER : TAB_ORDER).map((t) => ({ value: t, label: bdt && t === 'open' ? 'WIP' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
+  const months = useKamMonths().data;
+  const earlier = earlierMonth(months, query.month);
+  const currentMonth = months?.find((m) => m.current);
+  // An earlier month also lists its Cancelled orders, next to Delivered.
+  const tabOrder = bdt ? BDT_TAB_ORDER : earlier ? TAB_ORDER.flatMap((t) => (t === 'delivered' ? [t, 'cancelled' as const] : [t])) : TAB_ORDER;
+  const tabs: Choice<OrdersTab>[] = tabOrder.map((t) => ({ value: t, label: bdt && t === 'open' ? 'WIP' : TAB_LABEL[t], count: meta?.tabs?.[t] }));
   const narrowed = [query.status && statusLabel(query.status), query.teamId && 'one team', query.assigneeId && 'one person'].filter(Boolean) as string[];
 
   return (
@@ -63,16 +71,16 @@ function Orders() {
           </Button>
         )}
       </PageHead>
-      {orderFilterSelects(role).member ? (
-        <div className="flex flex-wrap items-end justify-between gap-x-4">
-          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
-            <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
-          </div>
-          <OrdersFilters role={role} teamId={query.teamId} assigneeId={query.assigneeId} onChange={go} />
+      <div className="flex flex-wrap items-end justify-between gap-x-4">
+        {/* The tabs keep their full width; the selects move under them when there is no room. */}
+        <div className="w-full min-w-0 sm:w-auto sm:flex-[1_1_40rem]">
+          <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
         </div>
-      ) : (
-        <Tabs label="Orders" options={tabs} value={tab} onChange={(t) => go({ tab: t })} />
-      )}
+        <div className="flex flex-wrap items-center gap-x-3">
+          <MonthSelect month={query.month} onChange={(month) => go({ month, ...(tab === 'cancelled' && !month ? { tab: undefined } : {}) })} />
+          {orderFilterSelects(role).member && <OrdersFilters role={role} teamId={query.teamId} assigneeId={query.assigneeId} onChange={go} />}
+        </div>
+      </div>
       {bdt && <BdtFilters query={query} onChange={(patch) => router.replace(ordersHref({ ...query, page: undefined, ...patch }))} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {lines.length > 0 && (
@@ -94,6 +102,11 @@ function Orders() {
           </p>
         )}
       </div>
+      {earlier && !query.q && (
+        <p className="mb-4 text-ink-2">
+          Showing {monthLabel(earlier.month)}: orders of that month&apos;s KAM tab that are not in the {currentMonth ? monthLabel(currentMonth.month) : 'current'} tab.
+        </p>
+      )}
       {query.q && !bdt && (
         <p className="mb-4 text-ink-2">
           Results for &ldquo;{query.q}&rdquo; ·{' '}
