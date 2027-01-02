@@ -258,3 +258,28 @@ describe('Reply', () => {
     expect(() => jumpToItem('gone')).not.toThrow();
   });
 });
+
+describe('no empty band on a plain message', () => {
+  afterEach(cleanup);
+  const bubble = (id: string) => document.getElementById(`item-${id}`)!;
+
+  it('my own plain message (Edit/Delete/Reply in ⋯): no header row and no quote element; the ⋯ sits beside the bubble', () => {
+    render(<Thread items={[msg({ id: 'p1', mine: true, canCancel: true, canEdit: true, body: 'Sent the revised logo files' })]} />);
+    expect(bubble('p1').querySelector('[data-bubble-head]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Replying to/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Message actions' })).toBeTruthy();
+    expect(bubble('p1').querySelector('[data-kind]')?.firstElementChild?.textContent).not.toBe('');
+  });
+
+  it("someone else's plain message and a message with files: no header row either", () => {
+    render(<Thread items={[msg({ id: 'p2' }), msg({ id: 'p3', attachments: [{ id: 'a1', key: 'k', name: 'brief.pdf', contentType: 'application/pdf', size: 2000 }] })]} />);
+    expect(bubble('p2').querySelector('[data-bubble-head]')).toBeNull();
+    expect(bubble('p3').querySelector('[data-bubble-head]')).toBeNull();
+  });
+
+  it('a real reply shows its quote, with no empty row above it', () => {
+    render(<Thread items={[msg({ id: 'r1', mine: true, canCancel: true, replyTo: { id: 'x', author: 'Rakib Hasan', body: 'Homepage layout is ready' } })]} />);
+    expect(bubble('r1').querySelector('[data-bubble-head]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Replying to Rakib Hasan. Show the message' })).toBeTruthy();
+  });
+});

@@ -29,6 +29,7 @@ import type { Item, MeetingPerson, PostInput, ProjectView } from '@/lib/work/v2'
 import { EditOrderDialog } from '../add-order';
 import { DeleteThread } from '../delete-thread';
 import { ChecklistEditor } from './checklist-editor';
+import { DeliveryFiles } from './delivery-files';
 import { DeliveryBox, QcDialog, TeamDialog } from './dialogs';
 import { InboxContext } from './inbox';
 import { OrderComposer } from './order-composer';
@@ -358,6 +359,7 @@ export function OrderFrame(p: OrderFrameProps) {
               {pending && (
                 <section aria-label="Delivery to check" className="mb-4 rounded-lg border border-line p-3">
                   <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.body}</p>
+                  <DeliveryFiles item={pending} />
                   <Button type="button" size="sm" onClick={() => setDialog('qc')}>
                     Check this delivery
                   </Button>
@@ -366,6 +368,7 @@ export function OrderFrame(p: OrderFrameProps) {
               {toSend && (
                 <section aria-label="Delivery to send" className="mb-4">
                   <p className="mb-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{toSend.body}</p>
+                  <DeliveryFiles item={toSend} />
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button type="button" size="sm" variant="ghost" onClick={() => copy(toSend)}>
                       Copy

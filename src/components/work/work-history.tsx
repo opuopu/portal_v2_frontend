@@ -14,7 +14,7 @@ import { LinkifiedText } from '@/components/ui/linkified-text';
 import { cn } from '@/lib/utils';
 import { RowMenu, type MenuItem } from '@/components/ui/menu';
 import { ReplyQuote, useReplyStart } from './reply';
-import { ItemTicket, ItemTicketState } from '@/components/work/ticket-card';
+import { ItemTicket, ItemTicketState, useHasTicketState } from '@/components/work/ticket-card';
 import { isTicketEvent, replyOf, sentProofOf, ticketLogLine, type ReplyHow } from '@/lib/work/tickets';
 import type { ProofFile } from '@/lib/work/proof';
 import {
@@ -578,8 +578,9 @@ export function ItemBubble({
   const title = typed ?? byKind;
   const showBody = !isRequest && !!item.body;
   const hasBelow = notOpened || seen || item.canTakeOver || !!turnHere || !!sentLine;
-  // A plain message keeps its look: without a header line of its own, the ⋯ sits beside the bubble.
-  const header = !!title || item.kind !== 'WORK_UPDATE' || own.length > 0 || !!chip;
+  // The header line only when it shows something; a plain message (own or not) gets its ⋯ beside the bubble, no empty band.
+  const ticketChip = useHasTicketState(item.id, events);
+  const header = !!title || item.kind !== 'WORK_UPDATE' || !!chip || ticketChip;
 
   return (
     <div id={`item-${item.id}`} className={cn('group/bubble flex w-full flex-col', mine ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-[2px]')}>
@@ -594,7 +595,7 @@ export function ItemBubble({
           {/* One header line: the bubble's title on the left, the ticket state and menu on the right. T-308: a plain Message has no title. */}
           {/* T-333 / ADR 0070: the item status dropdown is gone; the turn buttons sit under the latest message instead. */}
           {header && (
-            <div className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
+            <div data-bubble-head className="mb-0.5 flex min-h-[22px] items-center justify-between gap-3">
               {title ? (
                 <span className={cn('text-xs font-semibold whitespace-nowrap', title.ink)}>{title.title}</span>
               ) : item.kind === 'WORK_UPDATE' ? (

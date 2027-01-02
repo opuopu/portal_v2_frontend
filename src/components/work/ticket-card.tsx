@@ -179,6 +179,13 @@ export function ItemTicket({ itemId, events }: { itemId: string; events: WorkEve
  * T-326: the state of a ticket bubble, as one small chip in the bubble's header: "Open · 3 h" (red after 12 hours),
  * "Answered" when the owner's reply closed it, or "Closed". Nothing when the item has no ticket.
  */
+/** Whether ItemTicketState shows a chip for this message (so its header line is not empty). */
+export function useHasTicketState(itemId: string, events: WorkEvent[]): boolean {
+  const ctx = useContext(Ctx);
+  const ev = ticketFromEvents(events);
+  return !!(ev.closedAt || ctx?.closed.get(itemId) || ctx?.byItem.get(itemId)?.openedAt || ev.openedAt);
+}
+
 export function ItemTicketState({ itemId, events }: { itemId: string; events: WorkEvent[] }) {
   const ctx = useContext(Ctx);
   const now = useNow();

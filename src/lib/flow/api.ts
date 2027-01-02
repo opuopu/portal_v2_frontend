@@ -50,7 +50,7 @@ export const useOverview = ({ enabled = true }: On = {}) =>
 export const useSalesOverview = ({ enabled = true }: On = {}) =>
   useQuery({ queryKey: [...FLOW_KEY, 'sales-overview'], queryFn: () => api.request<SalesOverview>('/flow/sales-overview'), enabled });
 
-export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; /** ADR 0104: the order date, both days included (YYYY-MM-DD). */ from?: string; to?: string; profileId?: string; q?: string; page?: number; limit?: number };
+export type OrdersQuery = { tab?: OrdersTab; status?: StatusKey; serviceLineId?: string; teamId?: string; assigneeId?: string; /** ADR 0104: the order date, both days included (YYYY-MM-DD). */ from?: string; to?: string; profileId?: string; q?: string; /** A KAM month as YYYY-MM; left out, the current one. */ month?: string; page?: number; limit?: number };
 
 /** One page of orders. The last page stays on screen while the next one loads. */
 export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) =>
@@ -63,6 +63,11 @@ export const useOrders = (query: OrdersQuery = {}, { enabled = true }: On = {}) 
     placeholderData: keepPreviousData,
     enabled,
   });
+
+/** Month filter: the KAM months of Settings › KAM sheet, newest first; `current` marks the current one. */
+export type KamMonth = { month: string; current: boolean };
+export const useKamMonths = () =>
+  useQuery({ queryKey: [...FLOW_KEY, 'months'], queryFn: async () => { const d = await api.request<KamMonth[]>('/flow/months'); return Array.isArray(d) ? d : []; }, staleTime: 5 * 60_000 });
 
 /** The teams and people the caller may filter the Orders page by (empty for a role with no filter). */
 export type OrderFilterChoices = { teams: Unit[]; members: { id: string; name: string; teamIds: string[] }[] };
