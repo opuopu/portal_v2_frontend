@@ -211,24 +211,23 @@ export function MentionOverlay({ text, names, area, pad }: { text: string; names
   const [top, setTop] = useState(0);
   // The textarea's scrollbar narrows its lines; the overlay must wrap at the same width.
   const [bar, setBar] = useState(0);
-  const sync = useCallback(() => {
-    const el = area.current;
-    if (!el) return;
-    const s = getComputedStyle(el);
-    setTop(el.scrollTop);
-    setBar(Math.max(0, el.offsetWidth - el.clientWidth - (parseFloat(s.borderLeftWidth) || 0) - (parseFloat(s.borderRightWidth) || 0)));
-  }, [area]);
-  useEffect(sync, [sync, text]);
   useEffect(() => {
     const el = area.current;
     if (!el) return;
+    const sync = () => {
+      const s = getComputedStyle(el);
+      setTop(el.scrollTop);
+      setBar(Math.max(0, el.offsetWidth - el.clientWidth - (parseFloat(s.borderLeftWidth) || 0) - (parseFloat(s.borderRightWidth) || 0)));
+    };
+    const frame = requestAnimationFrame(sync);
     el.addEventListener('scroll', sync);
     window.addEventListener('resize', sync);
     return () => {
+      cancelAnimationFrame(frame);
       el.removeEventListener('scroll', sync);
       window.removeEventListener('resize', sync);
     };
-  }, [area, sync]);
+  }, [area, text]);
   const ranges = mentionRanges(text, names);
   if (!ranges.length) return null;
   const parts: ReactNode[] = [];
