@@ -83,6 +83,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const instructionUrl = p.instructionUrl && isWebUrl(p.instructionUrl) ? p.instructionUrl : null;
   // An instruction that is not a web address cannot be opened, so it stays in the facts as text.
   const instructionText = p.instructionUrl && !instructionUrl ? p.instructionUrl : null;
+  const noInstruction = !p.instructionUrl;
   const menu: MenuItem[] = [
     ...(orderUrl ? [{ label: 'Open order page', onSelect: () => openTab(orderUrl) }] : []),
     ...(instructionUrl ? [{ label: 'Open instruction sheet', onSelect: () => openTab(instructionUrl) }] : []),
@@ -144,6 +145,11 @@ export function ProjectDetail({ id }: { id: string }) {
           <Fact label="Category">{p.category ?? '—'}</Fact>
           <Fact label="Order date">{new Date(p.orderDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Fact>
           {instructionText && <Fact label="Instruction sheet">{instructionText}</Fact>}
+          {noInstruction && (
+            <Fact label="Instruction sheet">
+              <span className="text-ink-2">Not found yet</span>
+            </Fact>
+          )}
         </dl>
         <p className="border-t border-line px-4 py-2.5 text-xs text-ink-2">The sheet owns these fields. Change them in the sheet, not here.</p>
       </div>

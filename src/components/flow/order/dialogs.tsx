@@ -22,6 +22,11 @@ export function pickedTeams(teams: TeamChoice[], ticked: string[], mainId?: stri
 
 export const MAIN_LOCKED_TIP = 'This is the main team. Use Make main on another team to change it.';
 
+/** A team already on the order that only its own Manager or the Super Admin may take off (ADR 0157). */
+export const isKept = (t: TeamChoice) => t.selected && t.removable === false;
+
+export const KEPT_NOTE = "Only this team's manager can remove it";
+
 export const saveTeamsLabel = (n: number) => `Save · ${n} ${n === 1 ? 'team' : 'teams'}`;
 
 /** A checkbox card for every team, under its group, and what choosing several means. */
@@ -56,6 +61,7 @@ export function TeamPicks({
               {g.teams.map((t) => {
                 const on = ticked.includes(t.id);
                 const isMain = !!main && on && t.id === main.id;
+                const kept = isKept(t);
                 const locked = isMain && main.locked;
                 return (
                   <label key={t.id} className="f-pick" title={locked ? MAIN_LOCKED_TIP : undefined}>
@@ -63,7 +69,7 @@ export function TeamPicks({
                       type="checkbox"
                       className="h-4 w-4 shrink-0 accent-[var(--brand)]"
                       checked={on}
-                      disabled={locked}
+                      disabled={locked || kept}
                       onChange={(e) => onChange(e.target.checked ? [...ticked, t.id] : ticked.filter((id) => id !== t.id))}
                     />
                     <span className="min-w-0 flex-1">
@@ -73,6 +79,7 @@ export function TeamPicks({
                       </b>
                       {!g.title && t.line && <small className="f-small block">{t.line}</small>}
                       {t.leader && <small className="f-small block">Leader: {t.leader}</small>}
+                      {kept && <small className="f-small block">{KEPT_NOTE}</small>}
                     </span>
                     {isMain && <Chip tone="done">Main</Chip>}
                     {main && on && !isMain && (
@@ -112,7 +119,8 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
   const all = teams.data ?? [];
   const savedIds = all.filter((t) => t.selected).map((t) => t.id);
   const savedMain = order.team?.id && savedIds.includes(order.team.id) ? order.team.id : undefined;
-  const ticked = changed ?? savedIds;
+  // A kept team stays ticked, whatever was chosen before the list was read again.
+  const ticked = [...new Set([...(changed ?? savedIds), ...all.filter(isKept).map((t) => t.id)])];
   const mainId = [mainChoice, savedMain].find((id) => id && ticked.includes(id)) ?? undefined;
   const picked = pickedTeams(all, ticked, mainId);
   const main = picked[0];
@@ -137,7 +145,7 @@ export function TeamDialog({ order, onClose, onDone }: { order: OrderPage; onClo
       <Dialog title={isMain ? `Change the main team to ${name}?` : `Remove ${name}?`} onClose={() => setAsk(null)}>
         <p className="text-sm text-ink-2">
           {isMain
-            ? `This order moves to ${name}'s thread. ${nameOf(savedMain)}'s members no longer see this order, and its assignee is cleared.`
+            ? `This order moves to ${name}'s thread. ${nameOf(savedMain)}'s members no longer see this order, and its members are removed unless they are also in the new team.`
             : 'Its members lose access to this project, and their orders here become unassigned.'}
         </p>
         <div className="mt-5 flex justify-end gap-2">

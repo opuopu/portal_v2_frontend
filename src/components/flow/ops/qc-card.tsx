@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { niceWhen } from '@/lib/when';
 import { orderPath } from '@/lib/flow/old-links';
 import { errText } from './shared';
+import { assigneeNames } from '@/lib/assignees';
 
 /** One order waiting in GET /work/qc. The message, its type, who sent it and its files are shown when the server sends them. */
 export type QcOrder = {
@@ -15,6 +16,8 @@ export type QcOrder = {
   orderNumber: string | null;
   client: string;
   assignee: { id: string; name: string | null } | null;
+  /** ADR 0155: every member, earliest first. */
+  assignees?: { id: string; name: string | null }[];
   submittedAt: string | null;
   message?: string | null;
   updateType?: 'DRAFT' | 'DELIVERY' | string | null;
@@ -44,7 +47,7 @@ export function QcCard({ order, checks, onDone }: { order: QcOrder; checks: QcCh
   const [error, setError] = useState<string | null>(null);
   const n = checks.filter((c) => ticked[c.key]).length;
   const all = checks.length > 0 && n === checks.length;
-  const sender = order.sentBy ?? order.assignee?.name ?? null;
+  const sender = order.sentBy ?? assigneeNames(order) ?? null;
   const sentAt = order.sentAt ?? order.submittedAt;
 
   const send = async (path: string, body: object, text: string) => {

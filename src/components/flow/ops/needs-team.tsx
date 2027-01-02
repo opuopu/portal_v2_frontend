@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { useAssignTeam, useSheetTeam, useTeamChoices } from '@/lib/flow/api';
 import type { AssignTeamCard, ProjectType, SheetTeam, TeamChoice } from '@/lib/flow/types';
 import { formatDay } from '@/lib/ops/team';
-import { saveTeamsLabel } from '../order/dialogs';
+import { isKept, KEPT_NOTE, saveTeamsLabel } from '../order/dialogs';
 import { DueCell, EmptyState, orderHref } from '../parts';
 import { errText } from './shared';
 
@@ -265,12 +265,13 @@ function Line({ tone, children }: { tone: 'red' | 'green'; children: ReactNode }
 /** The ids ticked when the modal opens, from what the sheet says. */
 function firstTicks(sheet: SheetTeam, teams: TeamChoice[]): string[] {
   const has = (id?: string) => !!id && teams.some((t) => t.id === id);
-  if (sheet.match === 'own' && has(sheet.team?.id)) return [sheet.team!.id];
+  // 'other' is another Manager's team: it is picked like any team (ADR 0157).
+  if ((sheet.match === 'own' || sheet.match === 'other') && has(sheet.team?.id)) return [sheet.team!.id];
   if (sheet.match === 'unknown' && has(sheet.closest?.id)) return [sheet.closest!.id];
   return [];
 }
 
-/** Choose team: the manager's own teams, the first ticked is Main; Delivered By is read again from the sheet. */
+/** Choose team: any Operation team, the first ticked is Main; Delivered By is read again from the sheet. */
 export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { card: AssignTeamCard; types: ProjectType[]; onClose: () => void; onSaved: (s: Saved) => void; /** The order got a team meanwhile. */ onGone: () => void }) {
   const teams = useTeamChoices(card.orderId);
   const sheetQ = useSheetTeam(card.orderId);
@@ -288,21 +289,23 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
       : undefined;
   const list = teams.data ?? [];
   const ids = new Set(list.map((t) => t.id));
-  const ticked = (changed ?? (sheet ? firstTicks(sheet, list) : [])).filter((id) => ids.has(id));
+  // Teams already on the project that the caller may not remove are always sent, after the caller's own picks.
+  const kept = list.filter(isKept).map((t) => t.id);
+  const chosen = (changed ?? (sheet ? firstTicks(sheet, list) : [])).filter((id) => ids.has(id));
+  const ticked = [...chosen.filter((id) => !kept.includes(id)), ...kept];
   const mainId = ticked[0];
   const main = list.find((t) => t.id === mainId);
 
-  const suggestedId = [sheet?.match === 'own' ? sheet.team?.id : undefined, sheet?.match === 'unknown' ? sheet.closest?.id : undefined, card.earlierTeam?.id].find(
+  const sheetTeamId = sheet?.match === 'own' || sheet?.match === 'other' ? sheet.team?.id : undefined;
+  const suggestedId = [sheetTeamId, sheet?.match === 'unknown' ? sheet.closest?.id : undefined, card.earlierTeam?.id].find(
     (id) => !!id && ids.has(id),
   );
   const suggested = list.find((t) => t.id === suggestedId);
   const shown = [...(suggested ? [suggested] : []), ...list.filter((t) => t.id !== suggestedId)].filter((t) => t.name.toLowerCase().includes(find.trim().toLowerCase()));
 
-  const other = sheet?.match === 'other';
-  const sheetTeamId = sheet?.match === 'own' ? sheet.team?.id : undefined;
-  const canSave = !!sheet && ticked.length > 0 && !other && !taken && !assign.isPending;
+  const canSave = !!sheet && ticked.length > 0 && !taken && !assign.isPending;
 
-  const toggle = (id: string, on: boolean) => setTicked(on ? [...ticked, id] : ticked.filter((x) => x !== id));
+  const toggle = (id: string, on: boolean) => setTicked(on ? [...chosen, id] : chosen.filter((x) => x !== id));
 
   const submit = () => {
     if (!main) return;
@@ -354,7 +357,7 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
         <p className="mt-3 flex gap-2 rounded-lg bg-brand-soft px-3.5 py-2.5 text-sm text-done-text">
           <Star aria-hidden className="mt-0.5 h-4 w-4 shrink-0 fill-current" />
           <span>
-            Suggested: <b>{suggested.name}</b> <span className="text-ink-2">({sheet?.match === 'own' && !card.deliveredBy ? 'Delivered By was empty at the last sync' : whyOf(card)})</span>
+            Suggested: <b>{suggested.name}</b> <span className="text-ink-2">({sheetTeamId && !card.deliveredBy ? 'Delivered By was empty at the last sync' : whyOf(card)})</span>
           </span>
         </p>
       )}
@@ -376,13 +379,14 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
                 const on = ticked.includes(t.id);
                 return (
                   <label key={t.id} className={`flex min-h-[52px] cursor-pointer items-center gap-3 px-3.5 py-2.5 ${on ? 'bg-mint' : 'hover:bg-wash'}`}>
-                    <input type="checkbox" aria-label={t.name} className="h-4 w-4 shrink-0 accent-[var(--brand)]" checked={on} onChange={(e) => toggle(t.id, e.target.checked)} />
+                    <input type="checkbox" aria-label={t.name} className="h-4 w-4 shrink-0 accent-[var(--brand)]" checked={on} disabled={isKept(t)} onChange={(e) => toggle(t.id, e.target.checked)} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {t.name}
                         {t.id === mainId && <span className="rounded-full bg-brand px-2 py-px text-[12px] font-medium text-primary-foreground">Main</span>}
                       </span>
                       <small className="f-small block">{t.leader ? `Leader: ${t.leader}` : on ? 'No leader yet: the Operations Manager adds the members.' : 'No leader yet'}</small>
+                      {isKept(t) && <small className="f-small block">{KEPT_NOTE}</small>}
                     </span>
                     {t.id === suggestedId && <span className="shrink-0 text-[13px] font-medium text-done-text">Suggested</span>}
                   </label>
@@ -417,10 +421,10 @@ export function ChooseTeamModal({ card, types, onClose, onSaved, onGone }: { car
 function SheetLine({ sheet, main }: { sheet: SheetTeam; main?: TeamChoice }) {
   if (sheet.match === 'empty')
     return <Line tone="red">Delivered By is empty in the KAM sheet. The first team you tick is the main team. Update it in the KAM sheet&apos;s Delivered By column.</Line>;
-  if (sheet.match === 'other')
+  if (sheet.match === 'other' && !main)
     return (
       <Line tone="red">
-        The KAM sheet says {sheet.team?.name ?? sheet.text}, which belongs to {sheet.manager ?? 'another manager'}. It moves there on the next sync. If that is wrong, update Delivered By first.
+        The KAM sheet says {sheet.team?.name ?? sheet.text}, which belongs to {sheet.manager ?? 'another manager'}. The first team you tick is the main team.
       </Line>
     );
   if (sheet.match === 'unknown')

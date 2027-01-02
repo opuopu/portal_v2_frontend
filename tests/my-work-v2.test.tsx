@@ -33,16 +33,14 @@ const item = (extra: Partial<Item> = {}): Item => ({
 });
 
 describe('posting panel', () => {
-  it('keeps Post disabled under 3 characters or 2 words without a file, and enables it at both', () => {
+  it('keeps Post disabled with no text and no file, and enables it at one word (2027-01-02)', () => {
     render(<PostPanel side="OPERATION" order="ORD-1" onClose={() => {}} onPost={async () => {}} />);
     const post = screen.getByRole('button', { name: 'Post update' }) as HTMLButtonElement;
     expect(post.disabled).toBe(true);
     const box = screen.getByLabelText('Work update text');
-    fireEvent.change(box, { target: { value: 'ab' } });
+    fireEvent.change(box, { target: { value: '   ' } });
     expect(post.disabled).toBe(true);
-    fireEvent.change(box, { target: { value: 'abc' } });
-    expect(post.disabled).toBe(true);
-    fireEvent.change(box, { target: { value: 'a b' } });
+    fireEvent.change(box, { target: { value: 'ok' } });
     expect(post.disabled).toBe(false);
   });
 

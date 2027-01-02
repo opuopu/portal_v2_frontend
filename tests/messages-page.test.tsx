@@ -14,7 +14,7 @@ vi.mock('../src/components/flow/order-page', async () => {
 });
 vi.mock('../src/lib/api', async () => {
   const { ApiError } = await vi.importActual<typeof import('../src/lib/api/client')>('../src/lib/api/client');
-  return { ApiError, api: { request: vi.fn(async () => [{ id: 'pr1', name: 'shine_studio' }]), requestFull } };
+  return { ApiError, api: { request: vi.fn(async (url: string) => (url === '/pins' ? [] : [{ id: 'pr1', name: 'shine_studio' }])), requestFull } };
 });
 
 import { MessagesPage } from '../src/components/flow/messages-page';

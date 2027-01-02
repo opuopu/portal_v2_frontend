@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // ADR 0142 follow-up: Assign/Reassign and Helpers list the members of every project team the caller may use, grouped
-// by team with the main team first. "Me (Manager)" stays on top. A one-team list shows no heading.
+// by team with the main team first. "Me (Manager)" stays on top. ADR 0155: one card per team, checkboxes.
 
 import { AssignDialog, HelperDialog } from '../src/components/ops/ops-desk-dialogs';
 import { type ApiClient } from '../src/lib/api';
@@ -52,29 +52,38 @@ describe('Reassign lists members grouped by team', () => {
     );
     const done = vi.fn();
     wrap(<AssignDialog order={target} reassign client={client} onClose={() => undefined} onDone={done} />);
-    const list = await screen.findByRole('list', { name: 'Team members' });
-    const text = Array.from(list.children).map((li) => li.textContent);
-    expect(text).toEqual(['Me (Manager) · 2 active orders', 'Team Astra (main)', 'Rafi · 3 active orders', 'Mitu · 0 active orders', 'Tech Squad Solutions', 'Shuvo · 1 active orders']);
-    // Headings are not choices.
-    expect(within(list).getAllByRole('radio')).toHaveLength(4);
+    const group = await screen.findByRole('group', { name: 'Team members' });
+    // ADR 0155: "Me (Manager)" in its own row, then one card per team (main first) with its members.
+    expect(within(group).getByLabelText('Me (Manager) · 2 active orders')).toBeTruthy();
+    const astraCard = within(group).getByRole('group', { name: 'Team Astra' });
+    const squadCard = within(group).getByRole('group', { name: 'Tech Squad Solutions' });
+    expect(within(astraCard).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Rafi · 3 active orders', 'Mitu · 0 active orders']);
+    expect(within(squadCard).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Shuvo · 1 active orders']);
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(4);
+    // The current member is ticked; swap Rafi for Shuvo.
+    expect((screen.getByLabelText('Rafi · 3 active orders') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText('Rafi · 3 active orders'));
     fireEvent.click(screen.getByLabelText('Shuvo · 1 active orders'));
     fireEvent.click(screen.getByRole('button', { name: 'Reassign' }));
     await waitFor(() => expect(done).toHaveBeenCalledWith('Assigned to Shuvo.'));
-    expect(request.mock.calls.find(([, o]) => o?.method)?.[1]?.body).toMatchObject({ assigneeId: 'u3' });
+    expect(request.mock.calls.find(([, o]) => o?.method)?.[1]?.body).toMatchObject({ assigneeIds: ['u3'] });
   });
 
-  it('a Team Leader with only their own team sees no heading, as before', async () => {
-    const { client } = fakeClient(() => assignList([{ teamId: 't2', teamName: 'Tech Squad Solutions', main: false, heading: 'Tech Squad Solutions', members: squad }]));
+  it('a Team Leader with only their own team sees one card', async () => {
+    const { client } = fakeClient(() => ({ ...assignList([{ teamId: 't2', teamName: 'Tech Squad Solutions', main: false, heading: 'Tech Squad Solutions', members: squad }]), assignee: null }));
     wrap(<AssignDialog order={target} client={client} onClose={() => undefined} onDone={() => undefined} />);
-    const list = await screen.findByRole('list', { name: 'Team members' });
-    expect(Array.from(list.children).map((li) => li.textContent)).toEqual(['Shuvo · 1 active orders']);
+    const group = await screen.findByRole('group', { name: 'Team members' });
+    const cards = within(group).getAllByRole('group');
+    expect(cards).toHaveLength(1);
+    expect(within(cards[0]).getByText('1 member')).toBeTruthy();
+    expect(within(cards[0]).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Shuvo · 1 active orders']);
   });
 
   it('shows the server refusal for a person of another team', async () => {
     const { ApiError } = await import('../src/lib/api');
     const { client } = fakeClient((path, opts) => {
       if (opts?.method) throw new ApiError(403, 'Pick someone from a team you lead on this project.');
-      return assignList([{ teamId: 't2', teamName: 'Tech Squad Solutions', main: false, heading: 'Tech Squad Solutions', members: squad }]);
+      return { ...assignList([{ teamId: 't2', teamName: 'Tech Squad Solutions', main: false, heading: 'Tech Squad Solutions', members: squad }]), assignee: null };
     });
     wrap(<AssignDialog order={target} client={client} onClose={() => undefined} onDone={() => undefined} />);
     fireEvent.click(await screen.findByLabelText('Shuvo · 1 active orders'));

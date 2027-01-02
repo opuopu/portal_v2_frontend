@@ -402,7 +402,7 @@ export function OrderComposer({ side, lead, bdt = false, admin = false, issue = 
           </Button>
         </div>
         <Attached files={attached} onRemove={(i) => setAttached((l) => l.filter((_, j) => j !== i))} />
-        {words > 0 && words < MIN_WORDS && <p className="mt-1.5 text-[13px] text-ink-2">Write at least 2 words.</p>}
+        {words > 0 && words < MIN_WORDS && <p className="mt-1.5 text-[13px] text-ink-2">Write at least 1 word.</p>}
         {error && (
           <p role="alert" className="mt-2 text-sm text-late">
             {error}

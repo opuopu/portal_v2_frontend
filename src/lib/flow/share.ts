@@ -1,10 +1,11 @@
 import type { OrderRow, StatusKey } from '@/lib/flow/types';
 import { niceDay } from '@/lib/when';
+import { assigneeNames } from '@/lib/assignees';
 
 // ADR 0153: the text of Share on the order page and the message thread. Line 1 follows the order's status, line 2 is
 // client · service · due date, line 3 the order number, line 4 the link. A team or member that is not set is left out.
 
-type Shared = Pick<OrderRow, 'projectId' | 'orderId' | 'orderNumber' | 'client' | 'service' | 'dueAt' | 'status' | 'team' | 'assignee'>;
+type Shared = Pick<OrderRow, 'projectId' | 'orderId' | 'orderNumber' | 'client' | 'service' | 'dueAt' | 'status' | 'team' | 'assignee' | 'assignees'>;
 
 const join = (parts: (string | null | undefined)[]) => parts.filter((x): x is string => !!x && !!x.trim()).join(' · ');
 
@@ -23,7 +24,7 @@ const FIRST: Record<StatusKey, (team: string | null, member: string | null) => s
 export const shareLink = (o: Pick<Shared, 'orderId'>, origin: string): string => `${origin}/o/${encodeURIComponent(o.orderId)}`;
 
 export function shareText(o: Shared, origin: string, now: Date = new Date()): string {
-  const first = FIRST[o.status](o.team?.name ?? null, o.assignee?.name ?? null);
+  const first = FIRST[o.status](o.team?.name ?? null, assigneeNames(o));
   const second = join([o.client, o.service, o.dueAt ? `due ${niceDay(o.dueAt, now)}` : null]);
   return [first, second, o.orderNumber, shareLink(o, origin)].filter(Boolean).join('\n');
 }

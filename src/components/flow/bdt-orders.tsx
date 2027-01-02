@@ -11,6 +11,7 @@ import { useBdtProfiles, type BdtFilter } from '@/lib/flow/api';
 import type { OrderRow } from '@/lib/flow/types';
 import { niceDay } from '@/lib/when';
 import { orderHref, PersonCell, StatusChip } from './parts';
+import { assigneesOf } from '@/lib/assignees';
 
 /** ADR 0104: BDT orders are searched by Order ID or name, and narrowed by profile and day: BDT's Orders and the Super Admin's BDT log. */
 export function BdtFilters({ query, onChange }: { query: BdtFilter; onChange: (patch: BdtFilter) => void }) {
@@ -90,7 +91,7 @@ export function BdtOrdersTable({ rows, onEdit }: { rows: OrderRow[]; onEdit: (o:
               <td>{o.profile}</td>
               <td>{o.orderDate ? niceDay(o.orderDate) : 'No date'}</td>
               <td>
-                <PersonCell person={o.assignee} />
+                <PersonCell person={assigneesOf(o)[0] ?? null} more={assigneesOf(o).length - 1} />
               </td>
               <td>{o.status === 'delivered' ? <StatusChip status={o.status} /> : <span className="f-chip Y">WIP</span>}</td>
               <td className="text-right">

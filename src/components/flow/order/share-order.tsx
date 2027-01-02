@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 // computer gets a small popover with WhatsApp, Telegram, Email, Copy link and the text.
 
 type Props = {
-  order: Pick<OrderRow, 'projectId' | 'orderId' | 'orderNumber' | 'client' | 'service' | 'dueAt' | 'status' | 'team' | 'assignee'>;
+  order: Pick<OrderRow, 'projectId' | 'orderId' | 'orderNumber' | 'client' | 'service' | 'dueAt' | 'status' | 'team' | 'assignee' | 'assignees'>;
   notify: (t: { text: string; error?: boolean }) => void;
   className?: string;
 };

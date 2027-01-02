@@ -3,6 +3,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '@/lib/api';
 import { MY_TASKS_KEY, dayText } from '@/lib/work/my-tasks';
+import { assigneesOf } from '@/lib/assignees';
 
 // T-335: the "My projects" section of the Operation dashboards (GET /work/my-projects). The server works out the
 // scope from the caller: a Member's own, a Lead's team, a Manager's line teams. Every count is the length of its list.
@@ -15,7 +16,9 @@ type Base = { projectId: string; client: string; profileName: string | null; pro
 export type RunningRow = Base & {
   orderId: string;
   assignee: Person | null;
-  /** The caller is the order's assignee. */
+  /** ADR 0155: every member, earliest first. */
+  assignees?: Person[];
+  /** The caller is one of the order's members. */
   mine: boolean;
   stage: string;
   stageLabel: string;
@@ -43,7 +46,7 @@ export type MaintenanceRow = Base & {
   canAssign: boolean;
   openTicket?: boolean;
 };
-export type DeliveredRow = Base & { orderId: string; assignee: Person | null; mine: boolean; deliveredAt: string };
+export type DeliveredRow = Base & { orderId: string; assignee: Person | null; assignees?: Person[]; mine: boolean; deliveredAt: string };
 
 export type ProjectCounts = { running: number; late: number; maintenance: number; delivered: number; atRisk?: number; qcWaiting?: number };
 /** T-347 / ADR 0086: one row of the Lead's table. Every figure is the number of rows of that person's filtered list. */
@@ -131,14 +134,14 @@ export const lastWorkText = (iso: string | null, now: number = Date.now()): stri
 export const deliveredText = (iso: string): string => `Delivered ${dayText(iso) ?? ''}`.trim();
 
 /** T-347: everyone a running row counts for: the assignee and the helpers (older answers: the assignee only). */
-export const rowPeople = (r: Pick<RunningRow, 'assignee' | 'people'>): Person[] => r.people ?? (r.assignee ? [r.assignee] : []);
+export const rowPeople = (r: Pick<RunningRow, 'assignee' | 'assignees' | 'people'>): Person[] => r.people ?? assigneesOf(r);
 
 /** The people on a list's rows, by name: the Lead's Person filter. */
 export const peopleOf = (d: Pick<MyProjects, 'running' | 'maintenance' | 'delivered'> & { members?: MemberRow[] }): Person[] => {
   const seen = new Map<string, Person>();
   for (const m of d.members ?? []) seen.set(m.person.id, m.person);
   for (const r of d.running) for (const p of rowPeople(r)) seen.set(p.id, p);
-  for (const r of d.delivered) if (r.assignee) seen.set(r.assignee.id, r.assignee);
+  for (const r of d.delivered) for (const p of assigneesOf(r)) seen.set(p.id, p);
   for (const r of d.maintenance) for (const p of r.assignees) seen.set(p.id, p);
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
@@ -153,7 +156,7 @@ export const forPerson = <T extends Pick<MyProjects, 'running' | 'maintenance' |
     ? {
         running: d.running.filter((r) => rowPeople(r).some((p) => p.id === personId)),
         maintenance: d.maintenance.filter((r) => (!strict && r.unassigned) || r.assignees.some((p) => p.id === personId)),
-        delivered: d.delivered.filter((r) => r.assignee?.id === personId),
+        delivered: d.delivered.filter((r) => assigneesOf(r).some((p) => p.id === personId)),
       }
     : d;
 

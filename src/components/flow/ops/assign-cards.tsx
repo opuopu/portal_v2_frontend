@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useAssignMember } from '@/lib/flow/api';
+import { LockedTeamCard } from '@/components/ops/locked-team-card';
+import { assigneesOf } from '@/lib/assignees';
 import type { AssignMemberCard } from '@/lib/flow/types';
 import { DueCell, orderHref } from '../parts';
 import { KamFacts, errText } from './shared';
@@ -22,18 +24,24 @@ function JobHead({ o }: { o: AssignMemberCard }) {
   );
 }
 
-/** One order that needs a member: radio cards with each member's load. */
+/** One order that needs members: checkbox cards with each member's load; any number can be ticked (ADR 0155). */
 export function AssignMemberJob({ card, onDone }: { card: AssignMemberCard; onDone: (text: string) => void }) {
   const assign = useAssignMember();
-  const [pick, setPick] = useState('');
+  // The current members from this list start ticked, so a save never drops them.
+  const [picks, setPicks] = useState<string[]>(() => assigneesOf(card).map((p) => p.id).filter((id) => card.members.some((m) => m.id === id)));
   const [error, setError] = useState<string | null>(null);
-  const chosen = card.members.find((m) => m.id === pick);
+  const chosen = card.members.filter((m) => picks.includes(m.id));
+  const toggle = (id: string) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const label = chosen.length > 1 ? `Assign ${chosen.length} members` : chosen.length === 1 ? `Assign to ${chosen[0].name}` : 'Assign';
 
   const submit = () => {
     setError(null);
     assign.mutate(
-      { orderId: card.orderId, assigneeId: pick },
-      { onSuccess: () => onDone(`Assigned to ${chosen?.name ?? 'the member'}`), onError: (e) => setError(errText(e)) },
+      { orderId: card.orderId, assigneeIds: picks },
+      {
+        onSuccess: () => onDone(chosen.length > 1 ? `Assigned to ${chosen.length} members` : `Assigned to ${chosen[0]?.name ?? 'the member'}`),
+        onError: (e) => setError(errText(e)),
+      },
     );
   };
 
@@ -49,11 +57,11 @@ export function AssignMemberJob({ card, onDone }: { card: AssignMemberCard; onDo
         ]}
       />
       <fieldset>
-        <legend className="sr-only">Choose a member for {card.client}</legend>
+        <legend className="sr-only">Choose members for {card.client}</legend>
         <div className="f-picks">
           {card.members.map((m) => (
             <label key={m.id} className="f-pick">
-              <input type="radio" name={`member-${card.orderId}`} value={m.id} checked={pick === m.id} onChange={() => setPick(m.id)} />
+              <input type="checkbox" name={`member-${card.orderId}`} value={m.id} checked={picks.includes(m.id)} onChange={() => toggle(m.id)} />
               <span>
                 <b>{m.name}</b>
                 <small className="f-small">{m.inProgress === 1 ? '1 in progress' : `${m.inProgress} in progress`}</small>
@@ -62,14 +70,19 @@ export function AssignMemberJob({ card, onDone }: { card: AssignMemberCard; onDo
           ))}
         </div>
       </fieldset>
+      {(card.otherTeams ?? []).map((t) => (
+        <div key={t.teamId} className="mt-3">
+          <LockedTeamCard name={t.teamName} />
+        </div>
+      ))}
       {error && (
         <p role="alert" className="mt-2 text-sm text-late">
           {error}
         </p>
       )}
       <div className="mt-3">
-        <Button type="button" disabled={!pick || assign.isPending} onClick={submit}>
-          {chosen ? `Assign to ${chosen.name}` : 'Assign'}
+        <Button type="button" disabled={picks.length === 0 || assign.isPending} onClick={submit}>
+          {label}
         </Button>
       </div>
     </div>

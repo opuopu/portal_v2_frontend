@@ -8,8 +8,8 @@ export type StatusKey = keyof FlowCounts | 'cancelled';
 export type FlowRole = 'SUPER_ADMIN' | 'VIEWER' | 'OPS_MANAGER' | 'OPS_LEADER' | 'OPS_MEMBER' | 'SALES_LEADER' | 'SALES_MEMBER' | 'BDT' | 'NONE';
 export type Person = { id: string; name: string };
 export type Unit = { id: string; name: string };
-/** GET /flow/team-choices: `line` and `manager` only for another Manager's service line; `selected`: the order has this team now. */
-export type TeamChoice = Unit & { line?: string; manager?: string; leader: string | null; selected: boolean };
+/** GET /flow/team-choices: `line` and `manager` only for another Manager's service line; `selected`: the order has this team now; `removable` false: the caller may not drop it. */
+export type TeamChoice = Unit & { line?: string; manager?: string; leader: string | null; selected: boolean; removable: boolean };
 
 /** One order in any list. */
 export type OrderRow = {
@@ -27,7 +27,10 @@ export type OrderRow = {
   team: Unit | null;
   /** Every team of the order, the main one first. */
   teams?: Unit[];
+  /** The first member, or null. */
   assignee: Person | null;
+  /** ADR 0155: every member, earliest first. Older answers send only `assignee`. */
+  assignees?: Person[];
   dueAt: string | null;
   /** The day the order came in, YYYY-MM-DD. */
   orderDate?: string | null;
@@ -66,6 +69,8 @@ export type ConversationRow = {
   /** Null while nobody has written on the project. */
   last: { text: string; byName: string; mine: boolean; side: 'OPERATION' | 'SALES'; at: string } | null;
 };
+/** ADR 0156: a chat the person pinned, as the list shows it. */
+export type PinnedRow = ConversationRow & { pinnedAt: string };
 /** `unread` counts messages over every project; `archivedUnread` those of them in archived ones. */
 export type MessagesMeta = { page: number; limit: number; total: number; totalPage: number; unread: number; archived: number; archivedUnread: number; /** Running BDT orders the person sees, and their unread messages. */ bdt?: number; bdtUnread?: number };
 export type OrdersMeta = { page: number; limit: number; total: number; totalPage: number; tabs: Partial<Record<OrdersTab, number>> };
@@ -96,7 +101,7 @@ export type SheetTeam = {
   manager: string | null;
   closest: Unit | null;
 };
-export type AssignMemberCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; members: (Person & { inProgress: number })[] };
+export type AssignMemberCard = OrderRow & { salesPerson: string | null; sheetStatus: string; remarks: string | null; members: (Person & { inProgress: number })[]; otherTeams?: { teamId: string; teamName: string }[] };
 
 /** GET /flow/overview: Super Admin, Viewer, Operation roles. A part the role does not have is an empty list. */
 export type Overview = {

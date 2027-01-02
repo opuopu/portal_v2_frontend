@@ -257,9 +257,9 @@ const REASON: Record<string, string> = {
   CUSTOM: 'Custom',
 };
 
-export const MIN_TEXT = 3;
-/** 2026-12-14 client rule: a written message needs at least 2 words (the server checks it too). */
-export const MIN_WORDS = 2;
+/** 2027-01-02 client rule: one word of any length is enough (the server checks it too); was 3 characters and 2 words. */
+export const MIN_TEXT = 1;
+export const MIN_WORDS = 1;
 export const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 export const POLL_MS = 60_000;
 export const UNDO_MS = 5_000;
@@ -435,6 +435,8 @@ export const isChatNote = (e: Pick<WorkEvent, 'type' | 'meta'>): boolean =>
   e.type === 'ISSUE_RAISED' || e.type === 'ORDER_ADDED' || (e.type === 'TURN_CLEARED' && e.meta?.how === 'CLEARED');
 
 /** ADR 0058: the Portal Bot line for a new project's Instruction Sheet. */
+/** ADR 0158: the Portal Bot line of an order the KAM sheet gives no Instruction Sheet yet. */
+export const NO_SHEET_LINE = 'Instruction sheet not found. Sales, please add it in the KAM sheet.';
 export const portalBotText = (url: string, label = 'Instruction Sheet') => `Portal Bot · ${label}: ${url}`;
 
 /** "IN_PROGRESS" as "In progress", for a value the log has no own words for. */
@@ -488,6 +490,7 @@ const otherLogText = (e: WorkEvent): string => {
 const FULL_LOG_WHAT: Record<string, string> = { POSTED: 'posted', CANCELLED: 'cancelled' };
 /** One Full log row: what the person did, in plain words. */
 export const fullLogText = (e: WorkEvent, item: Item | undefined): string => {
+  if (e.type === 'INSTRUCTION_SHEET' && !metaStr(e, 'url')) return `Portal Bot · ${NO_SHEET_LINE}`;
   if (e.type === 'INSTRUCTION_SHEET') return portalBotText(metaStr(e, 'url'), metaStr(e, 'label') || undefined);
   const note = noteFor(e);
   if (note) return withoutClock(note.text);
@@ -518,6 +521,11 @@ export type TimelineEntry =
 export const withoutRepeatedSheets = (events: WorkEvent[]): WorkEvent[] => {
   const seen = new Set<string>();
   const again = new Set<string>();
+  // ADR 0158: a "not found" line goes once its order (or, without an order, the thread) has a link line.
+  const linked = new Set<string>();
+  const sheetOrder = (e: WorkEvent) => e.orderId ?? metaStr(e, 'orderId') ?? '';
+  for (const e of events) if (e.type === 'INSTRUCTION_SHEET' && metaStr(e, 'url')?.trim()) linked.add(sheetOrder(e));
+  for (const e of events) if (e.type === 'INSTRUCTION_SHEET' && !metaStr(e, 'url')?.trim() && (linked.has(sheetOrder(e)) || (!sheetOrder(e) && linked.size > 0))) again.add(e.id);
   for (const e of [...events].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())) {
     const url = e.type === 'INSTRUCTION_SHEET' ? metaStr(e, 'url')?.trim() : null;
     if (!url) continue;
@@ -538,6 +546,8 @@ export const buildTimeline = (view: ProjectView, now = Date.now()): TimelineEntr
     if (e.type === 'INSTRUCTION_SHEET') {
       const url = metaStr(e, 'url');
       if (url) rows.push({ at: e.at, bot: { key: `e${e.id}`, url, label: metaStr(e, 'label') || undefined } });
+      // ADR 0158: the order came without an Instruction Sheet.
+      else rows.push({ at: e.at, note: { key: `e${e.id}`, text: NO_SHEET_LINE, tone: 'general' } });
       continue;
     }
     const n = isChatNote(e) ? noteFor(e) : null;
@@ -613,7 +623,8 @@ export type IssueRow = {
   team?: IssueTeam | null;
   members?: Person[];
   canAssignTeam?: boolean;
-  teamChoices?: IssueTeam[];
+  /** Teams of every service line this person manages; the issue's own line first. */
+  teamChoices?: (IssueTeam & { serviceLine?: { id: string; name: string } })[];
   canAssignMembers?: boolean;
   memberChoices?: Person[];
 };

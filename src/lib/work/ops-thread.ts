@@ -160,6 +160,8 @@ export type MyTicketRow = {
   deadlineAt: string | null;
   late: boolean;
   assignee: { id: string; name: string } | null;
+  /** ADR 0155: every member, earliest first. */
+  assignees?: { id: string; name: string }[];
   team: { id: string; name: string | null } | null;
   lastMessage: { text: string; byId: string; byName: string; at: string; fromSide?: Side | null } | null;
   clientIssue: { ticketId: string; text: string; openedAt: string } | null;

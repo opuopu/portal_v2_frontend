@@ -38,6 +38,7 @@ import { SidePanel } from './side-panel';
 import { ShareOrder } from './share-order';
 import { ReplyContext } from '@/components/work/reply';
 import { InboxPanel, PanelToggle, useInboxPanel } from './inbox-panel';
+import { assigneesOf } from '@/lib/assignees';
 
 // ADR 0102: the look of the order page. ProjectPane owns the data, the live updates and every action, and draws the
 // conversation; this puts the header, the composer, the panel and the ⋯ menu around it. It draws one of two pages: the
@@ -155,7 +156,7 @@ export function OrderFrame(p: OrderFrameProps) {
   const menu: MenuItem[] = [
     ...(order.can.checkQc && order.status === 'inQc' ? [{ label: 'Check this delivery', onSelect: () => setDialog('qc') }] : []),
     ...(order.can.editBdt ? [{ label: 'Edit order', onSelect: () => setDialog('edit') }] : []),
-    ...(order.can.assignMember ? [{ label: order.assignee ? 'Change member' : 'Give to a member', onSelect: () => setDialog('member') }] : []),
+    ...(order.can.assignMember ? [{ label: assigneesOf(order).length ? 'Change members' : 'Give to members', onSelect: () => setDialog('member') }] : []),
     ...(order.can.assignTeam
       ? [{ label: order.team ? 'Change team' : 'Give to a team', onSelect: () => setDialog('team') }]
       : view.canChangeTeam
@@ -399,7 +400,7 @@ export function OrderFrame(p: OrderFrameProps) {
       {dialog === 'member' && (
         <AssignDialog
           order={{ orderId: order.orderId, projectId, client: order.client, title: order.service }}
-          reassign={!!order.assignee}
+          reassign={assigneesOf(order).length > 0}
           noPastDate
           client={api}
           onClose={() => setDialog(null)}

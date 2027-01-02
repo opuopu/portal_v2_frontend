@@ -172,16 +172,15 @@ export function OrdersSection({ data }: { data: OrdersView }) {
               {o.isCurrent && <Chip tone="done">{ORDER_TEXT.currentMark}</Chip>}
             </p>
             <p className="text-xs text-ink-2">{panelLine2(o)}</p>
-            {(o.instructionUrl || o.deliveredBy) && (
-              <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
-                {o.instructionUrl && /^https?:\/\//i.test(o.instructionUrl) && (
-                  <a href={o.instructionUrl} target="_blank" rel="noopener noreferrer" className={LINK}>
-                    {ORDER_TEXT.sheet}
-                  </a>
-                )}
-                {o.deliveredBy && <span>{deliveredByText(o.deliveredBy)}</span>}
-              </p>
-            )}
+            <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
+              {!o.instructionUrl && <span>{ORDER_TEXT.sheet}: Not found yet</span>}
+              {o.instructionUrl && /^https?:\/\//i.test(o.instructionUrl) && (
+                <a href={o.instructionUrl} target="_blank" rel="noopener noreferrer" className={LINK}>
+                  {ORDER_TEXT.sheet}
+                </a>
+              )}
+              {o.deliveredBy && <span>{deliveredByText(o.deliveredBy)}</span>}
+            </p>
           </li>
         ))}
       </ul>

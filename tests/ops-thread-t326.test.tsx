@@ -107,15 +107,12 @@ describe('composer types for Operation', () => {
     expect(pickerTypes('SALES', { lead: true })).toEqual(['MESSAGE', 'CLIENT_MESSAGE', 'CLIENT_ISSUE', 'MEETING']);
   });
 
-  it('2026-12-14: sends only when the text has at least 2 words', () => {
+  it('2027-01-02: sends with one word', () => {
     panel();
     const send = () => screen.getByRole('button', { name: 'Post update' }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked' } });
-    expect(send().disabled).toBe(true);
-    expect(screen.getByText('Write at least 2 words')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Work update text'), { target: { value: 'Checked it' } });
     expect(send().disabled).toBe(false);
-    expect(screen.queryByText('Write at least 2 words')).toBeNull();
+    expect(screen.queryByText('Write at least 1 word')).toBeNull();
   });
 
   it('hides Daily log while the switch is off and shows it again when on', () => {
