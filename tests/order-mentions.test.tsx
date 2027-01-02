@@ -24,8 +24,8 @@ import { MentionText } from '../src/components/work/mentions';
 import { MessagesPage } from '../src/components/flow/messages-page';
 import { PopupStack, markOwnName } from '../src/components/notifications/popup-stack';
 import { cardFromNotice } from '../src/lib/notifications/popup';
-import { EditMentions } from '../src/components/work/mentions';
-import { fromEditText, toEditText, activeQuery, clearMentionCache, filterPeople, plainMentions, toTokens, type MentionPerson } from '../src/lib/work/mentions';
+import { MentionOverlay } from '../src/components/work/mentions';
+import { backspaceMention, fromEditText, toEditText, activeQuery, clearMentionCache, filterPeople, plainMentions, toTokens, type MentionPerson } from '../src/lib/work/mentions';
 
 const PEOPLE: MentionPerson[] = [
   { id: 'u-tauhid', name: 'Md. Tauhidul Islam', role: 'MEMBER' },
@@ -93,7 +93,13 @@ describe('the @ picker', () => {
     expect(area.value).toBe('Hi @Md. Adil khan ');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByLabelText('Mentioned').textContent).toContain('@Md. Adil khan');
+    expect(document.querySelector('[data-mention-chip]')?.textContent).toBe('@Md. Adil khan');
+    expect(screen.queryByLabelText('Mentioned')).toBeNull();
+    // Backspace right after the mention takes the whole "@Name".
+    area.setSelectionRange(17, 17);
+    fireEvent.keyDown(area, { key: 'Backspace' });
+    expect(area.value).toBe('Hi  ');
+    type(area, 'Hi @Md. Adil khan ');
 
     type(area, 'Hi @Md. Adil khan can you check');
     fireEvent.keyDown(area, { key: 'Enter' });
@@ -212,8 +218,10 @@ describe('editing a message with mentions', () => {
   it('shows "@Name" with green pills, and saving gives back the same tokens', () => {
     const text = toEditText(body, mentions);
     expect(text).toBe('@Md. Tauhidul Islam and @Rakib Hasan and @all check');
-    const { container } = render(<EditMentions text={text} mentions={mentions} />);
-    expect([...container.querySelectorAll('[data-mention]')].map((e) => e.textContent)).toEqual(['@Md. Tauhidul Islam', '@Rakib Hasan', '@all']);
+    const ref = { current: null };
+    const { container } = render(<MentionOverlay text={text} names={[...mentions.map((m) => m.name), 'all']} area={ref} pad="p-3" />);
+    expect([...container.querySelectorAll('[data-mention-chip]')].map((e) => e.textContent)).toEqual(['@Md. Tauhidul Islam', '@Rakib Hasan', '@all']);
+    expect(backspaceMention(text, 11, ['Md. Tauhidul Islam'])).toEqual({ text: text.slice(19), caret: 0 });
     expect(fromEditText(`${text} today`, mentions, true)).toBe(`${body} today`);
     expect(fromEditText(toEditText('<@u-ghost> hi', []), [])).toBe('<@u-ghost> hi');
   });

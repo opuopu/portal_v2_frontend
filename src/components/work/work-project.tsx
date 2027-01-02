@@ -1,7 +1,7 @@
 'use client';
 
 import { fromEditText, plainMentions, toEditText } from '@/lib/work/mentions';
-import { EditMentions } from './mentions';
+import { MentionOverlay, onMentionBackspace } from './mentions';
 import { requestListSync, withParam } from '@/lib/work/paging';
 import { onWorkNotice } from '@/lib/realtime/work-notice';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -160,7 +160,9 @@ export function ProjectPane({
   // T-326: the Daily log being edited by its author (15 minutes after sending).
   const [deleting, setDeleting] = useState<Item | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
+  const editArea = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState<{ item: Item; text: string; progress: number; saving: boolean; error: string | null } | null>(null);
+  const editNames = [...(editing?.item.mentions ?? []).map((m) => m.name), 'all'];
   // The order's stage, ticket counts and what this person may do; shared with the header (one request).
   const stageQ = useWorkStage(projectId, !!view);
   // New messages that arrived live while the person was scrolled up: the "↓ n new messages" button.
@@ -520,7 +522,6 @@ export function ProjectPane({
     // (a closed project reopened by my message, or a new ticket, shows in Open without a reload).
     requestListSync();
     if (heldText) notify({ text: heldText });
-    else if (view?.mySide) notify({ text: `Sent to ${order?.bdt && view.mySide === 'SALES' ? 'BDT' : SIDE_NAME[otherSide(view.mySide)]}` });
   };
 
   const run = async (path: string, body: unknown, text: string) => {
@@ -913,14 +914,18 @@ export function ProjectPane({
           {editing.item.kind === 'DAILY_LOG' && (
             <ProgressSlider value={editing.progress} onChange={(n) => setEditing((cur) => (cur ? { ...cur, progress: n } : cur))} />
           )}
+          <div className="relative">
           <textarea
+            ref={editArea}
             rows={editing.item.kind === 'DAILY_LOG' ? 2 : 4}
             value={editing.text}
             aria-label={editing.item.kind === 'DAILY_LOG' ? 'Daily log text' : 'Message text'}
             onChange={(e) => setEditing((cur) => (cur ? { ...cur, text: e.target.value } : cur))}
-            className="w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
+            onKeyDown={(e) => onMentionBackspace(e, editNames, (text) => setEditing((cur) => (cur ? { ...cur, text } : cur)))}
+            className="block w-full resize-none rounded-lg border border-input bg-background p-3 text-sm leading-normal text-ink placeholder:text-ink-3 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent-bar/35"
           />
-          <EditMentions text={editing.text} mentions={editing.item.mentions} />
+          <MentionOverlay text={editing.text} names={editNames} area={editArea} pad="p-3 text-sm leading-normal" />
+          </div>
           {editing.error && (
             <p role="alert" className="mt-2 text-sm text-chip-danger-ink">
               {editing.error}
